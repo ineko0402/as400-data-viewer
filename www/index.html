@@ -10,21 +10,20 @@
   #balances dl { display: flex; gap: 20px; flex-wrap: wrap; }
   #balances dd { margin: 4px 0; font-weight: 600; }
   textarea { display: block; width: min(900px, 100%); min-height: 100px; margin-top: 6px; }
-  #ledger-groups { margin-bottom: 20px; }
   label { display: grid; gap: 4px; }
   input, button { font: inherit; padding: 7px 10px; }
   button:not(:disabled) { cursor: pointer; }
   .results { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; }
   th, td { padding: 7px 9px; text-align: left; border-bottom: 1px solid #ccd8de; white-space: nowrap; }
-  .amount, #ledger-groups tr > :last-child { text-align: right; }
+  .amount { text-align: right; }
   th { background: #e5f2f6; }
   @media print {
     @page { size: landscape; margin: 10mm; }
     @page ledger-report { size: A4 landscape; margin: 8mm; }
     body.monthly-report { page: ledger-report; }
     .monthly-report h1 { font-size: 14pt; margin: 0 0 2mm; }
-    .monthly-report #summary { margin: 0 0 3mm; }
+    .monthly-report #summary { display: none; }
     .monthly-report #detail-table {
       table-layout: fixed;
       min-width: var(--report-width, 0px);
@@ -38,8 +37,7 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .monthly-report #detail-table tr > :first-child { width: 5%; }
-    .monthly-report #detail-table tr > :nth-child(2) { width: 14%; }
+    .monthly-report #detail-table tr > :first-child { width: 17%; }
     .monthly-report #detail-table tr:last-child > td { font-weight: bold; }
     #ledger-tools, #receipt-result, .payment-select { display: none; }
     form, nav, #status, #ledger-import, .invoice-select { display: none; }
@@ -99,20 +97,23 @@
 <section id="ledger-tools" hidden>
   <form id="ledger-report">
     <label>締め月 <input name="month" type="month" min="1950-01" max="2049-12" required></label>
-    <button>得意先別・売上月別の表</button>
+    <button value="report">得意先別・売上月別の表</button>
+    <button value="excel">Excel出力（3シート）</button>
   </form>
-  <button id="settlement-mode" type="button" aria-pressed="false">入金消込モード</button>
-  <form id="settlement" hidden>
-    <label>客先名またはコード <input name="customer" type="search"></label>
+  <nav aria-label="台帳の並べ替え">
     <label>並べ替え
-      <select name="order">
+      <select id="ledger-order">
         <option value="invoice">インボイス番号</option>
         <option value="date">売上日</option>
       </select>
     </label>
     <label>方向
-      <select name="direction"><option value="asc">昇順</option><option value="desc">降順</option></select>
+      <select id="ledger-direction"><option value="asc">昇順</option><option value="desc">降順</option></select>
     </label>
+  </nav>
+  <button id="settlement-mode" type="button" aria-pressed="false">入金消込モード</button>
+  <form id="settlement" hidden>
+    <label>客先名またはコード <input name="customer" type="search"></label>
     <p id="settlement-total" role="status"></p>
     <label>入金日 <input name="date" type="date" min="1950-01-01" max="2049-12-31" required></label>
     <button>選択行を消し込む</button>
@@ -124,10 +125,6 @@
 <section id="balances" hidden aria-label="得意先マスターの残高・請求情報">
   <h2>得意先マスターの残高・請求情報</h2>
   <dl></dl>
-</section>
-<section id="ledger-groups" hidden>
-  <h2>得意先別の未入金残</h2>
-  <div class="results"><table><thead><tr><th>コード</th><th>客先名</th><th>未入金（円）</th></tr></thead><tbody></tbody></table></div>
 </section>
 <div class="results"><table id="detail-table"><thead></thead><tbody></tbody></table></div>
 <script src="viewer.js"></script>

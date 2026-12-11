@@ -77,7 +77,7 @@ internal sealed partial class Viewer : Form
             using var message = JsonDocument.Parse(e.WebMessageAsJson);
             var request = message.RootElement;
             var action = request.GetProperty("action").GetString();
-            if (action is not ("csv" or "pdf")) a4LandscapeReport = false;
+            if (action is not ("csv" or "pdf" or "ledger-excel")) a4LandscapeReport = false;
             switch (action)
             {
                 case "search":
@@ -109,6 +109,9 @@ internal sealed partial class Viewer : Form
                 case "invoice-register":
                     RegisterInvoice(request);
                     break;
+                case "ledger-excel":
+                    SaveLedgerWorkbook(request);
+                    break;
                 case "ledger-report":
                     ShowLedgerReport(request);
                     break;
@@ -125,7 +128,7 @@ internal sealed partial class Viewer : Form
                     SaveLedger();
                     break;
                 case "csv":
-                    if (rows.Count > 0) SaveCsv();
+                    if (rows.Count > 0) SaveCsv(request);
                     Send(new { done = true });
                     break;
                 case "pdf":
@@ -343,13 +346,16 @@ internal sealed partial class Viewer : Form
             .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
-    private void SaveCsv()
+    private void SaveCsv(JsonElement request)
     {
         using var dialog = new SaveFileDialog { Filter = "CSV|*.csv", FileName = exportName + ".csv" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         using var writer = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true));
         writer.WriteLine(string.Join(",", exportHeaders.Select(CsvCell)));
-        foreach (var row in rows) writer.WriteLine(string.Join(",", row.Select(CsvCell)));
+        var exportRows = request.TryGetProperty("indexes", out var indexes)
+            ? indexes.EnumerateArray().Select(index => rows[index.GetInt32()])
+            : rows;
+        foreach (var row in exportRows) writer.WriteLine(string.Join(",", row.Select(CsvCell)));
     }
 
     private static string CsvCell(string value)

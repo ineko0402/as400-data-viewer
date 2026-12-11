@@ -108,20 +108,13 @@ internal sealed partial class Viewer
             Number(row.Balance), row.Notes, Number(row.Rate), Number(row.Outstanding),
             string.Join("、", (row.Sales ?? []).Select(sale => sale.Qn))
         }).ToList();
-        var groups = items.GroupBy(row => (row.Code, Name: row.Code.Length == 0 ||
-            row.Code is "QA" or "QB" or "QG" ? row.Customer : ""))
-            .OrderBy(group => group.Key.Code, StringComparer.Ordinal)
-            .ThenBy(group => group.Key.Name, StringComparer.Ordinal)
-            .Select(group => new[] { group.Key.Code, group.First().Customer,
-                group.Sum(row => row.Outstanding).ToString("N0", CultureInfo.InvariantCulture) }).ToArray();
-
         rows = preview ? [] : details;
         exportName = "未入金台帳";
         exportHeaders = LedgerHeaders;
         Send(new
         {
             headers = LedgerHeaders, rows = details, ledger = true, preview, message,
-            groups, version, receiptMonths, selectable = items.Select(CanSettle), total = items.Sum(row => row.Outstanding).ToString("N0", CultureInfo.InvariantCulture)
+            version, receiptMonths, selectable = items.Select(CanSettle), total = items.Sum(row => row.Outstanding).ToString("N0", CultureInfo.InvariantCulture)
         });
     }
 }

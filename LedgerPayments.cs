@@ -6,9 +6,6 @@ internal sealed partial class Viewer
     private static bool CanSettle(LedgerRow row) => !row.Advance && row.PaymentDate is null &&
         row.AppliedAmount == 0 && row.Balance != 0 && row.Invoice is not ("" or "インボイス不明");
 
-    private static (string Code, string Name) CustomerKey(LedgerRow row) =>
-        (row.Code, row.Code is "" or "QA" or "QB" or "QG" ? row.Customer : "");
-
     private void SettleLedger(JsonElement request)
     {
         var date = ParseSearchDate(request, "date");
@@ -25,8 +22,8 @@ internal sealed partial class Viewer
             if (selected.Any(index => index < 0 || index >= items.Count || !CanSettle(items[index])))
                 throw new InvalidOperationException("消し込めるのは入金未登録のインボイス行です。");
             var candidates = selected.Select(index => items[index]).ToArray();
-            var key = CustomerKey(candidates[0]);
-            if (candidates.Any(row => CustomerKey(row) != key))
+            var key = LedgerMonthlyReport.CustomerKey(candidates[0]);
+            if (candidates.Any(row => LedgerMonthlyReport.CustomerKey(row) != key))
                 throw new InvalidOperationException("同じ得意先の行を選択してください。");
             if (candidates.Sum(row => row.Balance) <= 0)
                 throw new InvalidOperationException("選択行の帳簿残の合計は0円より大きい必要があります。");
@@ -59,6 +56,6 @@ internal sealed partial class Viewer
         exportHeaders = report.Headers;
         exportName = $"得意先別未入金残_{month:yyyy-MM}";
         a4LandscapeReport = true;
-        Send(new { rows, headers = exportHeaders, report = true, month = month.ToString("yyyy-MM", CultureInfo.InvariantCulture) });
+        Send(new { rows, headers = exportHeaders, report = true, cutoff = LedgerMonthlyReport.Cutoff(month).ToString("yyyy/MM/dd", CultureInfo.InvariantCulture) });
     }
 }
