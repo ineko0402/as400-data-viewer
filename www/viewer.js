@@ -17,6 +17,17 @@ const ledgerImport = document.querySelector('#ledger-import');
 const ledgerText = document.querySelector('#ledger-text');
 const ledgerGroups = document.querySelector('#ledger-groups');
 const ledgerSave = document.querySelector('#ledger-save');
+const ledgerTools = document.querySelector('#ledger-tools');
+const ledgerReport = document.querySelector('#ledger-report');
+const settlement = document.querySelector('#settlement');
+const settlementMode = document.querySelector('#settlement-mode');
+const settlementTotal = document.querySelector('#settlement-total');
+const receiptResult = document.querySelector('#receipt-result');
+const pageTitle = document.querySelector('h1');
+const ledgerOrder = new Intl.Collator('ja-JP', { numeric: true });
+let ledgerData = null;
+let settling = false;
+const selectedLedger = new Set();
 let ledgerPreviewReady = false;
 const host = window.chrome.webview;
 let hasRows = false;
@@ -31,6 +42,13 @@ function setBusy(busy) {
       (button === ledgerSave && !ledgerPreviewReady);
   }
   invoiceForm.querySelector('button').disabled = busy || selectedSales.length === 0;
+  for (const input of settlement.querySelectorAll('input, select')) input.disabled = busy;
+  for (const input of body.querySelectorAll('.payment-select input')) input.disabled = busy;
+  settlement.querySelector('button').disabled = busy || selectedLedger.size === 0;
+  settlementMode.disabled = busy || !ledgerData?.version;
+  for (const button of document.querySelectorAll('[data-action]')) {
+    if (settling) button.disabled = true;
+  }
 }
 
 function makeRow(tag, values) {
@@ -45,6 +63,13 @@ function makeRow(tag, values) {
 
 function resetResults() {
   hasRows = false;
+  ledgerData = null;
+  selectedLedger.clear();
+  settlement.hidden = true;
+  ledgerTools.hidden = true;
+  receiptResult.hidden = true;
+  document.body.classList.remove('monthly-report');
+  pageTitle.textContent = 'AS400 データ閲覧';
   selectedSales = [];
   invoiceForm.hidden = true;
   invoicePreview.textContent = '';
@@ -69,6 +94,8 @@ function shiftYear(date, years) {
 }
 
 const today = new Date();
+settlement.elements.date.value = dateText(today);
+ledgerReport.elements.month.value = dateText(new Date(today.getFullYear(), today.getMonth() - 1, 1)).slice(0, 7);
 startDate.value = dateText(shiftYear(today, -1));
 endDate.value = dateText(today);
 startDate.addEventListener('change', () => {
@@ -78,6 +105,7 @@ startDate.addEventListener('change', () => {
 view.addEventListener('change', () => {
   const sales = view.value === 'receivables';
   const ledger = view.value === 'ledger';
+  settling = false;
   orderForm.hidden = sales || ledger;
   ledgerImport.hidden = !ledger;
   receivableForm.hidden = !sales;
@@ -195,7 +223,97 @@ invoiceForm.addEventListener('submit', event => {
   host.postMessage({ action: 'invoice-register', ...fields, lines: selectedSales });
 });
 
+function refreshSettlementTotal() {
+  const selected = [...selectedLedger].map(index => ledgerData.rows[index]);
+  const yen = selected.reduce((total, row) => total + Number(row[10]), 0);
+  const dollars = selected.reduce((total, row) => total + Number(row[6]), 0);
+  settlementTotal.textContent = selected.length + '行 ／ 帳簿残 ' + integerFormat.format(yen) + '円' +
+    (selected.length > 0 && selected.every(row => row[6] !== '') ? ' ／ ' + twoDecimalFormat.format(dollars) + ' USD' : '');
+  setBusy(false);
+}
+
+function renderLedgerDetails() {
+  const headers = makeRow('th', ledgerData.headers);
+  alignLedgerAmounts(headers);
+  if (settling) headers.prepend(makeRow('th', ['選択']).cells[0]);
+  head.replaceChildren(headers);
+  const query = settlement.elements.customer.value.trim().normalize('NFKC').toLocaleLowerCase('ja-JP');
+  const indices = ledgerData.rows.map((_, index) => index).filter(index => {
+    if (!settling) return true;
+    const row = ledgerData.rows[index];
+    return [row[0], row[1]].some(value => value.normalize('NFKC').toLocaleLowerCase('ja-JP').includes(query));
+  });
+  if (settling) {
+    const column = settlement.elements.order.value === 'date' ? 2 : 4;
+    const direction = settlement.elements.direction.value === 'desc' ? -1 : 1;
+    indices.sort((a, b) => direction * ledgerOrder.compare(ledgerData.rows[a][column], ledgerData.rows[b][column]));
+  }
+
+  const fragment = document.createDocumentFragment();
+  for (const index of indices) {
+    const values = ledgerData.rows[index];
+    const row = makeRow('td', values);
+    formatNumberCells(row, values, ledgerAmountFormats);
+    alignLedgerAmounts(row);
+    if (settling) {
+      const cell = document.createElement('td');
+      cell.className = 'payment-select';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = selectedLedger.has(index);
+      checkbox.disabled = !ledgerData.selectable[index];
+      checkbox.setAttribute('aria-label', values[0] + ' ' + values[4] + ' ' + values[2]);
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) selectedLedger.add(index);
+        else selectedLedger.delete(index);
+        refreshSettlementTotal();
+      });
+      cell.append(checkbox);
+      row.prepend(cell);
+    }
+    fragment.append(row);
+  }
+  body.replaceChildren(fragment);
+  settlement.hidden = !settling;
+  settlementMode.setAttribute('aria-pressed', String(settling));
+  settlementMode.textContent = settling ? '入金消込モードを終了' : '入金消込モード';
+  if (settling) {
+    summary.textContent = indices.length.toLocaleString('ja-JP') + '行を表示';
+    refreshSettlementTotal();
+  } else {
+    summary.textContent = ledgerData.rows.length.toLocaleString('ja-JP') + '件 ／ 未入金合計 ' + ledgerData.total + '円';
+  }
+}
+
+settlementMode.addEventListener('click', () => {
+  settling = !settling;
+  selectedLedger.clear();
+  renderLedgerDetails();
+  setBusy(false);
+});
+settlement.elements.customer.addEventListener('input', () => {
+  selectedLedger.clear();
+  renderLedgerDetails();
+});
+for (const control of [settlement.elements.order, settlement.elements.direction]) {
+  control.addEventListener('change', renderLedgerDetails);
+}
+settlement.addEventListener('submit', event => {
+  event.preventDefault();
+  if (!selectedLedger.size) return;
+  if (!window.confirm('選択した ' + selectedLedger.size + ' 行の帳簿残を全額消し込みますか？')) return;
+  setBusy(true);
+  host.postMessage({ action: 'ledger-settle', date: settlement.elements.date.value,
+    version: ledgerData.version, indexes: [...selectedLedger] });
+});
+ledgerReport.addEventListener('submit', event => {
+  event.preventDefault();
+  settling = false;
+  search({ action: 'ledger-report', month: ledgerReport.elements.month.value + '-01' }, '');
+});
+
 document.querySelector('#ledger-preview').addEventListener('click', () => {
+  settling = false;
   search({ action: 'ledger-preview', text: ledgerText.value }, '');
 });
 document.querySelector('#ledger-load').addEventListener('click', () => {
@@ -241,18 +359,20 @@ host.addEventListener('message', ({ data }) => {
       const code = receivableForm.elements.customer.value.trim();
       invoiceForm.elements.customerName.value = ['QA', 'QB', 'QG'].includes(code) ? '' : data.balances?.[0] ?? '';
     }
-    if (data.ledger) alignLedgerAmounts(headers);
+    if (data.report) for (const cell of [...headers.cells].slice(2)) cell.classList.add('amount');
     head.replaceChildren(headers);
     const fragment = document.createDocumentFragment();
-    for (const [index, values] of data.rows.entries()) {
+    for (const [index, values] of (data.ledger ? [] : data.rows).entries()) {
       const row = makeRow('td', values);
       if (data.invoice) {
         formatSalesRow(row, values);
         addInvoiceSelection(row, values, index);
       }
-      if (data.ledger) {
-        formatNumberCells(row, values, ledgerAmountFormats);
-        alignLedgerAmounts(row);
+      if (data.report) {
+        for (let column = 2; column < values.length; column++) {
+          row.cells[column].classList.add('amount');
+          row.cells[column].textContent = integerFormat.format(Number(values[column]));
+        }
       }
       fragment.append(row);
     }
@@ -275,13 +395,33 @@ host.addEventListener('message', ({ data }) => {
       ? '先頭' + data.rows.length.toLocaleString('ja-JP') + '件を表示。条件を絞ると残りを確認できます。'
       : data.rows.length.toLocaleString('ja-JP') + '件';
     summary.textContent = searchLabel + ' ／ ' + count;
+    if (data.report) {
+      ledgerTools.hidden = false;
+      pageTitle.textContent = '得意先別未入金残';
+      summary.textContent = data.month + ' 締め ／ 円';
+      document.body.classList.add('monthly-report');
+      const longestAmount = data.rows.reduce((max, row) => Math.max(max,
+        ...row.slice(2).map(value => integerFormat.format(Number(value)).length)), 0);
+      const reportWidth = Math.max(1000, Math.ceil((longestAmount * 6.4 + 8) * 15 / 0.81));
+      document.body.style.setProperty('--report-width', reportWidth + 'px');
+      document.body.style.setProperty('--report-zoom',
+        String(Math.min(1, 1050 / reportWidth, 640 / (15 * (data.rows.length + 1)))));
+    }
     if (data.ledger) {
+      ledgerData = data;
+      selectedLedger.clear();
+      ledgerTools.hidden = data.preview;
+      if (data.preview) settling = false;
+      renderLedgerDetails();
+      receiptResult.hidden = !data.receiptMonths;
+      receiptResult.textContent = data.receiptMonths
+        ? 'AS400転記用（売上月別）：' + data.receiptMonths.map(([month, yen]) => month + ' ' + yen + '円').join(' ／ ')
+        : '';
       ledgerPreviewReady = data.preview;
       const groupRows = document.createDocumentFragment();
       for (const group of data.groups) groupRows.append(makeRow('td', group));
       ledgerGroups.querySelector('tbody').replaceChildren(groupRows);
       ledgerGroups.hidden = data.rows.length === 0;
-      summary.textContent = count + ' ／ 未入金合計 ' + data.total + '円';
       if (data.message === '保存しました') ledgerText.value = '';
     }
   }

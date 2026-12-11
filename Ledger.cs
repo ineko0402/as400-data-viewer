@@ -25,8 +25,8 @@ internal sealed partial class Viewer
     private void LoadLedger()
     {
         pendingLedger = null;
-        var (items, _) = ReadLedger();
-        ShowLedger(items, "保存済み", false);
+        var (items, version) = ReadLedger();
+        ShowLedger(items, "保存済み", false, version);
     }
 
     private void PreviewLedger(string text)
@@ -59,13 +59,14 @@ internal sealed partial class Viewer
             var (saved, version) = ReadLedger();
             if (version != pendingVersion)
                 throw new IOException("別の画面で台帳が更新されました。もう一度プレビューしてください。");
-            if (saved.Any(row => row.Sales is { Length: > 0 }))
-                throw new InvalidOperationException("ひも付け済みの売上があるため、Excelから台帳全体を上書きできません。");
+            if (saved.Any(row => row.Sales is { Length: > 0 } || row.ReceiptId.HasValue))
+                throw new InvalidOperationException("ひも付けや消込を登録済みのため、Excelから台帳全体を上書きできません。");
             WriteLedger(items, version);
         }
 
         pendingLedger = null;
-        ShowLedger(items, "保存しました", false);
+        var (committed, versionAfterSave) = ReadLedger();
+        ShowLedger(committed, "保存しました", false, versionAfterSave);
     }
 
     private static FileStream LockLedger()
@@ -95,7 +96,7 @@ internal sealed partial class Viewer
         }
     }
 
-    private void ShowLedger(List<LedgerRow> items, string message, bool preview)
+    private void ShowLedger(List<LedgerRow> items, string message, bool preview, string? version = null, string[][]? receiptMonths = null)
     {
         static string Number(decimal? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "";
         static string Date(DateOnly? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
@@ -120,7 +121,7 @@ internal sealed partial class Viewer
         Send(new
         {
             headers = LedgerHeaders, rows = details, ledger = true, preview, message,
-            groups, total = items.Sum(row => row.Outstanding).ToString("N0", CultureInfo.InvariantCulture)
+            groups, version, receiptMonths, selectable = items.Select(CanSettle), total = items.Sum(row => row.Outstanding).ToString("N0", CultureInfo.InvariantCulture)
         });
     }
 }

@@ -32,6 +32,7 @@ internal sealed partial class Viewer : Form
     private readonly WebView2 web = new() { Dock = DockStyle.Fill };
     private List<string[]> rows = [];
     private bool busy;
+    private bool a4LandscapeReport;
     private string[] exportHeaders = [];
     private string exportName = "受注残";
     private SignIn? signIn;
@@ -75,7 +76,9 @@ internal sealed partial class Viewer : Form
         {
             using var message = JsonDocument.Parse(e.WebMessageAsJson);
             var request = message.RootElement;
-            switch (request.GetProperty("action").GetString())
+            var action = request.GetProperty("action").GetString();
+            if (action is not ("csv" or "pdf")) a4LandscapeReport = false;
+            switch (action)
             {
                 case "search":
                     rows = [];
@@ -106,6 +109,12 @@ internal sealed partial class Viewer : Form
                 case "invoice-register":
                     RegisterInvoice(request);
                     break;
+                case "ledger-report":
+                    ShowLedgerReport(request);
+                    break;
+                case "ledger-settle":
+                    SettleLedger(request);
+                    break;
                 case "ledger-load":
                     LoadLedger();
                     break;
@@ -124,7 +133,7 @@ internal sealed partial class Viewer : Form
                     {
                         using var dialog = new SaveFileDialog { Filter = "PDF|*.pdf", FileName = exportName + ".pdf" };
                         if (dialog.ShowDialog(this) == DialogResult.OK &&
-                            !await web.CoreWebView2.PrintToPdfAsync(dialog.FileName))
+                            !await web.CoreWebView2.PrintToPdfAsync(dialog.FileName, ReportPrintSettings()))
                             throw new IOException("PDFを保存できませんでした。");
                     }
                     Send(new { done = true });
@@ -149,6 +158,17 @@ internal sealed partial class Viewer : Form
         {
             busy = false;
         }
+    }
+
+    private CoreWebView2PrintSettings? ReportPrintSettings()
+    {
+        if (!a4LandscapeReport) return null;
+        var settings = web.CoreWebView2.Environment.CreatePrintSettings();
+        settings.PageWidth = 210 / 25.4;
+        settings.PageHeight = 297 / 25.4;
+        settings.Orientation = CoreWebView2PrintOrientation.Landscape;
+        settings.MarginTop = settings.MarginBottom = settings.MarginLeft = settings.MarginRight = 8 / 25.4;
+        return settings;
     }
 
     private void Send(object message) =>

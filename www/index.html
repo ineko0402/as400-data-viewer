@@ -21,6 +21,27 @@
   th { background: #e5f2f6; }
   @media print {
     @page { size: landscape; margin: 10mm; }
+    @page ledger-report { size: A4 landscape; margin: 8mm; }
+    body.monthly-report { page: ledger-report; }
+    .monthly-report h1 { font-size: 14pt; margin: 0 0 2mm; }
+    .monthly-report #summary { margin: 0 0 3mm; }
+    .monthly-report #detail-table {
+      table-layout: fixed;
+      min-width: var(--report-width, 0px);
+      zoom: var(--report-zoom, 1);
+      font-size: 8pt;
+      line-height: 12px;
+    }
+    .monthly-report #detail-table th, .monthly-report #detail-table td {
+      padding: 1px 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .monthly-report #detail-table tr > :first-child { width: 5%; }
+    .monthly-report #detail-table tr > :nth-child(2) { width: 14%; }
+    .monthly-report #detail-table tr:last-child > td { font-weight: bold; }
+    #ledger-tools, #receipt-result, .payment-select { display: none; }
     form, nav, #status, #ledger-import, .invoice-select { display: none; }
     body { margin: 0; font-size: 9pt; }
     .results { overflow: visible; }
@@ -75,6 +96,29 @@
   <button data-action="csv" disabled>CSV保存</button>
   <button data-action="pdf" disabled>PDF保存</button>
 </nav>
+<section id="ledger-tools" hidden>
+  <form id="ledger-report">
+    <label>締め月 <input name="month" type="month" min="1950-01" max="2049-12" required></label>
+    <button>得意先別・売上月別の表</button>
+  </form>
+  <button id="settlement-mode" type="button" aria-pressed="false">入金消込モード</button>
+  <form id="settlement" hidden>
+    <label>客先名またはコード <input name="customer" type="search"></label>
+    <label>並べ替え
+      <select name="order">
+        <option value="invoice">インボイス番号</option>
+        <option value="date">売上日</option>
+      </select>
+    </label>
+    <label>方向
+      <select name="direction"><option value="asc">昇順</option><option value="desc">降順</option></select>
+    </label>
+    <p id="settlement-total" role="status"></p>
+    <label>入金日 <input name="date" type="date" min="1950-01-01" max="2049-12-31" required></label>
+    <button>選択行を消し込む</button>
+  </form>
+  <p id="receipt-result" hidden></p>
+</section>
 <p id="status" role="status">QNか客先コードを入力してください。</p>
 <p id="summary"></p>
 <section id="balances" hidden aria-label="得意先マスターの残高・請求情報">

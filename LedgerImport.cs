@@ -3,7 +3,7 @@ using Microsoft.VisualBasic.FileIO;
 
 internal sealed record LedgerRow(string Customer, string Code, DateOnly SalesDate, decimal BookAmount,
     string Invoice, DateOnly? ShipmentDate, decimal? Dollars, decimal? Freight, DateOnly? PaymentDate,
-    bool Advance, decimal AppliedAmount, string Notes, InvoiceSale[]? Sales = null, decimal? FreightRate = null, decimal? FreightDollars = null)
+    bool Advance, decimal AppliedAmount, string Notes, InvoiceSale[]? Sales = null, decimal? FreightRate = null, decimal? FreightDollars = null, Guid? ReceiptId = null)
 {
     public decimal Balance => BookAmount - AppliedAmount;
     public decimal Outstanding => Advance ? 0 : Balance;
