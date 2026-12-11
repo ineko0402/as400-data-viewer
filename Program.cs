@@ -15,7 +15,7 @@ internal static class Program
     }
 }
 
-internal sealed class Viewer : Form
+internal sealed partial class Viewer : Form
 {
     private const int Limit = 100;
     private const string PageUrl = "https://viewer.local/index.html";
@@ -32,6 +32,8 @@ internal sealed class Viewer : Form
     private readonly WebView2 web = new() { Dock = DockStyle.Fill };
     private List<string[]> rows = [];
     private bool busy;
+    private string[] exportHeaders = [];
+    private string exportName = "受注残";
     private SignIn? signIn;
 
     private sealed record SignIn(string UserId, string Password);
@@ -83,7 +85,7 @@ internal sealed class Viewer : Form
                         throw new ArgumentException("QNか客先コードを入力してください。");
                     if (customer.Length != 0 && customer.Length != 2)
                         throw new ArgumentException("客先コードは仕様番号の先頭2文字です。");
-                    var result = await SearchWithSignInAsync(qn, customer);
+                    var result = await WithSignInAsync(credentials => Search(qn, customer, credentials));
                     if (result is null)
                     {
                         Send(new { error = "サインオンをキャンセルしました。" });
@@ -91,9 +93,15 @@ internal sealed class Viewer : Form
                     }
 
                     rows = result;
+                    exportName = "受注残";
+                    exportHeaders = Columns.Select(c => c.Label).ToArray();
                     bool truncated = rows.Count > Limit;
                     if (truncated) rows.RemoveAt(Limit);
-                    Send(new { headers = Columns.Select(c => c.Label), rows, truncated });
+                    Send(new { headers = exportHeaders, rows, truncated });
+                    break;
+                case "receivables":
+                    rows = [];
+                    await ShowReceivablesAsync(request);
                     break;
                 case "csv":
                     if (rows.Count > 0) SaveCsv();
@@ -102,7 +110,7 @@ internal sealed class Viewer : Form
                 case "pdf":
                     if (rows.Count > 0)
                     {
-                        using var dialog = new SaveFileDialog { Filter = "PDF|*.pdf", FileName = "受注残.pdf" };
+                        using var dialog = new SaveFileDialog { Filter = "PDF|*.pdf", FileName = exportName + ".pdf" };
                         if (dialog.ShowDialog(this) == DialogResult.OK &&
                             !await web.CoreWebView2.PrintToPdfAsync(dialog.FileName))
                             throw new IOException("PDFを保存できませんでした。");
@@ -134,12 +142,12 @@ internal sealed class Viewer : Form
     private void Send(object message) =>
         web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message));
 
-    private async Task<List<string[]>?> SearchWithSignInAsync(string qn, string customer)
+    private async Task<T?> WithSignInAsync<T>(Func<SignIn?, T> search) where T : class
     {
         var previous = signIn;
         try
         {
-            return await Task.Run(() => Search(qn, customer, previous));
+            return await Task.Run(() => search(previous));
         }
         catch (OdbcException ex) when (IsAuthenticationError(ex))
         {
@@ -150,7 +158,7 @@ internal sealed class Viewer : Form
         var entered = PromptForSignIn(previous?.UserId);
         if (entered is null) return null;
 
-        var result = await Task.Run(() => Search(qn, customer, entered));
+        var result = await Task.Run(() => search(entered));
         signIn = entered;
         return result;
     }
@@ -205,15 +213,7 @@ internal sealed class Viewer : Form
 
     private static List<string[]> Search(string qn, string customer, SignIn? signIn)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "appsettings.Local.json");
-        if (!File.Exists(path))
-            throw new InvalidOperationException("appsettings.Local.json にODBCと列の設定を入力してください。");
-
-        var settings = JsonSerializer.Deserialize<DatabaseSettings>(File.ReadAllText(path))
-            ?? throw new InvalidOperationException("接続設定が空です。");
-        if (string.IsNullOrWhiteSpace(settings.Dsn))
-            throw new InvalidOperationException("ODBCデータソース名を指定してください。");
-
+        var settings = ReadSettings();
         var table = SqlIdentifier(settings.Schema) + "." + SqlIdentifier(settings.Table);
         var columns = settings.Columns ?? new Dictionary<string, string>();
 
@@ -225,13 +225,7 @@ internal sealed class Viewer : Form
         var specification = Column("Specification");
         var customerField = $"SUBSTR({specification}, 1, 2)";
         var fields = Columns.Select(c => c.Field.Length == 0 ? customerField : Column(c.Field)).ToArray();
-        var connectionString = new OdbcConnectionStringBuilder { Dsn = settings.Dsn };
-        if (signIn is not null)
-        {
-            connectionString["UID"] = signIn.UserId;
-            connectionString["PWD"] = signIn.Password;
-        }
-        using var connection = new OdbcConnection(connectionString.ConnectionString);
+        using var connection = CreateConnection(settings.Dsn!, signIn);
         using var command = connection.CreateCommand();
         var filters = new List<string>();
         if (qn.Length > 0)
@@ -265,8 +259,33 @@ internal sealed class Viewer : Form
         return results;
     }
 
+    private static DatabaseSettings ReadSettings()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "appsettings.Local.json");
+        if (!File.Exists(path))
+            throw new InvalidOperationException("appsettings.Local.json にODBCと列の設定を入力してください。");
+
+        var settings = JsonSerializer.Deserialize<DatabaseSettings>(File.ReadAllText(path))
+            ?? throw new InvalidOperationException("接続設定が空です。");
+        if (string.IsNullOrWhiteSpace(settings.Dsn))
+            throw new InvalidOperationException("ODBCデータソース名を指定してください。");
+
+        return settings;
+    }
+
+    private static OdbcConnection CreateConnection(string dsn, SignIn? signIn)
+    {
+        var connectionString = new OdbcConnectionStringBuilder { Dsn = dsn };
+        if (signIn is not null)
+        {
+            connectionString["UID"] = signIn.UserId;
+            connectionString["PWD"] = signIn.Password;
+        }
+        return new OdbcConnection(connectionString.ConnectionString);
+    }
+
     private sealed record DatabaseSettings(string? Dsn, string? Schema, string? Table,
-        Dictionary<string, string>? Columns);
+        Dictionary<string, string>? Columns, ReceivableSettings? Receivables);
 
     private static string SqlIdentifier(string? name)
     {
@@ -294,10 +313,10 @@ internal sealed class Viewer : Form
 
     private void SaveCsv()
     {
-        using var dialog = new SaveFileDialog { Filter = "CSV|*.csv", FileName = "受注残.csv" };
+        using var dialog = new SaveFileDialog { Filter = "CSV|*.csv", FileName = exportName + ".csv" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         using var writer = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true));
-        writer.WriteLine(string.Join(",", Columns.Select(c => CsvCell(c.Label))));
+        writer.WriteLine(string.Join(",", exportHeaders.Select(CsvCell)));
         foreach (var row in rows) writer.WriteLine(string.Join(",", row.Select(CsvCell)));
     }
 

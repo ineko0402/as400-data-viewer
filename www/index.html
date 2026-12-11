@@ -2,10 +2,13 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AS400 受注残検索</title>
+<title>AS400 データ閲覧</title>
 <style>
   body { font: 15px "Yu Gothic UI", sans-serif; color: #162b36; margin: 32px; }
   form, nav { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 16px 0; }
+  [hidden] { display: none !important; }
+  #balances dl { display: flex; gap: 20px; flex-wrap: wrap; }
+  #balances dd { margin: 4px 0; font-weight: 600; }
   label { display: grid; gap: 4px; }
   input, button { font: inherit; padding: 7px 10px; }
   button:not(:disabled) { cursor: pointer; }
@@ -23,10 +26,24 @@
     thead { display: table-header-group; }
   }
 </style>
-<h1>AS400 受注残検索</h1>
-<form>
+<h1>AS400 データ閲覧</h1>
+<nav aria-label="検索対象">
+  <label>検索対象
+    <select id="view">
+      <option value="orders">受注残</option>
+      <option value="receivables">売掛残</option>
+    </select>
+  </label>
+</nav>
+<form id="orders">
   <label>QN <input name="qn" maxlength="64" autocomplete="off"></label>
   <label>客先コード <input name="customer" maxlength="2" autocomplete="off"></label>
+  <button>検索</button>
+</form>
+<form id="receivables" hidden>
+  <label>得意先コード <input name="customer" maxlength="2" autocomplete="off"></label>
+  <label>開始日 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
+  <label>終了日 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
   <button>検索</button>
 </form>
 <nav>
@@ -35,6 +52,10 @@
 </nav>
 <p id="status" role="status">QNか客先コードを入力してください。</p>
 <p id="summary"></p>
+<section id="balances" hidden aria-label="得意先マスターの残高・請求情報">
+  <h2>得意先マスターの残高・請求情報</h2>
+  <dl></dl>
+</section>
 <div class="results"><table><thead></thead><tbody></tbody></table></div>
 <script src="viewer.js"></script>
 </html>

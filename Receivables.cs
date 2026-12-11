@@ -1,0 +1,130 @@
+using System.Data.Odbc;
+using System.Globalization;
+using System.Text.Json;
+
+internal sealed partial class Viewer
+{
+    private static readonly string[] ReceivableHeaders =
+        ["QN", "注文番号", "数量", "単価", "型名", "発信周波数", "単位", "売上日", "売上金額"];
+
+    private sealed record ReceivableSettings(string? SalesTable, string? CustomerTable,
+        Dictionary<string, string>? SalesColumns, Dictionary<string, string>? CustomerColumns);
+
+    private sealed record ReceivableResult(List<string[]> Rows, string[]? Balances, bool Truncated);
+
+    private async Task ShowReceivablesAsync(JsonElement request)
+    {
+        var customer = request.GetProperty("customer").GetString()?.Trim() ?? "";
+        if (customer.Length is not (0 or 2))
+            throw new ArgumentException("得意先コードは2文字です。");
+        var start = ParseSearchDate(request, "start");
+        var end = ParseSearchDate(request, "end");
+        if (end < start) throw new ArgumentException("終了日は開始日以降を指定してください。");
+
+        var result = await WithSignInAsync(credentials => ReadReceivables(customer, start, end, credentials));
+        if (result is null)
+        {
+            Send(new { error = "サインオンをキャンセルしました。" });
+            return;
+        }
+        rows = result.Rows;
+        exportHeaders = ReceivableHeaders;
+        exportName = "売掛残";
+        Send(new { headers = exportHeaders, rows, balances = result.Balances, truncated = result.Truncated });
+    }
+
+    private static DateOnly ParseSearchDate(JsonElement request, string key)
+    {
+        if (!DateOnly.TryParseExact(request.GetProperty(key).GetString(), "yyyy-MM-dd",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ||
+            date.Year is < 1950 or > 2049)
+            throw new ArgumentException("開始日・終了日は1950年から2049年の範囲で指定してください。");
+        return date;
+    }
+
+    private static ReceivableResult ReadReceivables(string customer, DateOnly start, DateOnly end, SignIn? signIn)
+    {
+        const int maxRows = 10000;
+        var settings = ReadSettings();
+        var config = settings.Receivables
+            ?? throw new InvalidOperationException("appsettings.Local.json に Receivables の設定を追加してください。");
+        var schema = SqlIdentifier(settings.Schema);
+        string Sales(string key) => ConfiguredColumn(config.SalesColumns, key);
+        var code = $"SUBSTR({Sales("Specification")}, 1, 2)";
+        var raw = Sales("Date");
+        var year = $"MOD({raw}, 100)";
+        var dateKey = $"((CASE WHEN {year} < 50 THEN 2000 ELSE 1900 END + {year}) * 10000 + INT({raw} / 100))";
+        string[] fields = ["Qn", "OrderNumber", "Quantity", "Price", "Model", "Frequency", "Unit", "Date"];
+        using var connection = CreateConnection(settings.Dsn!, signIn);
+        using var command = connection.CreateCommand();
+        command.CommandTimeout = 30;
+        command.CommandText = $"SELECT {string.Join(", ", fields.Select(Sales))} " +
+            $"FROM {schema}.{SqlIdentifier(config.SalesTable)} WHERE {dateKey} BETWEEN ? AND ?" +
+            (customer.Length == 0 ? "" : $" AND {code} = ?") +
+            $" ORDER BY {code}, {dateKey}, {Sales("Qn")}";
+        command.Parameters.Add("start", OdbcType.Int).Value = start.Year * 10000 + start.Month * 100 + start.Day;
+        command.Parameters.Add("end", OdbcType.Int).Value = end.Year * 10000 + end.Month * 100 + end.Day;
+        if (customer.Length > 0)
+            command.Parameters.Add("customer", OdbcType.VarChar, 2).Value = customer;
+
+        connection.Open();
+        var results = new List<string[]>();
+        bool truncated = false;
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                var encoded = Convert.ToInt32(reader.GetValue(7), CultureInfo.InvariantCulture);
+                var yearPart = encoded % 100;
+                var yearNumber = (yearPart < 50 ? 2000 : 1900) + yearPart;
+                var dateText = $"{yearNumber:D4}-{encoded / 10000:D2}-{encoded / 100 % 100:D2}";
+                if (!DateOnly.TryParseExact(dateText, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out _)) continue;
+                if (results.Count == maxRows)
+                {
+                    truncated = true;
+                    break;
+                }
+                var row = new string[ReceivableHeaders.Length];
+                for (int i = 0; i < 7; i++)
+                    row[i] = CellText(reader, i);
+                row[7] = dateText;
+                var quantity = Convert.ToDecimal(reader.GetValue(2), CultureInfo.InvariantCulture);
+                var price = Convert.ToDecimal(reader.GetValue(3), CultureInfo.InvariantCulture);
+                row[8] = decimal.Truncate(quantity * price).ToString(CultureInfo.InvariantCulture);
+                results.Add(row);
+            }
+        }
+
+        var balances = customer.Length == 0 ? null : ReadBalances(connection, schema, config, customer);
+        return new ReceivableResult(results, balances, truncated);
+    }
+
+    private static string[]? ReadBalances(OdbcConnection connection, string schema, ReceivableSettings config,
+        string customer)
+    {
+        string Master(string key) => ConfiguredColumn(config.CustomerColumns, key);
+        string[] fields = ["Name", "PriorBalance", "PreviousInvoice", "SecondPreviousInvoice", "OlderInvoices"];
+        using var command = connection.CreateCommand();
+        command.CommandTimeout = 30;
+        command.CommandText = $"SELECT {string.Join(", ", fields.Select(Master))} " +
+            $"FROM {schema}.{SqlIdentifier(config.CustomerTable)} " +
+            $"WHERE {Master("Code")} = ? AND {Master("Status")} = ' '";
+        command.Parameters.Add("customer", OdbcType.VarChar, 2).Value = customer;
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) return null;
+        var balances = Enumerable.Range(0, fields.Length).Select(i => CellText(reader, i)).ToArray();
+        balances[0] = balances[0].Replace('\uE0BE', '㈲');
+        if (reader.Read())
+            throw new InvalidOperationException("有効な得意先マスターが複数あります。得意先コードを確認してください。");
+        return balances;
+    }
+
+    private static string ConfiguredColumn(Dictionary<string, string>? columns, string key) =>
+        columns is not null && columns.TryGetValue(key, out var value)
+            ? SqlIdentifier(value)
+            : throw new InvalidOperationException($"売掛残の列の設定がありません ({key})。");
+
+    private static string CellText(OdbcDataReader reader, int index) =>
+        Convert.ToString(reader.GetValue(index), CultureInfo.InvariantCulture)?.TrimEnd() ?? "";
+}

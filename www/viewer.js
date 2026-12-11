@@ -1,4 +1,10 @@
-const form = document.querySelector('form');
+const orderForm = document.querySelector('#orders');
+const receivableForm = document.querySelector('#receivables');
+const view = document.querySelector('#view');
+const startDate = receivableForm.elements.start;
+const endDate = receivableForm.elements.end;
+const balances = document.querySelector('#balances');
+const balanceLabels = ['得意先名', '前月末売掛残', '前回請求', '前々回請求', '前々々回以前'];
 const controls = document.querySelectorAll('button');
 const status = document.querySelector('#status');
 const summary = document.querySelector('#summary');
@@ -9,6 +15,7 @@ let hasRows = false;
 let searchLabel = '';
 
 function setBusy(busy) {
+  view.disabled = busy;
   for (const button of controls) {
     button.disabled = busy || (Boolean(button.dataset.action) && !hasRows);
   }
@@ -24,19 +31,65 @@ function makeRow(tag, values) {
   return row;
 }
 
-form.addEventListener('submit', event => {
-  event.preventDefault();
-  const data = new FormData(form);
-  const qn = data.get('qn').trim();
-  const customer = data.get('customer').trim();
+function resetResults() {
   hasRows = false;
   head.replaceChildren();
   body.replaceChildren();
+  balances.hidden = true;
   summary.textContent = '';
-  searchLabel = [qn && 'QN ' + qn, customer && '客先コード ' + customer].filter(Boolean).join(' ／ ');
+}
+
+function dateText(date) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map(value => String(value).padStart(2, '0')).join('-');
+}
+
+function shiftYear(date, years) {
+  const year = date.getFullYear() + years;
+  const month = date.getMonth();
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  return new Date(year, month, Math.min(date.getDate(), lastDay));
+}
+
+const today = new Date();
+startDate.value = dateText(shiftYear(today, -1));
+endDate.value = dateText(today);
+startDate.addEventListener('change', () => {
+  if (startDate.value) endDate.value = dateText(shiftYear(new Date(startDate.value + 'T00:00:00'), 1));
+});
+
+view.addEventListener('change', () => {
+  const sales = view.value === 'receivables';
+  orderForm.hidden = sales;
+  receivableForm.hidden = !sales;
+  resetResults();
+  status.textContent = sales ? '売上日の期間を指定してください。' : 'QNか客先コードを入力してください。';
+  setBusy(false);
+});
+
+function search(message, label) {
+  resetResults();
+  searchLabel = label;
   status.textContent = '検索中…';
   setBusy(true);
-  host.postMessage({ action: 'search', qn, customer });
+  host.postMessage(message);
+}
+
+orderForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const qn = orderForm.elements.qn.value.trim();
+  const customer = orderForm.elements.customer.value.trim();
+  const label = [qn && 'QN ' + qn, customer && '客先コード ' + customer].filter(Boolean).join(' ／ ');
+  search({ action: 'search', qn, customer }, label);
+});
+
+receivableForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const customer = receivableForm.elements.customer.value.trim();
+  const start = startDate.value;
+  const end = endDate.value;
+  search({ action: 'receivables', customer, start, end },
+    (customer ? '得意先コード ' + customer : '全得意先') + ' ／ ' + start + ' ～ ' + end);
 });
 
 for (const button of document.querySelectorAll('[data-action]')) {
@@ -52,8 +105,26 @@ host.addEventListener('message', ({ data }) => {
   if (data.rows) {
     hasRows = data.rows.length > 0;
     head.replaceChildren(makeRow('th', data.headers));
-    body.replaceChildren(...data.rows.map(row => makeRow('td', row)));
-    const count = data.truncated ? '先頭100件を表示' : data.rows.length + '件';
+    const fragment = document.createDocumentFragment();
+    for (const row of data.rows) fragment.append(makeRow('td', row));
+    body.replaceChildren(fragment);
+    if (data.balances) {
+      const list = balances.querySelector('dl');
+      list.replaceChildren();
+      for (const [index, label] of balanceLabels.entries()) {
+        const item = document.createElement('div');
+        const term = document.createElement('dt');
+        const value = document.createElement('dd');
+        term.textContent = label;
+        value.textContent = data.balances[index];
+        item.append(term, value);
+        list.append(item);
+      }
+      balances.hidden = false;
+    }
+    const count = data.truncated
+      ? '先頭' + data.rows.length.toLocaleString('ja-JP') + '件を表示。条件を絞ると残りを確認できます。'
+      : data.rows.length.toLocaleString('ja-JP') + '件';
     summary.textContent = searchLabel + ' ／ ' + count;
   }
   setBusy(false);
