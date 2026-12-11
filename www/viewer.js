@@ -138,6 +138,19 @@ function updateInvoicePreview() {
   setBusy(false);
 }
 
+const salesIntegerFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 0 });
+const salesPriceFormat = new Intl.NumberFormat('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function formatSalesRow(row, values) {
+  for (const [index, format] of [[2, salesIntegerFormat], [3, salesPriceFormat], [8, salesIntegerFormat]]) {
+    const value = values[index];
+    if (value.trim() !== '' && Number.isFinite(Number(value))) {
+      row.cells[index].textContent = format.format(Number(value));
+    }
+  }
+  row.cells[8].classList.add('sales-amount');
+}
+
 function addInvoiceSelection(row, sale, index) {
   const cell = document.createElement('td');
   cell.className = 'invoice-select';
@@ -207,6 +220,7 @@ host.addEventListener('message', ({ data }) => {
     hasRows = data.rows.length > 0 && !data.preview;
     const headers = makeRow('th', data.headers);
     if (data.invoice) {
+      headers.cells[8].classList.add('sales-amount');
       const column = document.createElement('th');
       column.className = 'invoice-select';
       column.textContent = '登録選択／商品代金 USD';
@@ -219,7 +233,10 @@ host.addEventListener('message', ({ data }) => {
     const fragment = document.createDocumentFragment();
     for (const [index, values] of data.rows.entries()) {
       const row = makeRow('td', values);
-      if (data.invoice) addInvoiceSelection(row, values, index);
+      if (data.invoice) {
+        formatSalesRow(row, values);
+        addInvoiceSelection(row, values, index);
+      }
       fragment.append(row);
     }
     body.replaceChildren(fragment);
