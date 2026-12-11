@@ -138,17 +138,29 @@ function updateInvoicePreview() {
   setBusy(false);
 }
 
-const salesIntegerFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 0 });
-const salesPriceFormat = new Intl.NumberFormat('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const integerFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 0 });
+const twoDecimalFormat = new Intl.NumberFormat('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-function formatSalesRow(row, values) {
-  for (const [index, format] of [[2, salesIntegerFormat], [3, salesPriceFormat], [8, salesIntegerFormat]]) {
+const ledgerAmountFormats = [
+  [3, integerFormat], [6, twoDecimalFormat], [9, integerFormat], [10, integerFormat], [13, integerFormat]
+];
+
+function formatNumberCells(row, values, columnFormats) {
+  for (const [index, format] of columnFormats) {
     const value = values[index];
     if (value.trim() !== '' && Number.isFinite(Number(value))) {
       row.cells[index].textContent = format.format(Number(value));
     }
   }
-  row.cells[8].classList.add('sales-amount');
+}
+
+function formatSalesRow(row, values) {
+  formatNumberCells(row, values, [[2, integerFormat], [3, twoDecimalFormat], [8, integerFormat]]);
+  row.cells[8].classList.add('amount');
+}
+
+function alignLedgerAmounts(row) {
+  for (const [index] of ledgerAmountFormats) row.cells[index].classList.add('amount');
 }
 
 function addInvoiceSelection(row, sale, index) {
@@ -220,7 +232,7 @@ host.addEventListener('message', ({ data }) => {
     hasRows = data.rows.length > 0 && !data.preview;
     const headers = makeRow('th', data.headers);
     if (data.invoice) {
-      headers.cells[8].classList.add('sales-amount');
+      headers.cells[8].classList.add('amount');
       const column = document.createElement('th');
       column.className = 'invoice-select';
       column.textContent = '登録選択／商品代金 USD';
@@ -229,6 +241,7 @@ host.addEventListener('message', ({ data }) => {
       const code = receivableForm.elements.customer.value.trim();
       invoiceForm.elements.customerName.value = ['QA', 'QB', 'QG'].includes(code) ? '' : data.balances?.[0] ?? '';
     }
+    if (data.ledger) alignLedgerAmounts(headers);
     head.replaceChildren(headers);
     const fragment = document.createDocumentFragment();
     for (const [index, values] of data.rows.entries()) {
@@ -236,6 +249,10 @@ host.addEventListener('message', ({ data }) => {
       if (data.invoice) {
         formatSalesRow(row, values);
         addInvoiceSelection(row, values, index);
+      }
+      if (data.ledger) {
+        formatNumberCells(row, values, ledgerAmountFormats);
+        alignLedgerAmounts(row);
       }
       fragment.append(row);
     }
