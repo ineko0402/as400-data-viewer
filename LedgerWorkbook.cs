@@ -3,6 +3,9 @@ using System.Globalization;
 
 internal static class LedgerWorkbook
 {
+    private const string WorkbookFont = "MS Pゴシック";
+    private const string UsdAmountFormat = @"#,##0.00"" USD"";[Red]-#,##0.00"" USD""";
+
     public static void Write(Stream output, List<LedgerRow> items, DateOnly month)
     {
         var cutoff = LedgerMonthlyReport.Cutoff(month);
@@ -18,7 +21,7 @@ internal static class LedgerWorkbook
             for (var j = 1; j < headers.Length; j++)
                 monthly.Cell(i + 4, j + 1).Value = decimal.Parse(body[i][j], CultureInfo.InvariantCulture);
         }
-        monthly.Style.Font.FontName = "MS Pゴシック";
+        monthly.Style.Font.FontName = WorkbookFont;
         monthly.Style.Font.FontSize = 8;
         monthly.Column(1).Width = 25;
         monthly.Columns(2, headers.Length).Width = 12.5;
@@ -51,7 +54,8 @@ internal static class LedgerWorkbook
         }
         FormatInvoiceSheet(outstanding, 7);
         outstanding.Column(5).Style.NumberFormat.Format = "#,##0;[Red]-#,##0";
-        outstanding.Column(6).Style.NumberFormat.Format = "#,##0.00;[Red]-#,##0.00";
+        outstanding.Column(6).Style.NumberFormat.Format = UsdAmountFormat;
+        outstanding.Column(6).Width = 22;
         outstanding.Column(7).Width = 27;
 
         var history = workbook.Worksheets.Add("入金履歴表");
@@ -69,7 +73,8 @@ internal static class LedgerWorkbook
         FormatInvoiceSheet(history, 7);
         history.Column(5).Style.DateFormat.Format = "yyyy/mm/dd";
         history.Column(6).Style.NumberFormat.Format = "#,##0;[Red]-#,##0";
-        history.Column(7).Style.NumberFormat.Format = "#,##0.00;[Red]-#,##0.00";
+        history.Column(7).Style.NumberFormat.Format = UsdAmountFormat;
+        history.Column(7).Width = 22;
         workbook.SaveAs(output);
     }
 
@@ -125,6 +130,7 @@ internal static class LedgerWorkbook
 
     private static void FormatInvoiceSheet(IXLWorksheet sheet, int columns)
     {
+        sheet.Style.Font.FontName = WorkbookFont;
         sheet.SheetView.FreezeRows(1);
         sheet.Columns(1, columns).Width = 16;
         sheet.Column(2).Width = 32;
