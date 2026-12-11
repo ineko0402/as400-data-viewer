@@ -24,7 +24,7 @@ internal static class LedgerWorkbook
         monthly.Style.Font.FontName = WorkbookFont;
         monthly.Style.Font.FontSize = 8;
         monthly.Column(1).Width = 25;
-        monthly.Columns(2, headers.Length).Width = 12.5;
+        monthly.Columns(2, headers.Length).Width = 9.2;
         monthly.Columns(2, headers.Length).Style.NumberFormat.Format = "#,##0;[Red]-#,##0";
         monthly.Row(body.Count + 3).Style.Font.Bold = true;
         monthly.PageSetup.PaperSize = XLPaperSize.A4Paper;
