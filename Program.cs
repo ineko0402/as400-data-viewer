@@ -32,6 +32,12 @@ internal sealed class Viewer : Form
     private readonly WebView2 web = new() { Dock = DockStyle.Fill };
     private List<string[]> rows = [];
     private bool busy;
+    private SignIn? signIn;
+
+    private sealed record SignIn(string UserId, string Password);
+
+    private static bool IsAuthenticationError(OdbcException exception) =>
+        exception.Errors.Cast<OdbcError>().Any(error => error.SQLState == "28000");
 
     public Viewer()
     {
@@ -77,7 +83,14 @@ internal sealed class Viewer : Form
                         throw new ArgumentException("QNか客先コードを入力してください。");
                     if (customer.Length != 0 && customer.Length != 2)
                         throw new ArgumentException("客先コードは仕様番号の先頭2文字です。");
-                    rows = await Task.Run(() => Search(qn, customer));
+                    var result = await SearchWithSignInAsync(qn, customer);
+                    if (result is null)
+                    {
+                        Send(new { error = "サインオンをキャンセルしました。" });
+                        break;
+                    }
+
+                    rows = result;
                     bool truncated = rows.Count > Limit;
                     if (truncated) rows.RemoveAt(Limit);
                     Send(new { headers = Columns.Select(c => c.Label), rows, truncated });
@@ -98,6 +111,16 @@ internal sealed class Viewer : Form
                     break;
             }
         }
+        catch (OdbcException ex) when (IsAuthenticationError(ex))
+        {
+            Send(new { error = "AS400にサインオンできませんでした。ユーザーIDとパスワードを確認して、もう一度検索してください。" });
+        }
+        catch (OdbcException ex)
+        {
+            var states = string.Join(", ", ex.Errors.Cast<OdbcError>()
+                .Select(error => error.SQLState).Distinct());
+            Send(new { error = $"AS400への接続または検索に失敗しました（ODBC SQLSTATE: {states}）。" });
+        }
         catch (Exception ex)
         {
             Send(new { error = ex.Message });
@@ -111,7 +134,76 @@ internal sealed class Viewer : Form
     private void Send(object message) =>
         web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message));
 
-    private static List<string[]> Search(string qn, string customer)
+    private async Task<List<string[]>?> SearchWithSignInAsync(string qn, string customer)
+    {
+        var previous = signIn;
+        try
+        {
+            return await Task.Run(() => Search(qn, customer, previous));
+        }
+        catch (OdbcException ex) when (IsAuthenticationError(ex))
+        {
+            signIn = null;
+        }
+
+        if (IsDisposed || Disposing) return null;
+        var entered = PromptForSignIn(previous?.UserId);
+        if (entered is null) return null;
+
+        var result = await Task.Run(() => Search(qn, customer, entered));
+        signIn = entered;
+        return result;
+    }
+
+    private SignIn? PromptForSignIn(string? previousUserId)
+    {
+        using var dialog = new Form
+        {
+            Text = "AS400 サインオン",
+            ClientSize = new Size(380, 190),
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            AutoScaleMode = AutoScaleMode.Font,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            ShowInTaskbar = false
+        };
+        using var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 6
+        };
+        using var userId = new TextBox { Text = previousUserId ?? "", Dock = DockStyle.Top };
+        using var password = new TextBox { UseSystemPasswordChar = true, Dock = DockStyle.Top };
+        using var retry = new Button { Text = "接続して検索", AutoSize = true, DialogResult = DialogResult.OK };
+        using var cancel = new Button { Text = "キャンセル", AutoSize = true, DialogResult = DialogResult.Cancel };
+        using var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
+        actions.Controls.AddRange([retry, cancel]);
+        layout.Controls.Add(new Label { Text = "IBM iのユーザーIDとパスワードを入力してください。", AutoSize = true });
+        layout.Controls.Add(new Label { Text = "ユーザーID", AutoSize = true });
+        layout.Controls.Add(userId);
+        layout.Controls.Add(new Label { Text = "パスワード", AutoSize = true });
+        layout.Controls.Add(password);
+        layout.Controls.Add(actions);
+        dialog.Controls.Add(layout);
+        dialog.AcceptButton = retry;
+        dialog.CancelButton = cancel;
+        dialog.ActiveControl = previousUserId is null ? userId : password;
+
+        void UpdateRetryButton() =>
+            retry.Enabled = !string.IsNullOrWhiteSpace(userId.Text) && password.TextLength > 0;
+
+        userId.TextChanged += (_, _) => UpdateRetryButton();
+        password.TextChanged += (_, _) => UpdateRetryButton();
+        UpdateRetryButton();
+
+        var result = dialog.ShowDialog(this) == DialogResult.OK
+            ? new SignIn(userId.Text.Trim(), password.Text)
+            : null;
+        password.Clear();
+        return result;
+    }
+
+    private static List<string[]> Search(string qn, string customer, SignIn? signIn)
     {
         var path = Path.Combine(AppContext.BaseDirectory, "appsettings.Local.json");
         if (!File.Exists(path))
@@ -134,6 +226,11 @@ internal sealed class Viewer : Form
         var customerField = $"SUBSTR({specification}, 1, 2)";
         var fields = Columns.Select(c => c.Field.Length == 0 ? customerField : Column(c.Field)).ToArray();
         var connectionString = new OdbcConnectionStringBuilder { Dsn = settings.Dsn };
+        if (signIn is not null)
+        {
+            connectionString["UID"] = signIn.UserId;
+            connectionString["PWD"] = signIn.Password;
+        }
         using var connection = new OdbcConnection(connectionString.ConnectionString);
         using var command = connection.CreateCommand();
         var filters = new List<string>();

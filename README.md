@@ -18,6 +18,10 @@ Copy-Item appsettings.Example.json appsettings.Local.json
 dotnet run -p:PlatformTarget=x64
 ```
 
+## AS400へのサインオン
+
+検索時にODBCが認証エラー（SQLSTATE `28000`）を返すと、アプリにサインオン画面が開きます。IBM iのユーザーIDとパスワードを入力すると、同じ検索を1回やり直します。成功した入力はアプリの実行中だけ再利用します。設定ファイルへの追記は不要です。
+
 ## 検索と出力
 
 - QNは完全一致です。客先コードは仕様番号の先頭2文字です。両方を指定すると両条件を満たす行が対象になります。
