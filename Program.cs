@@ -103,6 +103,9 @@ internal sealed partial class Viewer : Form
                     rows = [];
                     await ShowReceivablesAsync(request);
                     break;
+                case "invoice-register":
+                    RegisterInvoice(request);
+                    break;
                 case "ledger-load":
                     LoadLedger();
                     break;

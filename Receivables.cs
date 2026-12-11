@@ -10,27 +10,37 @@ internal sealed partial class Viewer
     private sealed record ReceivableSettings(string? SalesTable, string? CustomerTable,
         Dictionary<string, string>? SalesColumns, Dictionary<string, string>? CustomerColumns);
 
-    private sealed record ReceivableResult(List<string[]> Rows, string[]? Balances, bool Truncated);
+    private sealed record ReceivableResult(List<SaleCandidate> Sales, string[]? Balances, bool Truncated);
 
     private async Task ShowReceivablesAsync(JsonElement request)
     {
         var customer = request.GetProperty("customer").GetString()?.Trim() ?? "";
         if (customer.Length is not (0 or 2))
             throw new ArgumentException("得意先コードは2文字です。");
+        invoiceCandidates = [];
+        int? qn = null;
+        var qnText = request.TryGetProperty("qn", out var qnValue) ? qnValue.GetString()?.Trim() : null;
+        if (!string.IsNullOrEmpty(qnText))
+        {
+            if (!int.TryParse(qnText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed > 999999)
+                throw new ArgumentException("QNは6桁以内の数字で指定してください。");
+            qn = parsed;
+        }
         var start = ParseSearchDate(request, "start");
         var end = ParseSearchDate(request, "end");
         if (end < start) throw new ArgumentException("終了日は開始日以降を指定してください。");
 
-        var result = await WithSignInAsync(credentials => ReadReceivables(customer, start, end, credentials));
+        var result = await WithSignInAsync(credentials => ReadReceivables(customer, start, end, qn, credentials));
         if (result is null)
         {
             Send(new { error = "サインオンをキャンセルしました。" });
             return;
         }
-        rows = result.Rows;
+        invoiceCandidates = result.Sales;
+        rows = result.Sales.Select(sale => sale.Cells).ToList();
         exportHeaders = ReceivableHeaders;
         exportName = "売掛残";
-        Send(new { headers = exportHeaders, rows, balances = result.Balances, truncated = result.Truncated });
+        Send(new { headers = exportHeaders, rows, balances = result.Balances, truncated = result.Truncated, invoice = true });
     }
 
     private static DateOnly ParseSearchDate(JsonElement request, string key)
@@ -42,7 +52,7 @@ internal sealed partial class Viewer
         return date;
     }
 
-    private static ReceivableResult ReadReceivables(string customer, DateOnly start, DateOnly end, SignIn? signIn)
+    private static ReceivableResult ReadReceivables(string customer, DateOnly start, DateOnly end, int? qn, SignIn? signIn)
     {
         const int maxRows = 10000;
         var settings = ReadSettings();
@@ -58,17 +68,20 @@ internal sealed partial class Viewer
         using var connection = CreateConnection(settings.Dsn!, signIn);
         using var command = connection.CreateCommand();
         command.CommandTimeout = 30;
-        command.CommandText = $"SELECT {string.Join(", ", fields.Select(Sales))} " +
+        command.CommandText = $"SELECT {string.Join(", ", fields.Select(Sales))}, {Sales("Specification")} " +
             $"FROM {schema}.{SqlIdentifier(config.SalesTable)} WHERE {dateKey} BETWEEN ? AND ?" +
             (customer.Length == 0 ? "" : $" AND {code} = ?") +
+            (qn.HasValue ? $" AND {Sales("Qn")} = ?" : "") +
             $" ORDER BY {code}, {dateKey}, {Sales("Qn")}";
         command.Parameters.Add("start", OdbcType.Int).Value = start.Year * 10000 + start.Month * 100 + start.Day;
         command.Parameters.Add("end", OdbcType.Int).Value = end.Year * 10000 + end.Month * 100 + end.Day;
         if (customer.Length > 0)
             command.Parameters.Add("customer", OdbcType.VarChar, 2).Value = customer;
 
+        if (qn.HasValue) command.Parameters.Add("qn", OdbcType.Int).Value = qn.Value;
+
         connection.Open();
-        var results = new List<string[]>();
+        var results = new List<SaleCandidate>();
         bool truncated = false;
         using (var reader = command.ExecuteReader())
         {
@@ -92,7 +105,10 @@ internal sealed partial class Viewer
                 var quantity = Convert.ToDecimal(reader.GetValue(2), CultureInfo.InvariantCulture);
                 var price = Convert.ToDecimal(reader.GetValue(3), CultureInfo.InvariantCulture);
                 row[8] = decimal.Truncate(quantity * price).ToString(CultureInfo.InvariantCulture);
-                results.Add(row);
+                var specification = CellText(reader, 8);
+                var customerCode = specification[..Math.Min(2, specification.Length)];
+                results.Add(new SaleCandidate(row, customerCode, specification,
+                    DateOnly.ParseExact(dateText, "yyyy-MM-dd", CultureInfo.InvariantCulture), decimal.Truncate(quantity * price)));
             }
         }
 

@@ -5,6 +5,9 @@ const startDate = receivableForm.elements.start;
 const endDate = receivableForm.elements.end;
 const balances = document.querySelector('#balances');
 const balanceLabels = ['得意先名', '前月末売掛残', '前回請求', '前々回請求', '前々々回以前'];
+const invoiceForm = document.querySelector('#invoice-form');
+const invoicePreview = document.querySelector('#invoice-preview');
+let selectedSales = [];
 const controls = document.querySelectorAll('button');
 const status = document.querySelector('#status');
 const summary = document.querySelector('#summary');
@@ -22,10 +25,12 @@ let searchLabel = '';
 function setBusy(busy) {
   view.disabled = busy;
   ledgerText.disabled = busy;
+  for (const input of document.querySelectorAll('.invoice-select input, #invoice-form input')) input.disabled = busy;
   for (const button of controls) {
     button.disabled = busy || (Boolean(button.dataset.action) && !hasRows) ||
       (button === ledgerSave && !ledgerPreviewReady);
   }
+  invoiceForm.querySelector('button').disabled = busy || selectedSales.length === 0;
 }
 
 function makeRow(tag, values) {
@@ -40,6 +45,9 @@ function makeRow(tag, values) {
 
 function resetResults() {
   hasRows = false;
+  selectedSales = [];
+  invoiceForm.hidden = true;
+  invoicePreview.textContent = '';
   head.replaceChildren();
   body.replaceChildren();
   balances.hidden = true;
@@ -103,8 +111,63 @@ receivableForm.addEventListener('submit', event => {
   const customer = receivableForm.elements.customer.value.trim();
   const start = startDate.value;
   const end = endDate.value;
-  search({ action: 'receivables', customer, start, end },
-    (customer ? '得意先コード ' + customer : '全得意先') + ' ／ ' + start + ' ～ ' + end);
+  const qn = receivableForm.elements.qn.value.trim();
+  search({ action: 'receivables', customer, start, end, qn },
+    (customer ? '得意先コード ' + customer : '全得意先') + (qn ? ' ／ QN ' + qn : '') + ' ／ ' + start + ' ～ ' + end);
+});
+
+function updateInvoicePreview() {
+  selectedSales = [];
+  const months = new Map();
+  for (const checkbox of body.querySelectorAll('.invoice-select input[type="checkbox"]:checked')) {
+    const cell = checkbox.closest('td');
+    const dollars = cell.querySelector('input[type="number"]').value;
+    selectedSales.push({ index: Number(checkbox.value), dollars });
+    const month = cell.dataset.month;
+    const totals = months.get(month) ?? { book: 0, dollars: 0 };
+    totals.book += Number(cell.dataset.book);
+    totals.dollars += Number(dollars);
+    months.set(month, totals);
+  }
+  const freight = Number(invoiceForm.elements.freight.value);
+  const lines = [...months].sort(([a], [b]) => a.localeCompare(b));
+  if (lines.length) lines[0][1].dollars += freight;
+  invoicePreview.textContent = lines.map(([month, totals]) =>
+    month + '：' + totals.book.toLocaleString('ja-JP') + '円 ／ ' + totals.dollars.toFixed(2) + ' USD'
+  ).join('　');
+  setBusy(false);
+}
+
+function addInvoiceSelection(row, sale, index) {
+  const cell = document.createElement('td');
+  cell.className = 'invoice-select';
+  cell.dataset.month = sale[7].slice(0, 7);
+  cell.dataset.book = sale[8];
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.value = index;
+  checkbox.setAttribute('aria-label', 'QN ' + sale[0] + ' を選択');
+  const dollars = document.createElement('input');
+  dollars.type = 'number';
+  dollars.step = '0.01';
+  dollars.placeholder = '商品代金 USD';
+  dollars.setAttribute('aria-label', 'QN ' + sale[0] + ' の商品代金 USD');
+  checkbox.addEventListener('change', updateInvoicePreview);
+  dollars.addEventListener('input', updateInvoicePreview);
+  cell.append(checkbox, dollars);
+  row.prepend(cell);
+}
+
+invoiceForm.elements.freight.addEventListener('input', updateInvoicePreview);
+invoiceForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (!selectedSales.length || selectedSales.some(line => line.dollars === '')) {
+    status.textContent = '選択した明細ごとにPDFの商品代金（USD）を入力してください。';
+    return;
+  }
+  const fields = Object.fromEntries(new FormData(invoiceForm));
+  setBusy(true);
+  host.postMessage({ action: 'invoice-register', ...fields, lines: selectedSales });
 });
 
 document.querySelector('#ledger-preview').addEventListener('click', () => {
@@ -132,11 +195,33 @@ for (const button of document.querySelectorAll('[data-action]')) {
 
 host.addEventListener('message', ({ data }) => {
   status.textContent = data.error ?? data.message ?? '';
+  if (data.invoiceSaved) {
+    invoiceForm.elements.number.value = '';
+    invoiceForm.elements.shipment.value = '';
+    invoiceForm.elements.freight.value = '';
+    invoiceForm.elements.freightYen.value = '';
+    for (const input of body.querySelectorAll('.invoice-select input[type="checkbox"]')) input.checked = false;
+    updateInvoicePreview();
+  }
   if (data.rows) {
     hasRows = data.rows.length > 0 && !data.preview;
-    head.replaceChildren(makeRow('th', data.headers));
+    const headers = makeRow('th', data.headers);
+    if (data.invoice) {
+      const column = document.createElement('th');
+      column.className = 'invoice-select';
+      column.textContent = '登録選択／商品代金 USD';
+      headers.prepend(column);
+      invoiceForm.hidden = data.rows.length === 0;
+      const code = receivableForm.elements.customer.value.trim();
+      invoiceForm.elements.customerName.value = ['QA', 'QB', 'QG'].includes(code) ? '' : data.balances?.[0] ?? '';
+    }
+    head.replaceChildren(headers);
     const fragment = document.createDocumentFragment();
-    for (const row of data.rows) fragment.append(makeRow('td', row));
+    for (const [index, values] of data.rows.entries()) {
+      const row = makeRow('td', values);
+      if (data.invoice) addInvoiceSelection(row, values, index);
+      fragment.append(row);
+    }
     body.replaceChildren(fragment);
     if (data.balances) {
       const list = balances.querySelector('dl');

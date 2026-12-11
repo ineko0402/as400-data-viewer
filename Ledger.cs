@@ -8,7 +8,7 @@ internal sealed partial class Viewer
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "As400DataViewer");
     private static readonly string LedgerPath = Path.Combine(LedgerDirectory, "receivables-ledger.json");
     private static readonly string[] LedgerHeaders = ["客先名", "コード", "売上日", "帳簿（円）", "invoice",
-        "出荷日", "外貨（USD）", "運賃（円）", "入金日", "消込額（円）", "帳簿残（円）", "備考", "レート", "未入金（円）"];
+        "出荷日", "外貨（USD）", "運賃（円）", "入金日", "消込額（円）", "帳簿残（円）", "備考", "レート", "未入金（円）", "ひも付けたQN"];
 
     private List<LedgerRow>? pendingLedger;
     private string? pendingVersion;
@@ -54,33 +54,45 @@ internal sealed partial class Viewer
             return;
         }
 
-        Directory.CreateDirectory(LedgerDirectory);
-        using (new FileStream(Path.Combine(LedgerDirectory, "ledger.lock"), FileMode.OpenOrCreate,
-                   FileAccess.ReadWrite, FileShare.None))
+        using (LockLedger())
         {
-            var (_, version) = ReadLedger();
+            var (saved, version) = ReadLedger();
             if (version != pendingVersion)
                 throw new IOException("別の画面で台帳が更新されました。もう一度プレビューしてください。");
-            var temp = Path.Combine(LedgerDirectory, Guid.NewGuid().ToString("N") + ".tmp");
-            try
-            {
-                using (var stream = File.Create(temp))
-                {
-                    JsonSerializer.Serialize(stream, items);
-                    stream.Flush(flushToDisk: true);
-                }
-
-                if (version is null) File.Move(temp, LedgerPath);
-                else File.Replace(temp, LedgerPath, LedgerPath + ".bak");
-            }
-            finally
-            {
-                File.Delete(temp);
-            }
+            if (saved.Any(row => row.Sales is { Length: > 0 }))
+                throw new InvalidOperationException("ひも付け済みの売上があるため、Excelから台帳全体を上書きできません。");
+            WriteLedger(items, version);
         }
 
         pendingLedger = null;
         ShowLedger(items, "保存しました", false);
+    }
+
+    private static FileStream LockLedger()
+    {
+        Directory.CreateDirectory(LedgerDirectory);
+        return new FileStream(Path.Combine(LedgerDirectory, "ledger.lock"), FileMode.OpenOrCreate,
+            FileAccess.ReadWrite, FileShare.None);
+    }
+
+    private static void WriteLedger(List<LedgerRow> items, string? version)
+    {
+        var temp = Path.Combine(LedgerDirectory, Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            using (var stream = File.Create(temp))
+            {
+                JsonSerializer.Serialize(stream, items);
+                stream.Flush(flushToDisk: true);
+            }
+
+            if (version is null) File.Move(temp, LedgerPath);
+            else File.Replace(temp, LedgerPath, LedgerPath + ".bak");
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
     }
 
     private void ShowLedger(List<LedgerRow> items, string message, bool preview)
@@ -92,7 +104,8 @@ internal sealed partial class Viewer
             row.Customer, row.Code, Date(row.SalesDate), Number(row.BookAmount), row.Invoice,
             Date(row.ShipmentDate), Number(row.Dollars), Number(row.Freight),
             row.Advance ? "仮受金" : Date(row.PaymentDate), Number(row.AppliedAmount),
-            Number(row.Balance), row.Notes, Number(row.Rate), Number(row.Outstanding)
+            Number(row.Balance), row.Notes, Number(row.Rate), Number(row.Outstanding),
+            string.Join("、", (row.Sales ?? []).Select(sale => sale.Qn))
         }).ToList();
         var groups = items.GroupBy(row => (row.Code, Name: row.Code.Length == 0 ||
             row.Code is "QA" or "QB" or "QG" ? row.Customer : ""))
