@@ -103,6 +103,15 @@ internal sealed partial class Viewer : Form
                     rows = [];
                     await ShowReceivablesAsync(request);
                     break;
+                case "ledger-load":
+                    LoadLedger();
+                    break;
+                case "ledger-preview":
+                    PreviewLedger(request.GetProperty("text").GetString() ?? "");
+                    break;
+                case "ledger-save":
+                    SaveLedger();
+                    break;
                 case "csv":
                     if (rows.Count > 0) SaveCsv();
                     Send(new { done = true });

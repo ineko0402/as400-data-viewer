@@ -9,6 +9,8 @@
   [hidden] { display: none !important; }
   #balances dl { display: flex; gap: 20px; flex-wrap: wrap; }
   #balances dd { margin: 4px 0; font-weight: 600; }
+  textarea { display: block; width: min(900px, 100%); min-height: 100px; margin-top: 6px; }
+  #ledger-groups { margin-bottom: 20px; }
   label { display: grid; gap: 4px; }
   input, button { font: inherit; padding: 7px 10px; }
   button:not(:disabled) { cursor: pointer; }
@@ -18,7 +20,7 @@
   th { background: #e5f2f6; }
   @media print {
     @page { size: landscape; margin: 10mm; }
-    form, nav, #status { display: none; }
+    form, nav, #status, #ledger-import { display: none; }
     body { margin: 0; font-size: 9pt; }
     .results { overflow: visible; }
     th, td { padding: 4px; white-space: normal; overflow-wrap: anywhere; }
@@ -32,6 +34,7 @@
     <select id="view">
       <option value="orders">受注残</option>
       <option value="receivables">売掛残</option>
+      <option value="ledger">未入金台帳</option>
     </select>
   </label>
 </nav>
@@ -46,6 +49,16 @@
   <label>終了日 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
   <button>検索</button>
 </form>
+<section id="ledger-import" hidden>
+  <label>Excelの台帳（見出し行を含めて貼り付け）
+    <textarea id="ledger-text" spellcheck="false"></textarea>
+  </label>
+  <nav>
+    <button id="ledger-preview">取り込み内容を確認</button>
+    <button id="ledger-save" disabled>台帳に保存</button>
+    <button id="ledger-load">保存済みを表示</button>
+  </nav>
+</section>
 <nav>
   <button data-action="csv" disabled>CSV保存</button>
   <button data-action="pdf" disabled>PDF保存</button>
@@ -56,6 +69,10 @@
   <h2>得意先マスターの残高・請求情報</h2>
   <dl></dl>
 </section>
-<div class="results"><table><thead></thead><tbody></tbody></table></div>
+<section id="ledger-groups" hidden>
+  <h2>得意先別の未入金残</h2>
+  <div class="results"><table><thead><tr><th>コード</th><th>客先名</th><th>未入金（円）</th></tr></thead><tbody></tbody></table></div>
+</section>
+<div class="results"><table id="detail-table"><thead></thead><tbody></tbody></table></div>
 <script src="viewer.js"></script>
 </html>

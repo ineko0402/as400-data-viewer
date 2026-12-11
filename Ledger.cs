@@ -1,0 +1,113 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+internal sealed partial class Viewer
+{
+    private static readonly string LedgerDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "As400DataViewer");
+    private static readonly string LedgerPath = Path.Combine(LedgerDirectory, "receivables-ledger.json");
+    private static readonly string[] LedgerHeaders = ["客先名", "コード", "売上日", "帳簿（円）", "invoice",
+        "出荷日", "外貨（USD）", "運賃（円）", "入金日", "消込額（円）", "帳簿残（円）", "備考", "レート", "未入金（円）"];
+
+    private List<LedgerRow>? pendingLedger;
+    private string? pendingVersion;
+
+    private static (List<LedgerRow> Rows, string? Version) ReadLedger()
+    {
+        if (!File.Exists(LedgerPath)) return ([], null);
+        var bytes = File.ReadAllBytes(LedgerPath);
+        return (JsonSerializer.Deserialize<List<LedgerRow>>(bytes)
+            ?? throw new IOException("保存済みの未入金台帳を読み込めませんでした。"),
+            Convert.ToHexString(SHA256.HashData(bytes)));
+    }
+
+    private void LoadLedger()
+    {
+        pendingLedger = null;
+        var (items, _) = ReadLedger();
+        ShowLedger(items, "保存済み", false);
+    }
+
+    private void PreviewLedger(string text)
+    {
+        pendingLedger = null;
+        var items = LedgerImport.Parse(text);
+        var (saved, version) = ReadLedger();
+        pendingLedger = items;
+        pendingVersion = version;
+        var label = saved.Count == 0 ? "保存前のプレビュー"
+            : $"保存前のプレビュー（保存すると現行の{saved.Count:N0}行を置き換えます）";
+        ShowLedger(items, label, true);
+    }
+
+    private void SaveLedger()
+    {
+        if (pendingLedger is not { } items)
+            throw new InvalidOperationException("保存する前に取り込み内容を確認してください。");
+
+        if (pendingVersion is not null &&
+            MessageBox.Show(this, "保存済みの未入金台帳をプレビューの内容で置き換えますか？",
+                "未入金台帳を保存", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK)
+        {
+            ShowLedger(items, "保存をキャンセルしました。プレビューを表示しています。", true);
+            return;
+        }
+
+        Directory.CreateDirectory(LedgerDirectory);
+        using (new FileStream(Path.Combine(LedgerDirectory, "ledger.lock"), FileMode.OpenOrCreate,
+                   FileAccess.ReadWrite, FileShare.None))
+        {
+            var (_, version) = ReadLedger();
+            if (version != pendingVersion)
+                throw new IOException("別の画面で台帳が更新されました。もう一度プレビューしてください。");
+            var temp = Path.Combine(LedgerDirectory, Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                using (var stream = File.Create(temp))
+                {
+                    JsonSerializer.Serialize(stream, items);
+                    stream.Flush(flushToDisk: true);
+                }
+
+                if (version is null) File.Move(temp, LedgerPath);
+                else File.Replace(temp, LedgerPath, LedgerPath + ".bak");
+            }
+            finally
+            {
+                File.Delete(temp);
+            }
+        }
+
+        pendingLedger = null;
+        ShowLedger(items, "保存しました", false);
+    }
+
+    private void ShowLedger(List<LedgerRow> items, string message, bool preview)
+    {
+        static string Number(decimal? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "";
+        static string Date(DateOnly? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+        var details = items.Select(row => new[]
+        {
+            row.Customer, row.Code, Date(row.SalesDate), Number(row.BookAmount), row.Invoice,
+            Date(row.ShipmentDate), Number(row.Dollars), Number(row.Freight),
+            row.Advance ? "仮受金" : Date(row.PaymentDate), Number(row.AppliedAmount),
+            Number(row.Balance), row.Notes, Number(row.Rate), Number(row.Outstanding)
+        }).ToList();
+        var groups = items.GroupBy(row => (row.Code, Name: row.Code.Length == 0 ||
+            row.Code is "QA" or "QB" or "QG" ? row.Customer : ""))
+            .OrderBy(group => group.Key.Code, StringComparer.Ordinal)
+            .ThenBy(group => group.Key.Name, StringComparer.Ordinal)
+            .Select(group => new[] { group.Key.Code, group.First().Customer,
+                group.Sum(row => row.Outstanding).ToString("N0", CultureInfo.InvariantCulture) }).ToArray();
+
+        rows = preview ? [] : details;
+        exportName = "未入金台帳";
+        exportHeaders = LedgerHeaders;
+        Send(new
+        {
+            headers = LedgerHeaders, rows = details, ledger = true, preview, message,
+            groups, total = items.Sum(row => row.Outstanding).ToString("N0", CultureInfo.InvariantCulture)
+        });
+    }
+}

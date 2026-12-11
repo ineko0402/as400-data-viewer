@@ -8,16 +8,23 @@ const balanceLabels = ['得意先名', '前月末売掛残', '前回請求', '�
 const controls = document.querySelectorAll('button');
 const status = document.querySelector('#status');
 const summary = document.querySelector('#summary');
-const head = document.querySelector('thead');
-const body = document.querySelector('tbody');
+const head = document.querySelector('#detail-table thead');
+const body = document.querySelector('#detail-table tbody');
+const ledgerImport = document.querySelector('#ledger-import');
+const ledgerText = document.querySelector('#ledger-text');
+const ledgerGroups = document.querySelector('#ledger-groups');
+const ledgerSave = document.querySelector('#ledger-save');
+let ledgerPreviewReady = false;
 const host = window.chrome.webview;
 let hasRows = false;
 let searchLabel = '';
 
 function setBusy(busy) {
   view.disabled = busy;
+  ledgerText.disabled = busy;
   for (const button of controls) {
-    button.disabled = busy || (Boolean(button.dataset.action) && !hasRows);
+    button.disabled = busy || (Boolean(button.dataset.action) && !hasRows) ||
+      (button === ledgerSave && !ledgerPreviewReady);
   }
 }
 
@@ -36,6 +43,8 @@ function resetResults() {
   head.replaceChildren();
   body.replaceChildren();
   balances.hidden = true;
+  ledgerGroups.hidden = true;
+  ledgerPreviewReady = false;
   summary.textContent = '';
 }
 
@@ -60,9 +69,15 @@ startDate.addEventListener('change', () => {
 
 view.addEventListener('change', () => {
   const sales = view.value === 'receivables';
-  orderForm.hidden = sales;
+  const ledger = view.value === 'ledger';
+  orderForm.hidden = sales || ledger;
+  ledgerImport.hidden = !ledger;
   receivableForm.hidden = !sales;
   resetResults();
+  if (ledger) {
+    search({ action: 'ledger-load' }, '');
+    return;
+  }
   status.textContent = sales ? '売上日の期間を指定してください。' : 'QNか客先コードを入力してください。';
   setBusy(false);
 });
@@ -92,6 +107,21 @@ receivableForm.addEventListener('submit', event => {
     (customer ? '得意先コード ' + customer : '全得意先') + ' ／ ' + start + ' ～ ' + end);
 });
 
+document.querySelector('#ledger-preview').addEventListener('click', () => {
+  search({ action: 'ledger-preview', text: ledgerText.value }, '');
+});
+document.querySelector('#ledger-load').addEventListener('click', () => {
+  search({ action: 'ledger-load' }, '');
+});
+ledgerSave.addEventListener('click', () => {
+  setBusy(true);
+  host.postMessage({ action: 'ledger-save' });
+});
+ledgerText.addEventListener('input', () => {
+  ledgerPreviewReady = false;
+  setBusy(false);
+});
+
 for (const button of document.querySelectorAll('[data-action]')) {
   button.addEventListener('click', () => {
     setBusy(true);
@@ -101,9 +131,9 @@ for (const button of document.querySelectorAll('[data-action]')) {
 }
 
 host.addEventListener('message', ({ data }) => {
-  status.textContent = data.error ?? '';
+  status.textContent = data.error ?? data.message ?? '';
   if (data.rows) {
-    hasRows = data.rows.length > 0;
+    hasRows = data.rows.length > 0 && !data.preview;
     head.replaceChildren(makeRow('th', data.headers));
     const fragment = document.createDocumentFragment();
     for (const row of data.rows) fragment.append(makeRow('td', row));
@@ -126,6 +156,15 @@ host.addEventListener('message', ({ data }) => {
       ? '先頭' + data.rows.length.toLocaleString('ja-JP') + '件を表示。条件を絞ると残りを確認できます。'
       : data.rows.length.toLocaleString('ja-JP') + '件';
     summary.textContent = searchLabel + ' ／ ' + count;
+    if (data.ledger) {
+      ledgerPreviewReady = data.preview;
+      const groupRows = document.createDocumentFragment();
+      for (const group of data.groups) groupRows.append(makeRow('td', group));
+      ledgerGroups.querySelector('tbody').replaceChildren(groupRows);
+      ledgerGroups.hidden = data.rows.length === 0;
+      summary.textContent = count + ' ／ 未入金合計 ' + data.total + '円';
+      if (data.message === '保存しました') ledgerText.value = '';
+    }
   }
   setBusy(false);
 });
