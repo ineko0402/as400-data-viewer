@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AS400 受注残検索</title>
+<style>
+  body { font: 15px "Yu Gothic UI", sans-serif; color: #162b36; margin: 32px; }
+  form, nav { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 16px 0; }
+  label { display: grid; gap: 4px; }
+  input, button { font: inherit; padding: 7px 10px; }
+  button:not(:disabled) { cursor: pointer; }
+  .results { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 7px 9px; text-align: left; border-bottom: 1px solid #ccd8de; white-space: nowrap; }
+  th { background: #e5f2f6; }
+  @media print {
+    @page { size: landscape; margin: 10mm; }
+    form, nav, #status { display: none; }
+    body { margin: 0; font-size: 9pt; }
+    .results { overflow: visible; }
+    th, td { padding: 4px; white-space: normal; overflow-wrap: anywhere; }
+    tr { break-inside: avoid; }
+    thead { display: table-header-group; }
+  }
+</style>
+<h1>AS400 受注残検索</h1>
+<form>
+  <label>QN <input name="qn" maxlength="64" autocomplete="off"></label>
+  <label>客先コード <input name="customer" maxlength="2" autocomplete="off"></label>
+  <button>検索</button>
+</form>
+<nav>
+  <button data-action="csv" disabled>CSV保存</button>
+  <button data-action="pdf" disabled>PDF保存</button>
+</nav>
+<p id="status" role="status">QNか客先コードを入力してください。</p>
+<p id="summary"></p>
+<div class="results"><table><thead></thead><tbody></tbody></table></div>
+<script src="viewer.js"></script>
+</html>
