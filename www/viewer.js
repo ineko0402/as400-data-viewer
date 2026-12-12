@@ -1,4 +1,5 @@
 const orderForm = document.querySelector('#orders');
+const lookupForm = document.querySelector('#order-lookup');
 const receivableForm = document.querySelector('#receivables');
 const navigation = document.querySelector('#view');
 const drawer = document.querySelector('#drawer-toggle');
@@ -13,6 +14,7 @@ const ledgerLoad = document.querySelector('#ledger-load');
 const cards = document.querySelector('#ledger-cards');
 const sortStates = {
   orders: { label: '', direction: 1 },
+  orderLookup: { label: '', direction: 1 },
   receivables: { label: '', direction: 1 },
   ledger: { label: 'invoice', direction: 1 }
 };
@@ -179,15 +181,20 @@ function renderFilterChips() {
     ledgerCustomer.focus();
   });
   if (displayedQuery) {
-    const form = currentView === 'orders' ? orderForm : receivableForm;
-    for (const key of ['qn', 'customer']) appendChip(displayedQuery[key], () => {
+    const configurations = {
+      orders: [orderForm, ['customerName', 'customer']],
+      orderLookup: [lookupForm, ['qn', 'orderNumber']],
+      receivables: [receivableForm, ['qn', 'customer']]
+    };
+    const [form, keys] = configurations[currentView];
+    for (const key of keys) appendChip(displayedQuery[key], () => {
       for (const name of Object.keys(displayedQuery)) {
         if (form.elements.namedItem(name)) form.elements[name].value = displayedQuery[name];
       }
       form.elements[key].value = '';
-      if (currentView === 'orders' && !form.elements.qn.value && !form.elements.customer.value) {
+      if (currentView !== 'receivables' && keys.every(name => !form.elements[name].value)) {
         resetResults();
-        status.textContent = 'QNか客先コードを入力してください。';
+        status.textContent = orderPrompt();
         setBusy(false);
       } else form.requestSubmit();
       form.elements[key].focus();
@@ -240,7 +247,8 @@ for (const button of navigation.querySelectorAll('button')) {
 
     const sales = currentView === 'receivables';
     const ledger = currentView === 'ledger';
-    orderForm.hidden = sales || ledger;
+    orderForm.hidden = currentView !== "orders";
+    lookupForm.hidden = currentView !== "orderLookup";
     receivableForm.hidden = !sales;
     document.querySelector('#ledger-tabs').hidden = !ledger;
     ledgerLoad.hidden = !ledger;
@@ -254,7 +262,7 @@ for (const button of navigation.querySelectorAll('button')) {
     resultPanel.removeAttribute('role');
     resultPanel.setAttribute('aria-labelledby', 'page-title');
     resetResults();
-    status.textContent = sales ? '売上日の期間を指定してください。' : 'QNか客先コードを入力してください。';
+    status.textContent = sales ? '売上日の期間を指定してください。' : orderPrompt();
     setBusy(false);
   });
 }
@@ -293,18 +301,23 @@ document.querySelector('#ledger-tabs').addEventListener('keydown', event => {
 
 function search(message) {
   resetResults();
-  if (message.action === 'search' || message.action === 'receivables') displayedQuery = message;
+  if (['search', 'order-lookup', 'receivables'].includes(message.action)) displayedQuery = message;
   status.textContent = '検索中…';
   setBusy(true);
   host.postMessage(message);
 }
 
-orderForm.addEventListener('submit', event => {
-  event.preventDefault();
-  const qn = orderForm.elements.qn.value.trim();
-  const customer = orderForm.elements.customer.value.trim();
-  search({ action: 'search', qn, customer });
-});
+function orderPrompt() {
+  return currentView === 'orderLookup' ? 'QNか注文書番号を入力してください。' : '客先名か客先コードを入力してください。';
+}
+
+for (const [form, action] of [[orderForm, 'search'], [lookupForm, 'order-lookup']]) {
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const values = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
+    search({ action, ...values });
+  });
+}
 
 receivableForm.addEventListener('submit', event => {
   event.preventDefault();

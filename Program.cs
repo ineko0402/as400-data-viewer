@@ -81,26 +81,9 @@ internal sealed partial class Viewer : Form
             switch (action)
             {
                 case "search":
+                case "order-lookup":
                     rows = [];
-                    var qn = request.GetProperty("qn").GetString()?.Trim() ?? "";
-                    var customer = request.GetProperty("customer").GetString()?.Trim() ?? "";
-                    if (qn.Length == 0 && customer.Length == 0)
-                        throw new ArgumentException("QNか客先コードを入力してください。");
-                    if (customer.Length != 0 && customer.Length != 2)
-                        throw new ArgumentException("客先コードは仕様番号の先頭2文字です。");
-                    var result = await WithSignInAsync(credentials => Search(qn, customer, credentials));
-                    if (result is null)
-                    {
-                        Send(new { error = "サインオンをキャンセルしました。" });
-                        break;
-                    }
-
-                    rows = result;
-                    exportName = "受注残";
-                    exportHeaders = Columns.Select(c => c.Label).ToArray();
-                    bool truncated = rows.Count > Limit;
-                    if (truncated) rows.RemoveAt(Limit);
-                    Send(new { headers = exportHeaders, rows, truncated });
+                    await ShowOrdersAsync(request, action == "order-lookup");
                     break;
                 case "receivables":
                     rows = [];
@@ -244,54 +227,6 @@ internal sealed partial class Viewer : Form
             : null;
         password.Clear();
         return result;
-    }
-
-    private static List<string[]> Search(string qn, string customer, SignIn? signIn)
-    {
-        var settings = ReadSettings();
-        var table = SqlIdentifier(settings.Schema) + "." + SqlIdentifier(settings.Table);
-        var columns = settings.Columns ?? new Dictionary<string, string>();
-
-        string Column(string key) => columns.TryGetValue(key, out var value)
-            ? SqlIdentifier(value)
-            : throw new InvalidOperationException($"列の設定がありません ({key})。");
-
-        var qnField = Column("Qn");
-        var specification = Column("Specification");
-        var customerField = $"SUBSTR({specification}, 1, 2)";
-        var fields = Columns.Select(c => c.Field.Length == 0 ? customerField : Column(c.Field)).ToArray();
-        using var connection = CreateConnection(settings.Dsn!, signIn);
-        using var command = connection.CreateCommand();
-        var filters = new List<string>();
-        if (qn.Length > 0)
-        {
-            filters.Add($"{qnField} = ?");
-            command.Parameters.Add("qn", OdbcType.VarChar, qn.Length).Value = qn;
-        }
-        if (customer.Length > 0)
-        {
-            filters.Add($"{customerField} = ?");
-            command.Parameters.Add("customer", OdbcType.VarChar, 2).Value = customer;
-        }
-        command.CommandText = $"SELECT {string.Join(", ", fields)} FROM {table} " +
-            $"WHERE {string.Join(" AND ", filters)} ORDER BY {qnField}, {specification} FETCH FIRST {Limit + 1} ROWS ONLY";
-        command.CommandTimeout = 30;
-
-        connection.Open();
-        using var reader = command.ExecuteReader();
-        var results = new List<string[]>();
-        while (reader.Read())
-        {
-            var row = new string[Columns.Length];
-            for (int index = 0; index < row.Length; index++)
-            {
-                var value = Convert.ToString(reader.GetValue(index), CultureInfo.InvariantCulture)?.TrimEnd() ?? "";
-                row[index] = Columns[index].Field is "OrderDate" or "DeliveryDate" or "ChangedOrderDate" or "ReceivedDate" or "SalesDate" or "ReturnDate"
-                    ? FormatBizDate(value) : value;
-            }
-            results.Add(row);
-        }
-        return results;
     }
 
     private static DatabaseSettings ReadSettings()
