@@ -3,21 +3,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AS400 データ閲覧</title>
+<link rel="stylesheet" href="layout.css">
 <style>
-  body { font: 15px "Yu Gothic UI", sans-serif; color: #162b36; margin: 32px; }
-  form, nav { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 16px 0; }
-  [hidden] { display: none !important; }
-  #balances dl { display: flex; gap: 20px; flex-wrap: wrap; }
-  #balances dd { margin: 4px 0; font-weight: 600; }
-  textarea { display: block; width: min(900px, 100%); min-height: 100px; margin-top: 6px; }
-  label { display: grid; gap: 4px; }
-  input, button { font: inherit; padding: 7px 10px; }
-  button:not(:disabled) { cursor: pointer; }
-  .results { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { padding: 7px 9px; text-align: left; border-bottom: 1px solid #ccd8de; white-space: nowrap; }
-  .amount { text-align: right; }
-  th { background: #e5f2f6; }
   @media print {
     @page { size: landscape; margin: 10mm; }
     @page ledger-report { size: A4 landscape; margin: 8mm; }
@@ -42,22 +29,43 @@
     #ledger-tools, #receipt-result, .payment-select { display: none; }
     form, nav, #status, #ledger-import, .invoice-select { display: none; }
     body { margin: 0; font-size: 9pt; }
+    .topbar, .sidebar, #drawer-overlay, #ledger-tabs, #ledger-cards, #filter-chips { display: none; }
+    .workspace { display: block; }
+    #page-title { position: static; width: auto; height: auto; clip-path: none; }
+    .monthly-report #page-title { display: block; }
     .results { overflow: visible; }
     th, td { padding: 4px; white-space: normal; overflow-wrap: anywhere; }
     tr { break-inside: avoid; }
     thead { display: table-header-group; }
   }
 </style>
-<h1>AS400 データ閲覧</h1>
-<nav aria-label="検索対象">
-  <label>検索対象
-    <select id="view">
-      <option value="orders">受注残</option>
-      <option value="receivables">売掛残</option>
-      <option value="ledger">未入金台帳</option>
-    </select>
-  </label>
-</nav>
+<header class="topbar">
+  <button type="button" id="drawer-toggle" aria-expanded="false" aria-controls="sidebar" aria-label="メニューを開く">☰</button>
+  <span class="brand-mark" aria-hidden="true">▥</span>
+  <strong>AS400 データ閲覧</strong>
+</header>
+<button type="button" id="drawer-overlay" aria-label="メニューを閉じる" hidden></button>
+<aside id="sidebar" class="sidebar">
+  <nav id="view" aria-label="機能">
+    <button type="button" data-view="orders" aria-current="page">受注残</button>
+    <button type="button" data-view="receivables">売掛残</button>
+    <button type="button" data-view="ledger">未入金台帳</button>
+  </nav>
+</aside>
+<main class="workspace">
+<h1 id="page-title">受注残</h1>
+<div id="ledger-tabs" class="tabs" role="tablist" aria-label="未入金台帳" hidden>
+  <button type="button" role="tab" id="tab-list" aria-controls="result-panel" aria-selected="true" data-tab="list">台帳一覧</button>
+  <button type="button" role="tab" id="tab-settle" aria-controls="result-panel" aria-selected="false" data-tab="settle" tabindex="-1">入金消込</button>
+  <button type="button" role="tab" id="tab-report" aria-controls="result-panel" aria-selected="false" data-tab="report" tabindex="-1">月別集計</button>
+</div>
+<section id="result-panel" class="result-panel" aria-labelledby="page-title">
+<section id="ledger-cards" class="metrics" aria-label="台帳の概要" hidden>
+  <div><span>未入金合計</span><strong id="ledger-total"></strong></div>
+  <div><span>未入金明細</span><strong id="ledger-open-count"></strong></div>
+  <div><span>入金済み明細</span><strong id="ledger-paid-count"></strong></div>
+</section>
+<div class="toolbar">
 <form id="orders">
   <label>QN <input name="qn" maxlength="64" autocomplete="off"></label>
   <label>客先コード <input name="customer" maxlength="2" autocomplete="off"></label>
@@ -80,17 +88,18 @@
   <button>インボイスを登録</button>
   <p id="invoice-preview" role="status"></p>
 </form>
-<section id="ledger-import" hidden>
+<details id="ledger-import" hidden>
+  <summary>Excelから台帳を取り込む</summary>
   <label>Excelの台帳（見出し行を含めて貼り付け）
     <textarea id="ledger-text" spellcheck="false"></textarea>
   </label>
   <nav>
     <button id="ledger-preview">取り込み内容を確認</button>
     <button id="ledger-save" disabled>台帳に保存</button>
-    <button id="ledger-load">保存済みを表示</button>
   </nav>
-</section>
-<nav>
+</details>
+<nav class="exports">
+  <button id="ledger-load" type="button" hidden>保存済み台帳を表示</button>
   <button data-action="csv" disabled>CSV保存</button>
   <button data-action="pdf" disabled>PDF保存</button>
 </nav>
@@ -100,20 +109,8 @@
     <button value="report">得意先別・売上月別の表</button>
     <button value="excel">Excel出力（3シート）</button>
   </form>
-  <nav aria-label="台帳の並べ替え">
-    <label>並べ替え
-      <select id="ledger-order">
-        <option value="invoice">インボイス番号</option>
-        <option value="date">売上日</option>
-      </select>
-    </label>
-    <label>方向
-      <select id="ledger-direction"><option value="asc">昇順</option><option value="desc">降順</option></select>
-    </label>
-  </nav>
-  <button id="settlement-mode" type="button" aria-pressed="false">入金消込モード</button>
+  <label id="ledger-filter" hidden>客先名またはコード <input id="ledger-customer" type="search"></label>
   <form id="settlement" hidden>
-    <label>客先名またはコード <input name="customer" type="search"></label>
     <p id="settlement-total" role="status"></p>
     <label>入金日 <input name="date" type="date" min="1950-01-01" max="2049-12-31" required></label>
     <button>選択行を消し込む</button>
@@ -121,11 +118,14 @@
   <p id="receipt-result" hidden></p>
 </section>
 <p id="status" role="status">QNか客先コードを入力してください。</p>
-<p id="summary"></p>
+<div class="result-summary"><div id="filter-chips"></div><p id="summary" aria-live="polite"></p></div>
 <section id="balances" hidden aria-label="得意先マスターの残高・請求情報">
   <h2>得意先マスターの残高・請求情報</h2>
   <dl></dl>
 </section>
-<div class="results"><table id="detail-table"><thead></thead><tbody></tbody></table></div>
+</div>
+<div class="results" role="region" aria-label="明細表" tabindex="0"><table id="detail-table"><thead></thead><tbody></tbody></table></div>
+</section>
+</main>
 <script src="viewer.js"></script>
 </html>
