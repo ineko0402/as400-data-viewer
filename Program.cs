@@ -77,7 +77,7 @@ internal sealed partial class Viewer : Form
             using var message = JsonDocument.Parse(e.WebMessageAsJson);
             var request = message.RootElement;
             var action = request.GetProperty("action").GetString();
-            if (action is not ("csv" or "pdf" or "ledger-excel")) a4LandscapeReport = false;
+            if (action is not ("csv" or "pdf" or "print" or "ledger-excel")) a4LandscapeReport = false;
             switch (action)
             {
                 case "search":
@@ -122,6 +122,11 @@ internal sealed partial class Viewer : Form
                             !await web.CoreWebView2.PrintToPdfAsync(dialog.FileName, ReportPrintSettings()))
                             throw new IOException("PDFを保存できませんでした。");
                     }
+                    Send(new { done = true });
+                    break;
+                case "print":
+                    if (rows.Count > 0)
+                        web.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);
                     Send(new { done = true });
                     break;
             }
