@@ -34,6 +34,16 @@ th { background: #edf3f8; }
 .result-summary { display: flex; justify-content: end; align-items: center; gap: 8px; flex-wrap: wrap; }
 #filter-chips { display: flex; gap: 5px; flex-wrap: wrap; }
 #filter-chips button { padding: 2px 8px; border-radius: 999px; background: #eaf5f3; border-color: #a6d2c7; color: var(--accent); max-width: 36vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#status:empty, .exports:empty, .exports:has(> #ledger-load[hidden]) { display: none; }
+.result-summary .exports { gap: 5px; }
+.result-summary .exports button { min-width: 34px; min-height: 32px; }
+.result-summary .exports button:not(:disabled):hover { background: #edf3f8; }
+.table-message td {
+  padding: 12px 10px;
+  color: var(--muted);
+  white-space: normal;
+}
+.table-message.is-error td { color: #922e26; }
 th button { background: transparent; border: 0; border-radius: 2px; padding: 0; font-weight: inherit; color: inherit; }
 th[aria-sort] button, th button:hover { color: var(--accent); }
 @media screen {
@@ -75,4 +85,18 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
   .toolbar { padding-inline: 8px; }
   .metrics > div { padding-inline: 5px; }
   .metrics strong { font-size: 14px; }
+}
+@media screen {
+  .result-summary .exports button { position: relative; }
+  .result-summary .exports button:focus-visible::after {
+    content: attr(title);
+    position: absolute;
+    inset: auto 0 calc(100% + 4px) auto;
+    z-index: 2;
+    padding: 3px 6px;
+    border-radius: 4px;
+    background: var(--nav);
+    color: white;
+    white-space: nowrap;
+  }
 }

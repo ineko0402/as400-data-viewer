@@ -23,6 +23,7 @@ let currentTab = 'list';
 let displayedQuery = null;
 let ordinaryRows = null;
 let busyNow = false;
+let tableRequestPending = false;
 const startDate = receivableForm.elements.start;
 const endDate = receivableForm.elements.end;
 const balances = document.querySelector('#balances');
@@ -85,8 +86,17 @@ function makeRow(tag, values) {
   return row;
 }
 
+function showTableMessage(message, error = false) {
+  const row = makeRow('td', [message]);
+  row.className = error ? 'table-message is-error' : 'table-message';
+  row.cells[0].colSpan = head.rows[0]?.cells.length || 1;
+  row.cells[0].setAttribute('role', error ? 'alert' : 'status');
+  body.replaceChildren(row);
+}
+
 function resetResults() {
   hasRows = false;
+  status.textContent = '';
   ledgerData = null;
   ordinaryRows = null;
   displayedQuery = null;
@@ -146,7 +156,7 @@ function addSortHeaders(row, labels, onSort) {
 }
 
 function sortOrdinaryTable(labels) {
-  const rows = [...body.rows].sort((a, b) => compareRows(
+  const rows = [...body.querySelectorAll('tr[data-index]')].sort((a, b) => compareRows(
     ordinaryRows.rows[Number(a.dataset.index)], ordinaryRows.rows[Number(b.dataset.index)], labels));
   body.append(...rows);
   const offset = Number(Boolean(ordinaryRows.invoice));
@@ -194,7 +204,7 @@ function renderFilterChips() {
       form.elements[key].value = '';
       if (currentView !== 'receivables' && keys.every(name => !form.elements[name].value)) {
         resetResults();
-        status.textContent = orderPrompt();
+        showTableMessage(orderPrompt());
         setBusy(false);
       } else form.requestSubmit();
       form.elements[key].focus();
@@ -262,7 +272,7 @@ for (const button of navigation.querySelectorAll('button')) {
     resultPanel.removeAttribute('role');
     resultPanel.setAttribute('aria-labelledby', 'page-title');
     resetResults();
-    status.textContent = sales ? '売上日の期間を指定してください。' : orderPrompt();
+    showTableMessage(sales ? '売上日の期間を指定してください。' : orderPrompt());
     setBusy(false);
   });
 }
@@ -302,7 +312,8 @@ document.querySelector('#ledger-tabs').addEventListener('keydown', event => {
 function search(message) {
   resetResults();
   if (['search', 'order-lookup', 'receivables'].includes(message.action)) displayedQuery = message;
-  status.textContent = '検索中…';
+  tableRequestPending = true;
+  showTableMessage(message.action.startsWith('ledger-') ? '読み込み中…' : '検索中…');
   setBusy(true);
   host.postMessage(message);
 }
@@ -457,11 +468,16 @@ function renderLedgerDetails() {
     fragment.append(row);
   }
   body.replaceChildren(fragment);
+  hasRows = indices.length > 0 && !ledgerData.preview;
+  if (indices.length === 0) {
+    showTableMessage(query ? '該当する明細がありません。' : '保存済みの台帳明細がありません。');
+  }
   settlement.hidden = !settling || !ledgerData.version;
   ledgerCustomer.parentElement.hidden = ledgerData.preview;
   summary.textContent = indices.length.toLocaleString('ja-JP') + '件';
   renderFilterChips();
   if (settling) refreshSettlementTotal();
+  else setBusy(busyNow);
 }
 
 ledgerCustomer.addEventListener('input', () => {
@@ -518,7 +534,13 @@ for (const button of document.querySelectorAll('[data-action]')) {
 }
 
 host.addEventListener('message', ({ data }) => {
-  status.textContent = data.error ?? data.message ?? '';
+  const tableError = tableRequestPending && data.error;
+  tableRequestPending = false;
+  status.textContent = tableError ? '' : data.error ?? data.message ?? '';
+  if (tableError) {
+    showTableMessage(data.error, true);
+    renderFilterChips();
+  }
   if (data.invoiceSaved) {
     invoiceForm.elements.number.value = '';
     invoiceForm.elements.shipment.value = '';
@@ -564,6 +586,8 @@ host.addEventListener('message', ({ data }) => {
     }
     body.replaceChildren(fragment);
     if (ordinaryRows) sortOrdinaryTable(data.headers);
+    if (!data.ledger && !data.report && data.rows.length === 0)
+      showTableMessage('該当する明細がありません。');
     if (data.balances) {
       const list = balances.querySelector('dl');
       list.replaceChildren();
