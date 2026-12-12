@@ -4,6 +4,8 @@ AS400 データ閲覧
 
 WindowsでAS400の受注残を検索する試作です。WinForms上のWebView2に結果を表示し、ODBCのユーザーDSNで接続します。
 
+画面を追加・変更する際は、[画面設計ガイド](docs/ui-design.md) を参照してください。
+
 ## 起動
 
 .NET 8 SDKとWebView2 Runtimeを用意し、Excelで接続できるWindowsユーザーでこのフォルダーを開きます。次のコマンドで設定例から `appsettings.Local.json` を作り、DSN、スキーマ、テーブル、各列の値を実際の設定に置き換えます。このファイルはGitの除外対象です。
