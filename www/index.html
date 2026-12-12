@@ -47,14 +47,14 @@
 <button type="button" id="drawer-overlay" aria-label="メニューを閉じる" hidden></button>
 <aside id="sidebar" class="sidebar">
   <nav id="view" aria-label="機能">
-    <button type="button" data-view="orders" aria-current="page">受注残</button>
-    <button type="button" data-view="orderLookup">QN検索</button>
+    <button type="button" data-view="orderLookup" aria-current="page">QN検索</button>
+    <button type="button" data-view="orders">受注残</button>
     <button type="button" data-view="receivables">売掛残</button>
     <button type="button" data-view="ledger">未入金台帳</button>
   </nav>
 </aside>
 <main class="workspace">
-<h1 id="page-title">受注残</h1>
+<h1 id="page-title">QN検索</h1>
 <div id="ledger-tabs" class="tabs" role="tablist" aria-label="未入金台帳" hidden>
   <button type="button" role="tab" id="tab-list" aria-controls="result-panel" aria-selected="true" data-tab="list">台帳一覧</button>
   <button type="button" role="tab" id="tab-settle" aria-controls="result-panel" aria-selected="false" data-tab="settle" tabindex="-1">入金消込</button>
@@ -67,12 +67,12 @@
   <div><span>入金済み明細</span><strong id="ledger-paid-count"></strong></div>
 </section>
 <div class="toolbar">
-<form id="orders">
+<form id="orders" hidden>
   <label>客先名 <input name="customerName" type="search" maxlength="64"></label>
   <label>客先コード <input name="customer" maxlength="2" autocomplete="off"></label>
   <button>検索</button>
 </form>
-<form id="order-lookup" aria-label="QN・注文書番号検索" hidden>
+<form id="order-lookup" aria-label="QN・注文書番号検索">
   <label>QN <input name="qn" type="search" inputmode="numeric" maxlength="64" autocomplete="off"></label>
   <label>注文書番号 <input name="orderNumber" type="search" maxlength="64" autocomplete="off"></label>
   <button>検索</button>
@@ -123,7 +123,7 @@
   </form>
   <p id="receipt-result" hidden></p>
 </section>
-<p id="status" role="status">客先名か客先コードを入力してください。</p>
+<p id="status" role="status">QNか注文書番号を入力してください。</p>
 <div class="result-summary"><div id="filter-chips"></div><p id="summary" aria-live="polite"></p></div>
 <section id="balances" hidden aria-label="得意先マスターの残高・請求情報">
   <h2>得意先マスターの残高・請求情報</h2>

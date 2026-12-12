@@ -18,7 +18,7 @@ const sortStates = {
   receivables: { label: '', direction: 1 },
   ledger: { label: 'invoice', direction: 1 }
 };
-let currentView = 'orders';
+let currentView = 'orderLookup';
 let currentTab = 'list';
 let displayedQuery = null;
 let ordinaryRows = null;
