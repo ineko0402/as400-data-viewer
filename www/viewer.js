@@ -13,7 +13,7 @@ const ledgerCustomer = document.querySelector('#ledger-customer');
 const ledgerLoad = document.querySelector('#ledger-load');
 const cards = document.querySelector('#ledger-cards');
 const sortStates = {
-  orders: { label: '', direction: 1 },
+  orders: { label: '受注日', direction: -1 },
   orderLookup: { label: '', direction: 1 },
   receivables: { label: '', direction: 1 },
   ledger: { label: 'invoice', direction: 1 }
