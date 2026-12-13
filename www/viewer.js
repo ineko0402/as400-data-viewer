@@ -1,5 +1,10 @@
 const orderForm = document.querySelector('#orders');
 const lookupForm = document.querySelector('#order-lookup');
+const masterFilter = document.querySelector('#master-filter');
+const masterQuery = document.querySelector('#master-query');
+const masterPrint = document.querySelector('#master-print');
+const masterPaper = document.querySelector('#master-paper');
+let masterTerm = '';
 const receivableForm = document.querySelector('#receivables');
 const navigation = document.querySelector('#view');
 const drawer = document.querySelector('#drawer-toggle');
@@ -13,6 +18,8 @@ const ledgerCustomer = document.querySelector('#ledger-customer');
 const ledgerLoad = document.querySelector('#ledger-load');
 const cards = document.querySelector('#ledger-cards');
 const sortStates = {
+  customers: { label: 'コード', direction: 1 },
+  suppliers: { label: 'コード', direction: 1 },
   orders: { label: '', direction: 1 },
   orderLookup: { label: '', direction: 1 },
   receivables: { label: '', direction: 1 },
@@ -57,10 +64,13 @@ let hasRows = false;
 function setBusy(busy) {
   busyNow = busy;
   ledgerCustomer.disabled = busy;
+  masterQuery.disabled = busy;
   ledgerText.disabled = busy;
   for (const input of document.querySelectorAll('.invoice-select input, #invoice-form input')) input.disabled = busy;
   for (const button of controls) {
-    button.disabled = busy || (Boolean(button.dataset.action) && !hasRows) ||
+    const fullMasterOutput = ordinaryRows?.master && ordinaryRows.rows.length > 0 &&
+      ['pdf', 'print'].includes(button.dataset.action);
+    button.disabled = busy || (Boolean(button.dataset.action) && !hasRows && !fullMasterOutput) ||
       (button === ledgerSave && !ledgerPreviewReady);
   }
   invoiceForm.querySelector('button').disabled = busy || selectedSales.length === 0;
@@ -108,7 +118,8 @@ function resetResults() {
   settlement.hidden = true;
   ledgerTools.hidden = true;
   receiptResult.hidden = true;
-  document.body.classList.remove('monthly-report');
+  document.body.classList.remove('monthly-report', 'master-print-mode');
+  masterPaper.textContent = '';
   pageTitle.textContent = navigation.querySelector('[aria-current]').textContent;
   selectedSales = [];
   invoiceForm.hidden = true;
@@ -128,8 +139,21 @@ function compareRows(left, right, headers) {
   const a = left[index];
   const b = right[index];
   if (!a || !b) return Number(!a) - Number(!b);
+  if (ordinaryRows?.master && state.label === 'コード') {
+    return state.direction * compareMasterCodes(a, b);
+  }
   const numeric = numericColumn.test(state.label) && Number.isFinite(Number(a)) && Number.isFinite(Number(b));
   return state.direction * (numeric ? Number(a) - Number(b) : ledgerOrder.compare(a, b));
+}
+
+function compareMasterCodes(a, b) {
+  function key(code) {
+    return code.length < 2 ? code :
+      code[0] + (/[ｱ-ﾝ]/.test(code[1]) ? '0' : '1') + code.slice(1);
+  }
+  const left = key(a);
+  const right = key(b);
+  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function addSortHeaders(row, labels, onSort) {
@@ -189,6 +213,11 @@ function renderFilterChips() {
     selectedLedger.clear();
     renderLedgerDetails();
     ledgerCustomer.focus();
+  });
+  if (ordinaryRows?.master) appendChip(masterTerm, () => {
+    masterQuery.value = '';
+    masterFilter.requestSubmit();
+    masterQuery.focus();
   });
   if (displayedQuery) {
     const configurations = {
@@ -257,6 +286,10 @@ for (const button of navigation.querySelectorAll('button')) {
 
     const sales = currentView === 'receivables';
     const ledger = currentView === 'ledger';
+    const master = ['customers', 'suppliers'].includes(currentView);
+    masterFilter.hidden = !master;
+    masterTerm = '';
+    masterQuery.value = '';
     orderForm.hidden = currentView !== "orders";
     lookupForm.hidden = currentView !== "orderLookup";
     receivableForm.hidden = !sales;
@@ -272,6 +305,10 @@ for (const button of navigation.querySelectorAll('button')) {
     resultPanel.removeAttribute('role');
     resultPanel.setAttribute('aria-labelledby', 'page-title');
     resetResults();
+    if (master) {
+      search({ action: currentView === 'customers' ? 'customer-master' : 'supplier-master' });
+      return;
+    }
     showTableMessage(sales ? '売上日の期間を指定してください。' : orderPrompt());
     setBusy(false);
   });
@@ -313,7 +350,7 @@ function search(message) {
   resetResults();
   if (['search', 'order-lookup', 'receivables'].includes(message.action)) displayedQuery = message;
   tableRequestPending = true;
-  showTableMessage(message.action.startsWith('ledger-') ? '読み込み中…' : '検索中…');
+  showTableMessage((message.action.startsWith('ledger-') || message.action.endsWith('-master')) ? '読み込み中…' : '検索中…');
   setBusy(true);
   host.postMessage(message);
 }
@@ -337,6 +374,66 @@ receivableForm.addEventListener('submit', event => {
   const end = endDate.value;
   const qn = receivableForm.elements.qn.value.trim();
   search({ action: 'receivables', customer, start, end, qn });
+});
+
+function renderMasterRows() {
+  const term = masterTerm.normalize('NFKC').toLocaleLowerCase('ja-JP');
+  const fragment = document.createDocumentFragment();
+  let matches = 0;
+  for (const [index, values] of ordinaryRows.rows.entries()) {
+    if (term && !values.slice(0, 2).some(value =>
+      value.normalize('NFKC').toLocaleLowerCase('ja-JP').includes(term))) continue;
+    const row = makeRow('td', values);
+    row.dataset.index = index;
+    fragment.append(row);
+    matches++;
+  }
+  body.replaceChildren(fragment);
+  sortOrdinaryTable(ordinaryRows.headers);
+  hasRows = matches > 0;
+  if (!hasRows) showTableMessage('該当する明細がありません。');
+  summary.textContent = integerFormat.format(matches) + '件';
+  renderFilterChips();
+}
+
+function prepareMasterPrint(data) {
+  masterPrint.querySelector('h1').textContent = data.printTitle;
+  const block = masterPrint.querySelector('.master-print-columns');
+  block.replaceChildren();
+  const perGroup = Math.ceil(data.rows.length / data.printGroups);
+  masterPrint.style.setProperty('--master-columns', data.printGroups);
+  masterPrint.style.setProperty('--master-print-scale', String(Math.min(1, 55 / Math.max(perGroup, 1))));
+  masterPrint.classList.toggle('is-customer', data.printGroups === 8);
+  for (let group = 0; group < data.printGroups; group++) {
+    const table = document.createElement('table');
+    const header = table.createTHead();
+    const detail = table.createTBody();
+    header.append(makeRow('th', data.headers));
+    for (const values of data.rows.slice(group * perGroup, (group + 1) * perGroup)) {
+      const [code, name, extra] = values;
+      detail.append(makeRow('td', [code, data.printGroups === 8 ? Array.from(name).slice(0, 20).join('') : name, extra]));
+    }
+    block.append(table);
+  }
+  masterPaper.textContent = '@media print { @page { size: A4 landscape; margin: 8mm; } }';
+  document.body.classList.add('master-print-mode');
+}
+
+function setMasterPrintTime() {
+  const now = new Date();
+  const time = masterPrint.querySelector('time');
+  time.dateTime = now.toISOString();
+  time.textContent = dateText(now).replaceAll('-', '/') + ' ' +
+    new Intl.DateTimeFormat('ja-JP', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+}
+
+masterFilter.addEventListener('submit', event => {
+  event.preventDefault();
+  if (!ordinaryRows?.master) return;
+  masterTerm = masterQuery.value.trim();
+  results.scrollTop = 0;
+  renderMasterRows();
+  setBusy(false);
 });
 
 function updateInvoicePreview() {
@@ -527,8 +624,9 @@ for (const button of document.querySelectorAll('[data-action]')) {
     setBusy(true);
     status.textContent = '';
     const action = button.dataset.action;
+    if (ordinaryRows?.master && ['pdf', 'print'].includes(action)) setMasterPrintTime();
     const indexes = ledgerData ? displayedLedgerRows :
-      ordinaryRows ? [...body.rows].map(row => Number(row.dataset.index)) : null;
+      ordinaryRows ? [...body.querySelectorAll('tr[data-index]')].map(row => Number(row.dataset.index)) : null;
     host.postMessage(action === 'csv' && indexes ? { action, indexes } : { action });
   });
 }
@@ -569,7 +667,7 @@ host.addEventListener('message', ({ data }) => {
     if (data.report) for (const cell of [...headers.cells].slice(1)) cell.classList.add('amount');
     head.replaceChildren(headers);
     const fragment = document.createDocumentFragment();
-    for (const [index, values] of (data.ledger ? [] : data.rows).entries()) {
+    for (const [index, values] of (data.ledger || data.master ? [] : data.rows).entries()) {
       const row = makeRow('td', values);
       row.dataset.index = index;
       if (data.invoice) {
@@ -585,6 +683,12 @@ host.addEventListener('message', ({ data }) => {
       fragment.append(row);
     }
     body.replaceChildren(fragment);
+    if (data.master) {
+      prepareMasterPrint(data);
+      renderMasterRows();
+      setBusy(false);
+      return;
+    }
     if (ordinaryRows) sortOrdinaryTable(data.headers);
     if (!data.ledger && !data.report && data.rows.length === 0)
       showTableMessage('該当する明細がありません。');

@@ -39,6 +39,7 @@
     thead { display: table-header-group; }
   }
 </style>
+<style id="master-paper"></style>
 <header class="topbar">
   <button type="button" id="drawer-toggle" aria-expanded="false" aria-controls="sidebar" aria-label="メニューを開く">☰</button>
   <span class="brand-mark" aria-hidden="true">▥</span>
@@ -51,6 +52,8 @@
     <button type="button" data-view="orders">受注残</button>
     <button type="button" data-view="receivables">売掛残</button>
     <button type="button" data-view="ledger">未入金台帳</button>
+    <button type="button" data-view="customers">得意先マスター</button>
+    <button type="button" data-view="suppliers">仕入先マスター</button>
   </nav>
 </aside>
 <main class="workspace">
@@ -83,6 +86,10 @@
   <label>開始日 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
   <label>終了日 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
   <button>検索</button>
+</form>
+<form id="master-filter" hidden>
+  <label>コード・名前 <input id="master-query" type="search"></label>
+  <button type="submit">検索</button>
 </form>
 <form id="invoice-form" hidden>
   <label>インボイス番号 <input name="number" required></label>
@@ -139,5 +146,9 @@
 <div class="results" role="region" aria-label="明細表" tabindex="0"><table id="detail-table"><thead></thead><tbody><tr class="table-message"><td>QNか注文書番号を入力してください。</td></tr></tbody></table></div>
 </section>
 </main>
+<section id="master-print" hidden>
+  <header><h1></h1><time></time></header>
+  <div class="master-print-columns"></div>
+</section>
 <script src="viewer.js"></script>
 </html>

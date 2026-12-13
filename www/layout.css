@@ -100,3 +100,32 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
     white-space: nowrap;
   }
 }
+
+
+@media print {
+  body.master-print-mode .workspace { display: none; }
+  body.master-print-mode #master-print[hidden] { display: block !important; }
+  #master-print { font: 8pt/11px "MS Pゴシック", "Yu Gothic UI", sans-serif; color: #111; }
+  #master-print.is-customer { font-size: 7pt; }
+  #master-print header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3mm; }
+  #master-print h1 { font-size: 13pt; }
+  .master-print-columns {
+    display: grid;
+    grid-template-columns: repeat(var(--master-columns), minmax(0, 1fr));
+    align-items: start;
+    gap: 1.6mm;
+    zoom: var(--master-print-scale, 1);
+  }
+  #master-print table { table-layout: fixed; }
+  #master-print th, #master-print td {
+    padding: 0 1px;
+    border-bottom: 1px solid #ddd;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #master-print th:first-child { width: 22%; }
+  #master-print th:last-child { width: 22%; }
+  #master-print.is-customer th:first-child { width: 19%; }
+  #master-print.is-customer th:last-child { width: 16%; }
+}
