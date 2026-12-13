@@ -15,8 +15,8 @@ internal static class LedgerMonthlyReport
 
     // 得意先コードの2文字目は半角カナを英字より先に並べる。
     public static string CodeSortKey(string code) =>
-        code.Length == 2 && code[1] is >= 'ｱ' and <= 'ﾝ' ? code[..1] + "0" + code[1] :
-        code.Length == 2 ? code[..1] + "1" + code[1] : code;
+        code.Length >= 2 && code[1] is >= 'ｱ' and <= 'ﾝ' ? code[..1] + "0" + code[1..] :
+        code.Length >= 2 ? code[..1] + "1" + code[1..] : code;
 
     public static (string[] Headers, List<string[]> Rows) Build(IEnumerable<LedgerRow> items, DateOnly month)
     {
