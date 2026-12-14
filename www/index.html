@@ -51,6 +51,7 @@
   <nav id="view" aria-label="機能">
     <button type="button" data-view="orderLookup" aria-current="page">QN検索</button>
     <button type="button" data-view="orders">受注残</button>
+    <button type="button" data-view="purchaseOrders">発注残</button>
     <button type="button" data-view="receivables">売掛残</button>
     <button type="button" data-view="payables">買掛残</button>
     <button type="button" data-view="ledger">未入金台帳</button>
@@ -82,7 +83,7 @@
 </section>
 <div class="toolbar">
 <form id="orders" hidden>
-  <label>客先コード・社名 <input name="customer" type="search" maxlength="64" data-customer-suggest autocomplete="off"></label>
+  <label>客先コード・社名 <input name="customer" type="search" maxlength="64" data-party-suggest="customer" autocomplete="off"></label>
   <button>検索</button>
 </form>
 <form id="order-lookup" aria-label="QN・番号検索">
@@ -91,9 +92,15 @@
   <label hidden>発注番号 <input name="purchaseNumber" type="search" maxlength="64" autocomplete="off" disabled></label>
   <button>検索</button>
 </form>
+<form id="purchase-orders" hidden>
+  <label>仕入先コード・仕入先名 <input name="supplier" type="search" maxlength="64" data-party-suggest="supplier" autocomplete="off"></label>
+  <label>QN <input name="qn" type="search" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+  <label>発注番号 <input name="purchaseNumber" type="search" maxlength="64" autocomplete="off"></label>
+  <button>検索</button>
+</form>
 <form id="receivables" hidden>
   <label>QN <input name="qn" type="text" inputmode="numeric" maxlength="6"></label>
-  <label>客先コード・社名 <input name="customer" type="search" maxlength="64" data-customer-suggest autocomplete="off"></label>
+  <label>客先コード・社名 <input name="customer" type="search" maxlength="64" data-party-suggest="customer" autocomplete="off"></label>
   <label>開始日 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
   <label>終了日 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
   <button>検索</button>

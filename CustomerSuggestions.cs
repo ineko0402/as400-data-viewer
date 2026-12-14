@@ -50,25 +50,28 @@ internal sealed partial class Viewer
         if (customer.Length > 0) return [customer];
         if (term.Length == 0) return [];
 
-        string Normalize(string value) => value.Normalize(NormalizationForm.FormKC).ToUpperInvariant();
-        var normalized = Normalize(term);
         if (settings.Receivables is { } master)
         {
-            var rows = ReadCustomerMaster(connection, settings.Schema, master);
-            var exactCodes = rows.Where(row => Normalize(row[0]) == normalized)
-                .Select(row => row[0]).Distinct().ToArray();
-            if (exactCodes.Length > 0) return exactCodes;
-
-            var names = rows.Where(row => Normalize(row[1]).Contains(normalized, StringComparison.Ordinal))
-                .Select(row => row[0]).Distinct().ToArray();
-            if (names.Length > 0) return names;
+            var matches = FindMasterCodes(ReadCustomerMaster(connection, settings.Schema, master), term);
+            if (matches.Length > 0) return matches;
         }
 
-        var code = Regex.Replace(term, "[Ａ-Ｚａ-ｚ]", match => Normalize(match.Value)).ToUpperInvariant();
+        var code = Regex.Replace(term, "[Ａ-Ｚａ-ｚ]", match => match.Value.Normalize(NormalizationForm.FormKC)).ToUpperInvariant();
         if (Regex.IsMatch(code, "^[A-Z][A-Zｱ-ﾝ]$")) return [code];
         if (settings.Receivables is null)
             throw new InvalidOperationException("社名で検索するには得意先マスターの接続設定が必要です。");
         return [];
+    }
+
+    private static string[] FindMasterCodes(List<string[]> rows, string term)
+    {
+        string Normalize(string value) => value.Trim().Normalize(NormalizationForm.FormKC).ToUpperInvariant();
+        var normalized = Normalize(term);
+        var exact = rows.Where(row => Normalize(row[0]) == normalized)
+            .Select(row => row[0]).Distinct().ToArray();
+        return exact.Length > 0 ? exact : rows
+            .Where(row => Normalize(row[1]).Contains(normalized, StringComparison.Ordinal))
+            .Select(row => row[0]).Distinct().ToArray();
     }
 
     private static string CustomerFilter(OdbcCommand command, string field, string[] codes, bool hasTerm)

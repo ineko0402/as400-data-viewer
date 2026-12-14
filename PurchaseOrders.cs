@@ -8,7 +8,7 @@ internal sealed partial class Viewer
     private static readonly (string Field, string Label, bool Date)[] PurchaseColumns =
     [
         ("HTNO", "発注番号", false), ("HTQNNO", "QN", false), ("HTHNBN", "品目番号", false),
-        ("HTSRNO", "仕入先№", false), ("HTDAY", "発注日", true), ("HTNOKI", "納期", true),
+        ("HTSRNO", "仕入先コード", false), ("HTDAY", "発注日", true), ("HTNOKI", "納期", true),
         ("HTJUQT", "発注数量", false), ("HTUNIT", "単位", false), ("HTTANC", "発注単価", false),
         ("HTUKDT", "受入日付", true), ("HTUKQT", "受入数量", false),
         ("HTHNDT", "返品日付", true), ("HTHNQT", "返品数量", false),
@@ -23,8 +23,14 @@ internal sealed partial class Viewer
 
         var qnText = Term("qn").Normalize(NormalizationForm.FormKC);
         var purchaseNumber = Term("purchaseNumber");
-        if (qnText.Length == 0 && purchaseNumber.Length == 0)
-            throw new ArgumentException("QNか発注番号を入力してください。");
+        var supplier = Term("supplier");
+        var supplierTerm = Term("supplierTerm");
+        if (qnText.Length == 0 && purchaseNumber.Length == 0 && supplier.Length == 0 && supplierTerm.Length == 0)
+            throw new ArgumentException(request.TryGetProperty("supplier", out _)
+                ? "仕入先コード、仕入先名、QN、発注番号のいずれかを入力してください。"
+                : "QNか発注番号を入力してください。");
+        if (supplier.Length > 64 || (supplier.Length == 0 && supplierTerm.Length > 64))
+            throw new ArgumentException("仕入先コード・仕入先名は64文字以内で入力してください。");
         if (purchaseNumber.Length > 64)
             throw new ArgumentException("発注番号は64文字以内で入力してください。");
 
@@ -37,7 +43,7 @@ internal sealed partial class Viewer
             qn = parsed;
         }
 
-        var result = await WithSignInAsync(credentials => SearchPurchaseOrders(qn, purchaseNumber, credentials));
+        var result = await WithSignInAsync(credentials => SearchPurchaseOrders(qn, purchaseNumber, supplier, supplierTerm, credentials));
         if (result is null)
         {
             Send(new { error = "サインオンをキャンセルしました。" });
@@ -52,7 +58,7 @@ internal sealed partial class Viewer
         Send(new { headers = exportHeaders, rows, truncated });
     }
 
-    private static List<string[]> SearchPurchaseOrders(int? qn, string purchaseNumber, SignIn? signIn)
+    private static List<string[]> SearchPurchaseOrders(int? qn, string purchaseNumber, string supplier, string supplierTerm, SignIn? signIn)
     {
         var settings = ReadSettings();
         var table = SqlIdentifier(settings.Schema) + "." + SqlIdentifier(settings.PurchaseOrderTable ?? "HACHUZAN");
@@ -71,11 +77,19 @@ internal sealed partial class Viewer
             command.Parameters.Add("purchaseNumber", OdbcType.VarChar, 64).Value = purchaseNumber;
         }
 
+        connection.Open();
+        if (supplier.Length > 0 || supplierTerm.Length > 0)
+        {
+            var codes = supplier.Length > 0 ? [supplier] : ResolveSupplierCodes(connection, settings, supplierTerm);
+            filters.Add(codes.Length == 0 ? "1 = 0" : $"HTSRNO IN ({string.Join(", ", codes.Select(_ => "?"))})");
+            foreach (var code in codes)
+                command.Parameters.Add("supplier", OdbcType.VarChar, 64).Value = code;
+        }
+
         command.CommandText = $"SELECT {string.Join(", ", PurchaseColumns.Select(column => column.Field))} " +
             $"FROM {table} WHERE {string.Join(" AND ", filters)} " +
             $"ORDER BY MOD(HTDAY, 100) DESC, INT(HTDAY / 100) DESC, HTNO, HTBUN " +
             $"FETCH FIRST {Limit + 1} ROWS ONLY";
-        connection.Open();
         using var reader = command.ExecuteReader();
         var results = new List<string[]>();
         while (reader.Read())

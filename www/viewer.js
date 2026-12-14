@@ -1,4 +1,5 @@
 const orderForm = document.querySelector('#orders');
+const purchaseOrderForm = document.querySelector('#purchase-orders');
 const lookupForm = document.querySelector('#order-lookup');
 const supplierTabs = document.querySelector('#supplier-tabs');
 let supplierTab = 'list';
@@ -51,6 +52,7 @@ const sortStates = {
   productionAudit: { label: '生産コード', direction: 1 },
   orders: { label: '受注日', direction: -1 },
   orderLookup: { label: '', direction: 1 },
+  purchaseOrders: { label: '発注日', direction: -1 },
   purchaseLookup: { label: '発注日', direction: -1 },
   receivables: { label: '', direction: 1 },
   payables: { label: '注文書番号', direction: 1 },
@@ -62,10 +64,10 @@ let displayedQuery = null;
 let ordinaryRows = null;
 let busyNow = false;
 let tableRequestPending = false;
-let suggestionRequestPending = false;
-let customerSuggestions = null;
+let suggestionRequestPending = '';
+const partySuggestions = {};
 let suggestionTimer;
-const suggestionInputs = [...document.querySelectorAll('[data-customer-suggest]')];
+const suggestionInputs = [...document.querySelectorAll('[data-party-suggest]')];
 const startDate = receivableForm.elements.start;
 const endDate = receivableForm.elements.end;
 const balances = document.querySelector('#balances');
@@ -273,6 +275,7 @@ function renderFilterChips() {
   if (displayedQuery) {
     const configurations = {
       orders: [orderForm, ['customerTerm']],
+      purchaseOrders: [purchaseOrderForm, ['supplierTerm', 'qn', 'purchaseNumber']],
       orderLookup: [lookupForm, ['qn', lookupTab === 'purchases' ? 'purchaseNumber' : 'orderNumber']],
       receivables: [receivableForm, ['qn', 'customerTerm']],
       payables: [payableForm, ['supplier']]
@@ -282,16 +285,17 @@ function renderFilterChips() {
       for (const name of Object.keys(displayedQuery)) {
         if (form.elements.namedItem(name)) form.elements[name].value = displayedQuery[name];
       }
-      const customerInput = form.elements.customer;
-      if (customerInput) {
-        customerInput.value = displayedQuery.customerTerm;
-        customerInput.dataset.selectedCode = displayedQuery.customer;
+      const partyInput = form.querySelector('[data-party-suggest]');
+      const partyTerm = partyInput ? partyInput.name + 'Term' : '';
+      if (partyInput) {
+        partyInput.value = displayedQuery[partyTerm];
+        partyInput.dataset.selectedCode = displayedQuery[partyInput.name];
       }
-      const field = key === 'customerTerm' ? customerInput : form.elements[key];
+      const inputFor = name => name === partyTerm ? partyInput : form.elements[name];
+      const field = inputFor(key);
       field.value = '';
-      if (key === 'customerTerm') delete field.dataset.selectedCode;
-      if (!['receivables', 'payables'].includes(currentView) && keys.every(name =>
-        !(name === 'customerTerm' ? customerInput : form.elements[name]).value)) {
+      if (key === partyTerm) delete field.dataset.selectedCode;
+      if (!['receivables', 'payables'].includes(currentView) && keys.every(name => !inputFor(name).value)) {
         resetResults();
         showTableMessage(orderPrompt());
         setBusy(false);
@@ -361,6 +365,7 @@ for (const button of navigation.querySelectorAll('button')) {
     masterTerm = '';
     masterQuery.value = '';
     orderForm.hidden = currentView !== "orders";
+    purchaseOrderForm.hidden = currentView !== "purchaseOrders";
     lookupForm.hidden = currentView !== "orderLookup";
     receivableForm.hidden = !sales;
     payableForm.hidden = !purchases;
@@ -501,11 +506,12 @@ function normalizeCustomerTerm(value) {
   return value.trim().normalize('NFKC').toLocaleLowerCase('ja-JP');
 }
 
-function customerQuery(input) {
-  const customerTerm = input.value.trim();
-  const exact = customerSuggestions?.filter(([code]) =>
-    normalizeCustomerTerm(code) === normalizeCustomerTerm(customerTerm)) ?? [];
-  return { customer: input.dataset.selectedCode || (exact.length === 1 ? exact[0][0] : ''), customerTerm };
+function partyQuery(input) {
+  const term = input.value.trim();
+  const exact = partySuggestions[input.name]?.filter(([code]) =>
+    normalizeCustomerTerm(code) === normalizeCustomerTerm(term)) ?? [];
+  return { [input.name]: input.dataset.selectedCode || (exact.length === 1 ? exact[0][0] : ''),
+    [input.name + 'Term']: term };
 }
 
 function showSuggestions(input) {
@@ -514,7 +520,7 @@ function showSuggestions(input) {
   input.removeAttribute('aria-activedescendant');
   const term = normalizeCustomerTerm(input.value);
   const items = term && document.activeElement === input && !input.dataset.selectedCode
-    ? (customerSuggestions ?? []).filter(([code, name]) =>
+    ? (partySuggestions[input.name] ?? []).filter(([code, name]) =>
       normalizeCustomerTerm(code).startsWith(term) || normalizeCustomerTerm(name).includes(term))
       .sort(([left], [right]) => Number(normalizeCustomerTerm(right) === term) -
         Number(normalizeCustomerTerm(left) === term)).slice(0, 8)
@@ -553,7 +559,7 @@ for (const [index, input] of suggestionInputs.entries()) {
   menu.className = 'customer-options';
   menu.hidden = true;
   menu.setAttribute('role', 'listbox');
-  menu.setAttribute('aria-label', '得意先の候補');
+  menu.setAttribute('aria-label', input.name === 'supplier' ? '仕入先の候補' : '得意先の候補');
   input.parentElement.classList.add('customer-lookup');
   input.parentElement.append(menu);
   input.setAttribute('aria-label', input.parentElement.firstChild.textContent.trim());
@@ -565,12 +571,12 @@ for (const [index, input] of suggestionInputs.entries()) {
   function scheduleSuggestions() {
     clearTimeout(suggestionTimer);
     showSuggestions(input);
-    if (customerSuggestions || !input.value.trim()) return;
+    if (partySuggestions[input.name] || !input.value.trim()) return;
     suggestionTimer = setTimeout(() => {
       if (busyNow || document.activeElement !== input || !input.value.trim()) return;
-      suggestionRequestPending = true;
+      suggestionRequestPending = input.name;
       setBusy(true);
-      host.postMessage({ action: 'customer-suggestions' });
+      host.postMessage({ action: input.name + '-suggestions' });
     }, 220);
   }
   input.addEventListener('input', event => {
@@ -614,24 +620,26 @@ document.querySelector('#forget-sign-in').addEventListener('click', () => {
 });
 
 function orderPrompt() {
+  if (currentView === 'purchaseOrders') return '仕入先コード、仕入先名、QN、発注番号のいずれかを入力してください。';
   if (currentView !== 'orderLookup') return '客先名か客先コードを入力してください。';
   return lookupTab === 'purchases' ? 'QNか発注番号を入力してください。' : 'QNか注文書番号を入力してください。';
 }
 
-for (const [form, action] of [[orderForm, 'search'], [lookupForm, 'order-lookup']]) {
+for (const [form, action] of [[orderForm, 'search'], [lookupForm, 'order-lookup'], [purchaseOrderForm, 'purchase-lookup']]) {
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (busyNow) return;
     const values = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
     const lookupAction = form === lookupForm && lookupTab === 'purchases' ? 'purchase-lookup' : action;
-    search({ action: lookupAction, ...values, ...(form === orderForm ? customerQuery(form.elements.customer) : {}) });
+    const party = form.querySelector('[data-party-suggest]');
+    search({ action: lookupAction, ...values, ...(party ? partyQuery(party) : {}) });
   });
 }
 
 receivableForm.addEventListener('submit', event => {
   event.preventDefault();
   if (busyNow) return;
-  const customer = customerQuery(receivableForm.elements.customer);
+  const customer = partyQuery(receivableForm.elements.customer);
   const start = startDate.value;
   const end = endDate.value;
   const qn = receivableForm.elements.qn.value.trim();
@@ -1135,9 +1143,10 @@ for (const button of document.querySelectorAll('[data-action]')) {
 
 host.addEventListener('message', ({ data }) => {
   if (suggestionRequestPending) {
-    suggestionRequestPending = false;
-    if (data.customerSuggestions) customerSuggestions = data.customerSuggestions;
-    if (data.error) status.textContent = '得意先候補を読み込めませんでした。' + data.error;
+    const party = suggestionRequestPending;
+    suggestionRequestPending = '';
+    if (data[party + 'Suggestions']) partySuggestions[party] = data[party + 'Suggestions'];
+    if (data.error) status.textContent = (party === 'supplier' ? '仕入先' : '得意先') + '候補を読み込めませんでした。' + data.error;
     setBusy(false);
     const focused = document.activeElement;
     if (suggestionInputs.includes(focused)) showSuggestions(focused);

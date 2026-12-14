@@ -80,7 +80,7 @@ internal sealed partial class Viewer : Form
             using var message = JsonDocument.Parse(e.WebMessageAsJson);
             var request = message.RootElement;
             action = request.GetProperty("action").GetString();
-            if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "forget-sign-in" or "supplier-code-save" or "supplier-print-save" or "master-print-layout-save" or "master-columns-load" or "master-columns-save")) a4LandscapeReport = false;
+            if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "supplier-suggestions" or "forget-sign-in" or "supplier-code-save" or "supplier-print-save" or "master-print-layout-save" or "master-columns-load" or "master-columns-save")) a4LandscapeReport = false;
             switch (action)
             {
                 case "forget-sign-in":
@@ -91,6 +91,9 @@ internal sealed partial class Viewer : Form
                     break;
                 case "customer-suggestions":
                     await ShowCustomerSuggestionsAsync();
+                    break;
+                case "supplier-suggestions":
+                    await ShowSupplierSuggestionsAsync();
                     break;
                 case "search":
                 case "order-lookup":
