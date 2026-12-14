@@ -182,6 +182,7 @@ function resetResults() {
 const numericColumn = /数量|単価|金額|[（(]円|USD|明細数|発信周波数|受注残数|レート/;
 function activeSortState() {
   if (currentView === 'suppliers' && supplierTab === 'audit') return sortStates.productionAudit;
+  if (currentView === 'ledger' && currentTab === 'invoice') return sortStates.invoiceRegistration;
   return sortStates[currentView === 'orderLookup' && lookupTab === 'purchases' ? 'purchaseLookup' : currentView];
 }
 
@@ -275,13 +276,13 @@ function renderFilterChips() {
   if (displayedQuery) {
     const configurations = {
       orders: [orderForm, ['customerTerm']],
-      purchaseOrders: [purchaseOrderForm, ['supplierTerm', 'qn', 'purchaseNumber']],
-      orderLookup: [lookupForm, ['qn', lookupTab === 'purchases' ? 'purchaseNumber' : 'orderNumber']],
+      purchaseOrders: [purchaseOrderForm, ['supplierTerm', 'purchaseNumber']],
+      orderLookup: [lookupForm, lookupTab === 'purchases' ? ['purchaseNumber'] : ['qn', 'orderNumber']],
       receivables: [receivableForm, ['qn', 'customerTerm']],
       invoiceRegistration: [invoiceSearchForm, ['qn', 'customerTerm']],
-      payables: [payableForm, ['supplier']]
+      payables: [payableForm, ['supplierTerm']]
     };
-    const [form, keys] = configurations[currentView];
+    const [form, keys] = configurations[currentView === 'ledger' && currentTab === 'invoice' ? 'invoiceRegistration' : currentView];
     for (const key of keys) appendChip(displayedQuery[key], () => {
       for (const name of Object.keys(displayedQuery)) {
         if (form.elements.namedItem(name)) form.elements[name].value = displayedQuery[name];
@@ -296,7 +297,7 @@ function renderFilterChips() {
       const field = inputFor(key);
       field.value = '';
       if (key === partyTerm) delete field.dataset.selectedCode;
-      if (!['receivables', 'invoiceRegistration', 'payables'].includes(currentView) && keys.every(name => !inputFor(name).value)) {
+      if (![receivableForm, invoiceSearchForm, payableForm].includes(form) && keys.every(name => !inputFor(name).value)) {
         resetResults();
         showTableMessage(orderPrompt());
         setBusy(false);
@@ -348,7 +349,6 @@ for (const button of navigation.querySelectorAll('button')) {
     if (matchMedia('(max-width:720px)').matches) drawer.focus();
 
     const sales = currentView === 'receivables';
-    const registeringInvoice = currentView === 'invoiceRegistration';
     const purchases = currentView === 'payables';
     const ledger = currentView === 'ledger';
     const master = ['customers', 'suppliers'].includes(currentView);
@@ -365,7 +365,7 @@ for (const button of navigation.querySelectorAll('button')) {
     purchaseOrderForm.hidden = currentView !== "purchaseOrders";
     lookupForm.hidden = currentView !== "orderLookup";
     receivableForm.hidden = !sales;
-    invoiceSearchForm.hidden = !registeringInvoice;
+    invoiceSearchForm.hidden = true;
     payableForm.hidden = !purchases;
     lookupTabs.hidden = currentView !== 'orderLookup';
     document.querySelector('#ledger-tabs').hidden = !ledger;
@@ -393,7 +393,6 @@ for (const button of navigation.querySelectorAll('button')) {
       return;
     }
     showTableMessage(purchases ? '納入日の期間を指定してください。' :
-      registeringInvoice ? 'インボイスに登録する売上明細を検索してください。' :
       sales ? '売上日の期間を指定してください。' : orderPrompt());
     setBusy(false);
   });
@@ -405,6 +404,8 @@ function selectLedgerTab(tab) {
   ledgerImport.hidden = tab !== 'list';
   ledgerImport.open = false;
   ledgerReport.hidden = tab !== 'report';
+  invoiceSearchForm.hidden = tab !== 'invoice';
+  ledgerLoad.hidden = tab === 'invoice';
   resultPanel.setAttribute('role', 'tabpanel');
   for (const button of tabs) {
     const active = button.dataset.tab === tab;
@@ -412,7 +413,11 @@ function selectLedgerTab(tab) {
     button.tabIndex = active ? 0 : -1;
     if (active) resultPanel.setAttribute('aria-labelledby', button.id);
   }
-  if (tab === 'report') {
+  if (tab === 'invoice') {
+    resetResults();
+    showTableMessage('インボイスに登録する売上明細を検索してください。');
+    setBusy(false);
+  } else if (tab === 'report') {
     search({ action: 'ledger-report', month: ledgerReport.elements.month.value + '-01' });
     ledgerTools.hidden = false;
     ledgerCustomer.parentElement.hidden = true;
@@ -468,8 +473,10 @@ for (const button of supplierTabs.querySelectorAll('[role=tab]')) {
 function selectLookupTab(tab, searchAgain = true) {
   lookupTab = tab;
   const purchases = tab === 'purchases';
-  for (const [input, active] of [[lookupForm.elements.orderNumber, !purchases],
-    [lookupForm.elements.purchaseNumber, purchases]]) {
+  const { qn, orderNumber, purchaseNumber } = lookupForm.elements;
+  if (searchAgain && purchases && !purchaseNumber.value.trim()) purchaseNumber.value = qn.value.trim();
+  for (const [input, active] of [[qn, !purchases], [orderNumber, !purchases],
+    [purchaseNumber, purchases]]) {
     input.disabled = !active;
     input.parentElement.hidden = !active;
   }
@@ -483,7 +490,7 @@ function selectLookupTab(tab, searchAgain = true) {
   resetResults();
   showTableMessage(orderPrompt());
   setBusy(false);
-  if (searchAgain && lookupForm.elements.qn.value.trim()) lookupForm.requestSubmit();
+  if (searchAgain && (purchases ? purchaseNumber : qn).value.trim()) lookupForm.requestSubmit();
 }
 
 for (const button of lookupTabs.querySelectorAll('[role=tab]')) {
@@ -619,9 +626,9 @@ document.querySelector('#forget-sign-in').addEventListener('click', () => {
 });
 
 function orderPrompt() {
-  if (currentView === 'purchaseOrders') return '仕入先コード、仕入先名、QN、発注番号のいずれかを入力してください。';
+  if (currentView === 'purchaseOrders') return '仕入先コード、仕入先名、発注番号のいずれかを入力してください。';
   if (currentView !== 'orderLookup') return '客先名か客先コードを入力してください。';
-  return lookupTab === 'purchases' ? 'QNか発注番号を入力してください。' : 'QNか注文書番号を入力してください。';
+  return lookupTab === 'purchases' ? '発注番号を入力してください。' : 'QNか注文書番号を入力してください。';
 }
 
 for (const [form, action] of [[orderForm, 'search'], [lookupForm, 'order-lookup'], [purchaseOrderForm, 'purchase-lookup']]) {
@@ -659,11 +666,20 @@ for (const [form, action] of [[receivableForm, 'receivables'], [invoiceSearchFor
   });
 }
 
+document.querySelector('#payables-clear-period').addEventListener('click', () => {
+  payableForm.elements.start.value = '';
+  payableForm.elements.end.value = '';
+  resetResults();
+  showTableMessage('納入日の期間を指定してください。');
+  setBusy(false);
+  payableForm.elements.start.focus();
+});
+
 payableForm.addEventListener('submit', event => {
   event.preventDefault();
   if (busyNow) return;
-  const values = Object.fromEntries([...new FormData(payableForm)].map(([key, value]) => [key, value.trim()]));
-  search({ action: 'payables', ...values });
+  const { supplier, start, end } = payableForm.elements;
+  search({ action: 'payables', ...partyQuery(supplier), start: start.value, end: end.value });
 });
 
 function canLeaveSupplierPrint() {

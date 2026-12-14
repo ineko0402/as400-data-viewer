@@ -19,12 +19,14 @@ internal sealed partial class Viewer
     {
         const int maxRows = 10000;
         var supplier = request.GetProperty("supplier").GetString()?.Trim() ?? "";
-        if (supplier.Length > 64) throw new ArgumentException("仕入先コードは64文字以内で指定してください。");
+        var term = request.TryGetProperty("supplierTerm", out var termValue) ? termValue.GetString()?.Trim() ?? "" : "";
+        if (supplier.Length > 64 || (supplier.Length == 0 && term.Length > 64))
+            throw new ArgumentException("仕入先コード・仕入先名は64文字以内で指定してください。");
         var start = ParseSearchDate(request, "start");
         var end = ParseSearchDate(request, "end");
         if (end < start) throw new ArgumentException("終了日は開始日以降を指定してください。");
 
-        var result = await WithSignInAsync(signIn => ReadPayables(supplier, start, end, maxRows, signIn));
+        var result = await WithSignInAsync(signIn => ReadPayables(supplier, term, start, end, maxRows, signIn));
         if (result is null)
         {
             Send(new { error = "サインオンをキャンセルしました。" });
@@ -39,7 +41,7 @@ internal sealed partial class Viewer
         Send(new { headers = exportHeaders, rows, truncated });
     }
 
-    private static List<string[]> ReadPayables(string supplier, DateOnly start, DateOnly end, int maxRows, SignIn? signIn)
+    private static List<string[]> ReadPayables(string supplier, string term, DateOnly start, DateOnly end, int maxRows, SignIn? signIn)
     {
         var settings = ReadSettings();
         var table = SqlIdentifier(settings.Schema) + "." + SqlIdentifier(settings.PayableTable ?? "KAIKAKE");
@@ -48,14 +50,14 @@ internal sealed partial class Viewer
         using var connection = CreateConnection(settings.Dsn!, signIn);
         using var command = connection.CreateCommand();
         command.CommandTimeout = 30;
-        command.CommandText = $"SELECT {string.Join(", ", PayableColumns.Select(column => column.Field))} " +
-            $"FROM {table} WHERE {dateKey} BETWEEN ? AND ?" +
-            (supplier.Length > 0 ? " AND KESRNO = ?" : "") +
-            " ORDER BY KENO, KEBUN, KENDAY, KEHEN";
         command.Parameters.Add("start", OdbcType.Int).Value = start.Year * 10000 + start.Month * 100 + start.Day;
         command.Parameters.Add("end", OdbcType.Int).Value = end.Year * 10000 + end.Month * 100 + end.Day;
-        if (supplier.Length > 0) command.Parameters.Add("supplier", OdbcType.VarChar, 64).Value = supplier;
         connection.Open();
+        var supplierFilter = SupplierSearchFilter(command, connection, settings, "KESRNO", supplier, term);
+        command.CommandText = $"SELECT {string.Join(", ", PayableColumns.Select(column => column.Field))} " +
+            $"FROM {table} WHERE {dateKey} BETWEEN ? AND ?" +
+            (supplierFilter.Length > 0 ? $" AND {supplierFilter}" : "") +
+            " ORDER BY KENO, KEBUN, KENDAY, KEHEN";
         using var reader = command.ExecuteReader();
         var results = new List<string[]>();
         var quantityIndex = Array.FindIndex(PayableColumns, column => column.Field == "KESRQT");

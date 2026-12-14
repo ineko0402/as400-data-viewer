@@ -54,4 +54,14 @@ internal sealed partial class Viewer
             throw new InvalidOperationException("仕入先名で検索するには仕入先マスターの接続設定が必要です。");
         return [];
     }
+    private static string SupplierSearchFilter(OdbcCommand command, OdbcConnection connection,
+        DatabaseSettings settings, string field, string supplier, string term)
+    {
+        if (supplier.Length == 0 && term.Length == 0) return "";
+        var codes = supplier.Length > 0 ? [supplier] : ResolveSupplierCodes(connection, settings, term);
+        if (codes.Length == 0) return "1 = 0";
+        foreach (var code in codes)
+            command.Parameters.Add("supplier", OdbcType.VarChar, 64).Value = code;
+        return $"{field} IN ({string.Join(", ", codes.Select(_ => "?"))})";
+    }
 }

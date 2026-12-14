@@ -1,6 +1,4 @@
 using System.Data.Odbc;
-using System.Globalization;
-using System.Text;
 using System.Text.Json;
 
 internal sealed partial class Viewer
@@ -21,29 +19,19 @@ internal sealed partial class Viewer
         string Term(string key) => request.TryGetProperty(key, out var value)
             ? value.GetString()?.Trim() ?? "" : "";
 
-        var qnText = Term("qn").Normalize(NormalizationForm.FormKC);
         var purchaseNumber = Term("purchaseNumber");
         var supplier = Term("supplier");
         var supplierTerm = Term("supplierTerm");
-        if (qnText.Length == 0 && purchaseNumber.Length == 0 && supplier.Length == 0 && supplierTerm.Length == 0)
+        if (purchaseNumber.Length == 0 && supplier.Length == 0 && supplierTerm.Length == 0)
             throw new ArgumentException(request.TryGetProperty("supplier", out _)
-                ? "仕入先コード、仕入先名、QN、発注番号のいずれかを入力してください。"
-                : "QNか発注番号を入力してください。");
+                ? "仕入先コード、仕入先名、発注番号のいずれかを入力してください。"
+                : "発注番号を入力してください。");
         if (supplier.Length > 64 || (supplier.Length == 0 && supplierTerm.Length > 64))
             throw new ArgumentException("仕入先コード・仕入先名は64文字以内で入力してください。");
         if (purchaseNumber.Length > 64)
             throw new ArgumentException("発注番号は64文字以内で入力してください。");
 
-        int? qn = null;
-        if (qnText.Length > 0)
-        {
-            if (qnText.Length > 6 ||
-                !int.TryParse(qnText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed <= 0)
-                throw new ArgumentException("QNは1～6桁の正の整数で指定してください。");
-            qn = parsed;
-        }
-
-        var result = await WithSignInAsync(credentials => SearchPurchaseOrders(qn, purchaseNumber, supplier, supplierTerm, credentials));
+        var result = await WithSignInAsync(credentials => SearchPurchaseOrders(purchaseNumber, supplier, supplierTerm, credentials));
         if (result is null)
         {
             Send(new { error = "サインオンをキャンセルしました。" });
@@ -58,7 +46,7 @@ internal sealed partial class Viewer
         Send(new { headers = exportHeaders, rows, truncated });
     }
 
-    private static List<string[]> SearchPurchaseOrders(int? qn, string purchaseNumber, string supplier, string supplierTerm, SignIn? signIn)
+    private static List<string[]> SearchPurchaseOrders(string purchaseNumber, string supplier, string supplierTerm, SignIn? signIn)
     {
         var settings = ReadSettings();
         var table = SqlIdentifier(settings.Schema) + "." + SqlIdentifier(settings.PurchaseOrderTable ?? "HACHUZAN");
@@ -66,11 +54,6 @@ internal sealed partial class Viewer
         using var command = connection.CreateCommand();
         command.CommandTimeout = 30;
         var filters = new List<string>();
-        if (qn.HasValue)
-        {
-            filters.Add("HTQNNO = ?");
-            command.Parameters.Add("qn", OdbcType.Int).Value = qn.Value;
-        }
         if (purchaseNumber.Length > 0)
         {
             filters.Add("TRIM(CAST(HTNO AS VARCHAR(64))) = CAST(? AS VARCHAR(64))");
@@ -78,13 +61,8 @@ internal sealed partial class Viewer
         }
 
         connection.Open();
-        if (supplier.Length > 0 || supplierTerm.Length > 0)
-        {
-            var codes = supplier.Length > 0 ? [supplier] : ResolveSupplierCodes(connection, settings, supplierTerm);
-            filters.Add(codes.Length == 0 ? "1 = 0" : $"HTSRNO IN ({string.Join(", ", codes.Select(_ => "?"))})");
-            foreach (var code in codes)
-                command.Parameters.Add("supplier", OdbcType.VarChar, 64).Value = code;
-        }
+        var supplierFilter = SupplierSearchFilter(command, connection, settings, "HTSRNO", supplier, supplierTerm);
+        if (supplierFilter.Length > 0) filters.Add(supplierFilter);
 
         command.CommandText = $"SELECT {string.Join(", ", PurchaseColumns.Select(column => column.Field))} " +
             $"FROM {table} WHERE {string.Join(" AND ", filters)} " +
