@@ -22,6 +22,15 @@ internal sealed partial class Viewer
         if (qn.Length > 64 || orderNumber.Length > 64 || customerName.Length > 64)
             throw new ArgumentException("検索語は64文字以内で入力してください。");
 
+        var selectedCode = lookup || customerName.Length == 0 ? "" : ReadTerm("customerNameCode");
+        if (selectedCode.Length > 0)
+        {
+            if (selectedCode.Length != 2 || (customer.Length > 0 && customer != selectedCode))
+                throw new ArgumentException("客先名の候補と客先コードが一致するように指定してください。");
+            customer = selectedCode;
+            customerName = "";
+        }
+
         var result = await WithSignInAsync(credentials =>
             SearchOrders(qn, orderNumber, customer, customerName, newestFirst: !lookup, credentials));
         if (result is null)

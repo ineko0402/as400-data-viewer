@@ -31,6 +31,11 @@ let displayedQuery = null;
 let ordinaryRows = null;
 let busyNow = false;
 let tableRequestPending = false;
+let suggestionRequestPending = false;
+let customerSuggestions = null;
+let suggestionTimer;
+const suggestionInputs = [...document.querySelectorAll('[data-customer-suggest]')];
+const customerNameField = orderForm.elements.customerName;
 const startDate = receivableForm.elements.start;
 const endDate = receivableForm.elements.end;
 const balances = document.querySelector('#balances');
@@ -230,6 +235,8 @@ function renderFilterChips() {
       for (const name of Object.keys(displayedQuery)) {
         if (form.elements.namedItem(name)) form.elements[name].value = displayedQuery[name];
       }
+      if (form === orderForm) customerNameField.dataset.selectedCode = key === 'customerName'
+        ? '' : displayedQuery.customerNameCode ?? '';
       form.elements[key].value = '';
       if (currentView !== 'receivables' && keys.every(name => !form.elements[name].value)) {
         resetResults();
@@ -355,6 +362,114 @@ function search(message) {
   host.postMessage(message);
 }
 
+function normalizeCustomerTerm(value) {
+  return value.trim().normalize('NFKC').toLocaleLowerCase('ja-JP');
+}
+
+function enteredCustomerCode(input) {
+  const raw = input.value.trim();
+  if (!raw) return '';
+  const matches = customerSuggestions?.filter(([code]) =>
+    normalizeCustomerTerm(code) === normalizeCustomerTerm(raw)) ?? [];
+  if (matches.length === 1) return matches[0][0];
+  return raw.replace(/[Ａ-Ｚａ-ｚ]/g, char => char.normalize('NFKC')).toUpperCase();
+}
+
+function showSuggestions(input) {
+  const menu = input.parentElement.querySelector('.customer-options');
+  menu.replaceChildren();
+  input.removeAttribute('aria-activedescendant');
+  const term = normalizeCustomerTerm(input.value);
+  const searchingName = input.dataset.customerSuggest === 'name';
+  const items = term && document.activeElement === input && !input.dataset.selectedCode
+    ? (customerSuggestions ?? []).filter(([code, name]) => searchingName
+      ? normalizeCustomerTerm(name).includes(term) : normalizeCustomerTerm(code).startsWith(term)).slice(0, 8)
+    : [];
+  for (const [index, [code, name]] of items.entries()) {
+    const option = document.createElement('div');
+    option.id = menu.id + '-' + index;
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', 'false');
+    option.textContent = code + ': ' + name;
+    option.onmousedown = event => event.preventDefault();
+    option.onclick = () => {
+      input.value = searchingName ? name : code;
+      input.dataset.selectedCode = code;
+      input.focus();
+      showSuggestions(input);
+    };
+    menu.append(option);
+  }
+  menu.hidden = items.length === 0;
+  input.setAttribute('aria-expanded', String(!menu.hidden));
+}
+
+for (const [index, input] of suggestionInputs.entries()) {
+  const menu = document.createElement('div');
+  menu.id = 'customer-options-' + index;
+  menu.className = 'customer-options';
+  menu.hidden = true;
+  menu.setAttribute('role', 'listbox');
+  menu.setAttribute('aria-label', '得意先の候補');
+  input.parentElement.classList.add('customer-lookup');
+  input.parentElement.append(menu);
+  input.setAttribute('aria-label', input.parentElement.firstChild.textContent.trim());
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-controls', menu.id);
+  input.setAttribute('aria-expanded', 'false');
+
+  function scheduleSuggestions() {
+    clearTimeout(suggestionTimer);
+    showSuggestions(input);
+    if (customerSuggestions || !input.value.trim()) return;
+    suggestionTimer = setTimeout(() => {
+      if (busyNow || document.activeElement !== input || !input.value.trim()) return;
+      suggestionRequestPending = true;
+      setBusy(true);
+      host.postMessage({ action: 'customer-suggestions' });
+    }, 220);
+  }
+  input.addEventListener('input', event => {
+    delete input.dataset.selectedCode;
+    if (!event.isComposing) scheduleSuggestions();
+  });
+  input.addEventListener('compositionend', scheduleSuggestions);
+  input.addEventListener('focus', scheduleSuggestions);
+  input.addEventListener('blur', () => {
+    menu.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+  });
+  input.addEventListener('keydown', event => {
+    if (event.isComposing || menu.hidden) return;
+    const options = [...menu.children];
+    const active = options.findIndex(option => option.id === input.getAttribute('aria-activedescendant'));
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      menu.hidden = true;
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+    } else if (event.key === 'Enter' && active >= 0) {
+      event.preventDefault();
+      options[active].click();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const next = event.key === 'ArrowDown' ? (active + 1) % options.length :
+        active <= 0 ? options.length - 1 : active - 1;
+      for (const [i, option] of options.entries()) option.setAttribute('aria-selected', String(i === next));
+      input.setAttribute('aria-activedescendant', options[next].id);
+      options[next].scrollIntoView({ block: 'nearest' });
+    }
+  });
+}
+
+document.querySelector('#forget-sign-in').addEventListener('click', () => {
+  if (!window.confirm('Windowsに保存したAS400サインオン情報を削除しますか？')) return;
+  setBusy(true);
+  host.postMessage({ action: 'forget-sign-in' });
+});
+
 function orderPrompt() {
   return currentView === 'orderLookup' ? 'QNか注文書番号を入力してください。' : '客先名か客先コードを入力してください。';
 }
@@ -362,14 +477,20 @@ function orderPrompt() {
 for (const [form, action] of [[orderForm, 'search'], [lookupForm, 'order-lookup']]) {
   form.addEventListener('submit', event => {
     event.preventDefault();
+    if (busyNow) return;
     const values = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
+    if (form === orderForm) {
+      values.customer = enteredCustomerCode(orderForm.elements.customer);
+      values.customerNameCode = customerNameField.dataset.selectedCode ?? '';
+    }
     search({ action, ...values });
   });
 }
 
 receivableForm.addEventListener('submit', event => {
   event.preventDefault();
-  const customer = receivableForm.elements.customer.value.trim();
+  if (busyNow) return;
+  const customer = enteredCustomerCode(receivableForm.elements.customer);
   const start = startDate.value;
   const end = endDate.value;
   const qn = receivableForm.elements.qn.value.trim();
@@ -632,6 +753,15 @@ for (const button of document.querySelectorAll('[data-action]')) {
 }
 
 host.addEventListener('message', ({ data }) => {
+  if (suggestionRequestPending) {
+    suggestionRequestPending = false;
+    if (data.customerSuggestions) customerSuggestions = data.customerSuggestions;
+    if (data.error) status.textContent = '得意先候補を読み込めませんでした。' + data.error;
+    setBusy(false);
+    const focused = document.activeElement;
+    if (suggestionInputs.includes(focused)) showSuggestions(focused);
+    return;
+  }
   const tableError = tableRequestPending && data.error;
   tableRequestPending = false;
   status.textContent = tableError ? '' : data.error ?? data.message ?? '';
