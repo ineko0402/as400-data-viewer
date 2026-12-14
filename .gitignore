@@ -16,6 +16,7 @@ TestResults/
 .env
 .env.local
 appsettings.Local.json
+SupplierManufacturingCodes.Local.tsv
 
 # AS400 の検索結果（CSV・PDFの保存用）
 /exports/

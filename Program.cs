@@ -79,7 +79,7 @@ internal sealed partial class Viewer : Form
             using var message = JsonDocument.Parse(e.WebMessageAsJson);
             var request = message.RootElement;
             var action = request.GetProperty("action").GetString();
-            if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "forget-sign-in")) a4LandscapeReport = false;
+            if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "forget-sign-in" or "supplier-code-save" or "supplier-code-import")) a4LandscapeReport = false;
             switch (action)
             {
                 case "forget-sign-in":
@@ -96,14 +96,26 @@ internal sealed partial class Viewer : Form
                     rows = [];
                     await ShowOrdersAsync(request, action == "order-lookup");
                     break;
+                case "purchase-lookup":
+                    rows = [];
+                    await ShowPurchaseOrdersAsync(request);
+                    break;
                 case "customer-master":
                 case "supplier-master":
                     rows = [];
                     await ShowMasterAsync(action == "customer-master");
                     break;
+                case "supplier-code-save":
+                case "supplier-code-import":
+                    SaveManufacturingCodes(request, action == "supplier-code-import");
+                    break;
                 case "receivables":
                     rows = [];
                     await ShowReceivablesAsync(request);
+                    break;
+                case "payables":
+                    rows = [];
+                    await ShowPayablesAsync(request);
                     break;
                 case "invoice-register":
                     RegisterInvoice(request);
@@ -316,7 +328,7 @@ internal sealed partial class Viewer : Form
     }
 
     private sealed record DatabaseSettings(string? Dsn, string? Schema, string? Table,
-        Dictionary<string, string>? Columns, ReceivableSettings? Receivables, MasterSettings? Masters);
+        Dictionary<string, string>? Columns, ReceivableSettings? Receivables, MasterSettings? Masters, string? PurchaseOrderTable, string? PayableTable);
 
     private static string SqlIdentifier(string? name)
     {

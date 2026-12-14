@@ -1,15 +1,23 @@
 const orderForm = document.querySelector('#orders');
 const lookupForm = document.querySelector('#order-lookup');
+const supplierCodeEdit = document.querySelector('#supplier-code-edit');
+const supplierCodeTarget = document.querySelector('#supplier-code-target');
+const supplierCodeImport = document.querySelector('#supplier-code-import');
+const supplierCodeImportForm = supplierCodeImport.querySelector('form');
+let editingSupplier = '';
 const masterFilter = document.querySelector('#master-filter');
 const masterQuery = document.querySelector('#master-query');
 const masterPrint = document.querySelector('#master-print');
 const masterPaper = document.querySelector('#master-paper');
 let masterTerm = '';
 const receivableForm = document.querySelector('#receivables');
+const payableForm = document.querySelector('#payables');
 const navigation = document.querySelector('#view');
 const drawer = document.querySelector('#drawer-toggle');
 const sidebar = document.querySelector('#sidebar');
 const overlay = document.querySelector('#drawer-overlay');
+const lookupTabs = document.querySelector('#lookup-tabs');
+let lookupTab = 'sales';
 const tabs = [...document.querySelectorAll('#ledger-tabs [role=tab]')];
 const resultPanel = document.querySelector('#result-panel');
 const filters = document.querySelector('#filter-chips');
@@ -22,7 +30,9 @@ const sortStates = {
   suppliers: { label: 'コード', direction: 1 },
   orders: { label: '受注日', direction: -1 },
   orderLookup: { label: '', direction: 1 },
+  purchaseLookup: { label: '発注日', direction: -1 },
   receivables: { label: '', direction: 1 },
+  payables: { label: '注文書番号', direction: 1 },
   ledger: { label: 'invoice', direction: 1 }
 };
 let currentView = 'orderLookup';
@@ -69,6 +79,9 @@ function setBusy(busy) {
   busyNow = busy;
   ledgerCustomer.disabled = busy;
   masterQuery.disabled = busy;
+  supplierCodeEdit.elements.code.disabled = busy;
+  supplierCodeImportForm.elements.text.disabled = busy;
+  for (const button of body.querySelectorAll('.supplier-code-button')) button.disabled = busy;
   ledgerText.disabled = busy;
   for (const input of document.querySelectorAll('.invoice-select input, #invoice-form input')) input.disabled = busy;
   for (const button of controls) {
@@ -136,8 +149,12 @@ function resetResults() {
 }
 
 const numericColumn = /数量|単価|金額|[（(]円|USD|発信周波数|受注残数|レート/;
+function activeSortState() {
+  return sortStates[currentView === 'orderLookup' && lookupTab === 'purchases' ? 'purchaseLookup' : currentView];
+}
+
 function compareRows(left, right, headers) {
-  const state = sortStates[currentView];
+  const state = activeSortState();
   const index = headers.indexOf(state.label);
   if (index < 0) return 0;
   const a = left[index];
@@ -161,7 +178,7 @@ function compareMasterCodes(a, b) {
 }
 
 function addSortHeaders(row, labels, onSort) {
-  const state = sortStates[currentView];
+  const state = activeSortState();
   for (const [index, label] of labels.entries()) {
     const cell = row.cells[index];
     const button = document.createElement('button');
@@ -190,12 +207,12 @@ function sortOrdinaryTable(labels) {
   const offset = Number(Boolean(ordinaryRows.invoice));
   const headers = head.rows[0];
   for (const cell of headers.cells) cell.removeAttribute('aria-sort');
-  const activeIndex = labels.indexOf(sortStates[currentView].label);
+  const activeIndex = labels.indexOf(activeSortState().label);
   if (activeIndex >= 0) headers.cells[activeIndex + offset].setAttribute('aria-sort',
-    sortStates[currentView].direction === 1 ? 'ascending' : 'descending');
+    activeSortState().direction === 1 ? 'ascending' : 'descending');
   for (const [index, label] of labels.entries()) {
     const button = headers.cells[index + offset].querySelector('button');
-    const {label: active, direction} = sortStates[currentView];
+    const {label: active, direction} = activeSortState();
     button.textContent = label + ' ' + (active === label ? direction === 1 ? '▲' : '▼' : '↕');
     button.setAttribute('aria-label', label + 'を' + (active === label && direction === 1 ? '降順' : '昇順') + 'に並べ替え');
   }
@@ -226,8 +243,9 @@ function renderFilterChips() {
   if (displayedQuery) {
     const configurations = {
       orders: [orderForm, ['customerTerm']],
-      orderLookup: [lookupForm, ['qn', 'orderNumber']],
-      receivables: [receivableForm, ['qn', 'customerTerm']]
+      orderLookup: [lookupForm, ['qn', lookupTab === 'purchases' ? 'purchaseNumber' : 'orderNumber']],
+      receivables: [receivableForm, ['qn', 'customerTerm']],
+      payables: [payableForm, ['supplier']]
     };
     const [form, keys] = configurations[currentView];
     for (const key of keys) appendChip(displayedQuery[key], () => {
@@ -242,7 +260,7 @@ function renderFilterChips() {
       const field = key === 'customerTerm' ? customerInput : form.elements[key];
       field.value = '';
       if (key === 'customerTerm') delete field.dataset.selectedCode;
-      if (currentView !== 'receivables' && keys.every(name =>
+      if (!['receivables', 'payables'].includes(currentView) && keys.every(name =>
         !(name === 'customerTerm' ? customerInput : form.elements[name]).value)) {
         resetResults();
         showTableMessage(orderPrompt());
@@ -270,6 +288,8 @@ settlement.elements.date.value = dateText(today);
 ledgerReport.elements.month.value = dateText(new Date(today.getFullYear(), today.getMonth() - 1, 1)).slice(0, 7);
 startDate.value = dateText(shiftYear(today, -1));
 endDate.value = dateText(today);
+payableForm.elements.start.value = dateText(new Date(today.getFullYear(), today.getMonth(), 1));
+payableForm.elements.end.value = dateText(new Date(today.getFullYear(), today.getMonth() + 1, 0));
 startDate.addEventListener('change', () => {
   if (startDate.value) endDate.value = dateText(shiftYear(new Date(startDate.value + 'T00:00:00'), 1));
 });
@@ -297,14 +317,20 @@ for (const button of navigation.querySelectorAll('button')) {
     if (matchMedia('(max-width:720px)').matches) drawer.focus();
 
     const sales = currentView === 'receivables';
+    const purchases = currentView === 'payables';
     const ledger = currentView === 'ledger';
     const master = ['customers', 'suppliers'].includes(currentView);
     masterFilter.hidden = !master;
+    supplierCodeEdit.hidden = true;
+    supplierCodeImport.hidden = true;
+    supplierCodeImport.open = false;
     masterTerm = '';
     masterQuery.value = '';
     orderForm.hidden = currentView !== "orders";
     lookupForm.hidden = currentView !== "orderLookup";
     receivableForm.hidden = !sales;
+    payableForm.hidden = !purchases;
+    lookupTabs.hidden = currentView !== 'orderLookup';
     document.querySelector('#ledger-tabs').hidden = !ledger;
     ledgerLoad.hidden = !ledger;
     ledgerCustomer.value = '';
@@ -316,12 +342,17 @@ for (const button of navigation.querySelectorAll('button')) {
     ledgerImport.hidden = true;
     resultPanel.removeAttribute('role');
     resultPanel.setAttribute('aria-labelledby', 'page-title');
+    if (currentView === 'orderLookup') {
+      selectLookupTab(lookupTab, false);
+      return;
+    }
     resetResults();
     if (master) {
       search({ action: currentView === 'customers' ? 'customer-master' : 'supplier-master' });
       return;
     }
-    showTableMessage(sales ? '売上日の期間を指定してください。' : orderPrompt());
+    showTableMessage(purchases ? '納入日の期間を指定してください。' :
+      sales ? '売上日の期間を指定してください。' : orderPrompt());
     setBusy(false);
   });
 }
@@ -348,19 +379,52 @@ function selectLedgerTab(tab) {
   }
 }
 for (const tab of tabs) tab.addEventListener('click', () => selectLedgerTab(tab.dataset.tab));
-document.querySelector('#ledger-tabs').addEventListener('keydown', event => {
-  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || busyNow) return;
-  event.preventDefault();
-  const index = tabs.findIndex(tab => tab.dataset.tab === currentTab);
-  const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
-    (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-  selectLedgerTab(tabs[next].dataset.tab);
-  tabs[next].focus();
-});
+function bindTabKeys(tablist) {
+  const buttons = [...tablist.querySelectorAll('[role=tab]')];
+  tablist.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || busyNow) return;
+    event.preventDefault();
+    const index = buttons.indexOf(event.target);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
+      (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+    buttons[next].focus();
+    buttons[next].click();
+  });
+}
+
+bindTabKeys(document.querySelector('#ledger-tabs'));
+bindTabKeys(lookupTabs);
+
+function selectLookupTab(tab, searchAgain = true) {
+  lookupTab = tab;
+  const purchases = tab === 'purchases';
+  for (const [input, active] of [[lookupForm.elements.orderNumber, !purchases],
+    [lookupForm.elements.purchaseNumber, purchases]]) {
+    input.disabled = !active;
+    input.parentElement.hidden = !active;
+  }
+  resultPanel.setAttribute('role', 'tabpanel');
+  for (const button of lookupTabs.querySelectorAll('[role=tab]')) {
+    const active = button.dataset.tab === tab;
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+    if (active) resultPanel.setAttribute('aria-labelledby', button.id);
+  }
+  resetResults();
+  showTableMessage(orderPrompt());
+  setBusy(false);
+  if (searchAgain && lookupForm.elements.qn.value.trim()) lookupForm.requestSubmit();
+}
+
+for (const button of lookupTabs.querySelectorAll('[role=tab]')) {
+  button.addEventListener('click', () => {
+    if (button.dataset.tab !== lookupTab) selectLookupTab(button.dataset.tab);
+  });
+}
 
 function search(message) {
   resetResults();
-  if (['search', 'order-lookup', 'receivables'].includes(message.action)) displayedQuery = message;
+  if (['search', 'order-lookup', 'purchase-lookup', 'receivables', 'payables'].includes(message.action)) displayedQuery = message;
   tableRequestPending = true;
   showTableMessage((message.action.startsWith('ledger-') || message.action.endsWith('-master')) ? '読み込み中…' : '検索中…');
   setBusy(true);
@@ -484,7 +548,8 @@ document.querySelector('#forget-sign-in').addEventListener('click', () => {
 });
 
 function orderPrompt() {
-  return currentView === 'orderLookup' ? 'QNか注文書番号を入力してください。' : '客先名か客先コードを入力してください。';
+  if (currentView !== 'orderLookup') return '客先名か客先コードを入力してください。';
+  return lookupTab === 'purchases' ? 'QNか発注番号を入力してください。' : 'QNか注文書番号を入力してください。';
 }
 
 for (const [form, action] of [[orderForm, 'search'], [lookupForm, 'order-lookup']]) {
@@ -492,7 +557,8 @@ for (const [form, action] of [[orderForm, 'search'], [lookupForm, 'order-lookup'
     event.preventDefault();
     if (busyNow) return;
     const values = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
-    search({ action, ...values, ...(form === orderForm ? customerQuery(form.elements.customer) : {}) });
+    const lookupAction = form === lookupForm && lookupTab === 'purchases' ? 'purchase-lookup' : action;
+    search({ action: lookupAction, ...values, ...(form === orderForm ? customerQuery(form.elements.customer) : {}) });
   });
 }
 
@@ -506,6 +572,13 @@ receivableForm.addEventListener('submit', event => {
   search({ action: 'receivables', ...customer, start, end, qn });
 });
 
+payableForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (busyNow) return;
+  const values = Object.fromEntries([...new FormData(payableForm)].map(([key, value]) => [key, value.trim()]));
+  search({ action: 'payables', ...values });
+});
+
 function renderMasterRows() {
   const term = masterTerm.normalize('NFKC').toLocaleLowerCase('ja-JP');
   const fragment = document.createDocumentFragment();
@@ -515,6 +588,21 @@ function renderMasterRows() {
       value.normalize('NFKC').toLocaleLowerCase('ja-JP').includes(term))) continue;
     const row = makeRow('td', values);
     row.dataset.index = index;
+    if (ordinaryRows.supplierMaster) {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'supplier-code-button';
+      edit.textContent = values[2] || '編集';
+      edit.setAttribute('aria-label', values[0] + ' ' + values[1] + 'の製造コードを編集');
+      edit.onclick = () => {
+        editingSupplier = values[0];
+        supplierCodeTarget.textContent = values[0] + ' ' + values[1];
+        supplierCodeEdit.elements.code.value = values[2];
+        supplierCodeEdit.hidden = false;
+        supplierCodeEdit.elements.code.focus();
+      };
+      row.cells[2].replaceChildren(edit);
+    }
     fragment.append(row);
     matches++;
   }
@@ -566,6 +654,25 @@ masterFilter.addEventListener('submit', event => {
   setBusy(false);
 });
 
+document.querySelector('#supplier-code-cancel').addEventListener('click', () => {
+  supplierCodeEdit.hidden = true;
+  masterQuery.focus();
+});
+
+supplierCodeEdit.addEventListener('submit', event => {
+  event.preventDefault();
+  if (busyNow) return;
+  setBusy(true);
+  host.postMessage({ action: 'supplier-code-save', supplier: editingSupplier, code: supplierCodeEdit.elements.code.value });
+});
+
+supplierCodeImportForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (busyNow || !window.confirm('入力した製造コードを一覧に反映しますか？')) return;
+  setBusy(true);
+  host.postMessage({ action: 'supplier-code-import', text: supplierCodeImportForm.elements.text.value });
+});
+
 function updateInvoicePreview() {
   selectedSales = [];
   const months = new Map();
@@ -588,6 +695,7 @@ function updateInvoicePreview() {
   setBusy(false);
 }
 
+const payableQuantityFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 12 });
 const integerFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 0 });
 const twoDecimalFormat = new Intl.NumberFormat('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -803,6 +911,10 @@ host.addEventListener('message', ({ data }) => {
       const code = data.customerCode;
       invoiceForm.elements.customerName.value = ['QA', 'QB', 'QG'].includes(code) ? '' : data.balances?.[0] ?? '';
     }
+    const payableFormats = currentView === 'payables' ? [
+      ['仕入数量', payableQuantityFormat], ['仕入単価', twoDecimalFormat], ['仕入金額', integerFormat]
+    ].map(([label, format]) => [data.headers.indexOf(label), format]).filter(([index]) => index >= 0) : [];
+    for (const [index] of payableFormats) headers.cells[index].classList.add('amount');
     if (data.report) for (const cell of [...headers.cells].slice(1)) cell.classList.add('amount');
     head.replaceChildren(headers);
     const fragment = document.createDocumentFragment();
@@ -812,6 +924,10 @@ host.addEventListener('message', ({ data }) => {
       if (data.invoice) {
         formatSalesRow(row, values);
         addInvoiceSelection(row, values, index);
+      }
+      if (payableFormats.length > 0) {
+        formatNumberCells(row, values, payableFormats);
+        for (const [column] of payableFormats) row.cells[column].classList.add('amount');
       }
       if (data.report) {
         for (let column = 1; column < values.length; column++) {
@@ -823,9 +939,16 @@ host.addEventListener('message', ({ data }) => {
     }
     body.replaceChildren(fragment);
     if (data.master) {
+      supplierCodeImport.hidden = !data.supplierMaster;
+      if (data.supplierMaster && data.message) {
+        supplierCodeEdit.hidden = true;
+        supplierCodeImport.open = false;
+        supplierCodeImportForm.reset();
+      }
       prepareMasterPrint(data);
       renderMasterRows();
       setBusy(false);
+      if (data.supplierMaster && data.message) masterQuery.focus();
       return;
     }
     if (ordinaryRows) sortOrdinaryTable(data.headers);
