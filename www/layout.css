@@ -129,3 +129,25 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
   #master-print.is-customer th:first-child { width: 19%; }
   #master-print.is-customer th:last-child { width: 16%; }
 }
+#forget-sign-in { margin-left: auto; font-size: 12px; }
+.customer-lookup { position: relative; }
+.customer-options {
+  position: absolute;
+  z-index: 3;
+  top: 100%;
+  left: 0;
+  min-width: min(240px, 75vw);
+  max-width: 75vw;
+  max-height: 220px;
+  overflow: auto;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  box-shadow: 0 6px 18px #14283a22;
+}
+.customer-options [role=option] { padding: 5px 8px; overflow-wrap: anywhere; cursor: pointer; }
+.customer-options [role=option]:hover, .customer-options [aria-selected=true] { background: #eaf5f3; }
+@media screen and (max-width: 440px) {
+  #forget-sign-in { padding-inline: 5px; font-size: 11px; }
+}

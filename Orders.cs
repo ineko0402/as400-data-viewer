@@ -12,18 +12,18 @@ internal sealed partial class Viewer
         var qn = lookup ? ReadTerm("qn") : "";
         var orderNumber = lookup ? ReadTerm("orderNumber") : "";
         var customer = lookup ? "" : ReadTerm("customer");
-        var customerName = lookup ? "" : ReadTerm("customerName");
+        var customerTerm = lookup ? "" : ReadTerm("customerTerm");
         if (lookup && qn.Length == 0 && orderNumber.Length == 0)
             throw new ArgumentException("QNか注文書番号を入力してください。");
-        if (!lookup && customer.Length == 0 && customerName.Length == 0)
+        if (!lookup && customer.Length == 0 && customerTerm.Length == 0)
             throw new ArgumentException("客先名か客先コードを入力してください。");
         if (customer.Length is not (0 or 2))
             throw new ArgumentException("客先コードは仕様番号の先頭2文字です。");
-        if (qn.Length > 64 || orderNumber.Length > 64 || customerName.Length > 64)
+        if (qn.Length > 64 || orderNumber.Length > 64 || (customer.Length == 0 && customerTerm.Length > 64))
             throw new ArgumentException("検索語は64文字以内で入力してください。");
 
         var result = await WithSignInAsync(credentials =>
-            SearchOrders(qn, orderNumber, customer, customerName, newestFirst: !lookup, credentials));
+            SearchOrders(qn, orderNumber, customer, customerTerm, newestFirst: !lookup, credentials));
         if (result is null)
         {
             Send(new { error = "サインオンをキャンセルしました。" });
@@ -39,7 +39,7 @@ internal sealed partial class Viewer
     }
 
     private static List<string[]> SearchOrders(string qn, string orderNumber, string customer,
-        string customerName, bool newestFirst, SignIn? signIn)
+        string customerTerm, bool newestFirst, SignIn? signIn)
     {
         var settings = ReadSettings();
         var schema = SqlIdentifier(settings.Schema);
@@ -62,26 +62,16 @@ internal sealed partial class Viewer
             filters.Add($"{qnField} = ?");
             command.Parameters.Add("qn", OdbcType.VarChar, qn.Length).Value = qn;
         }
-        if (customer.Length > 0)
-        {
-            filters.Add($"{customerField} = ?");
-            command.Parameters.Add("customer", OdbcType.VarChar, 2).Value = customer;
-        }
         if (orderNumber.Length > 0)
         {
             filters.Add($"LOCATE(UPPER(CAST(? AS VARCHAR(256))), UPPER(o.{Column("PurchaseOrder")})) > 0");
             command.Parameters.Add("orderNumber", OdbcType.VarChar, 256).Value = orderNumber;
         }
-        if (customerName.Length > 0)
-        {
-            var master = settings.Receivables ?? throw new InvalidOperationException(
-                "客先名で検索するには appsettings.Local.json に売掛残と共通の得意先マスター設定が必要です。");
-            string CustomerColumn(string key) => ConfiguredColumn(master.CustomerColumns, key);
-            filters.Add($"EXISTS (SELECT 1 FROM {schema}.{SqlIdentifier(master.CustomerTable)} c " +
-                $"WHERE c.{CustomerColumn("Code")} = {customerField} AND c.{CustomerColumn("Status")} = ' ' " +
-                $"AND LOCATE(UPPER(CAST(? AS VARCHAR(256))), UPPER(c.{CustomerColumn("Name")})) > 0)");
-            command.Parameters.Add("customerName", OdbcType.VarChar, 256).Value = customerName;
-        }
+        connection.Open();
+        var codes = ResolveCustomerCodes(connection, settings, customer, customerTerm);
+        var customerFilter = CustomerFilter(command, customerField, codes, customerTerm.Length > 0);
+        if (customerFilter.Length > 0) filters.Add(customerFilter);
+
         var sort = $"{qnField}, {specification}";
         if (newestFirst)
         {
@@ -93,7 +83,6 @@ internal sealed partial class Viewer
             $"WHERE {string.Join(" AND ", filters)} ORDER BY {sort} FETCH FIRST {Limit + 1} ROWS ONLY";
         command.CommandTimeout = 30;
 
-        connection.Open();
         using var reader = command.ExecuteReader();
         var results = new List<string[]>();
         while (reader.Read())

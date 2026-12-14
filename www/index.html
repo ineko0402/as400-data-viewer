@@ -44,6 +44,7 @@
   <button type="button" id="drawer-toggle" aria-expanded="false" aria-controls="sidebar" aria-label="メニューを開く">☰</button>
   <span class="brand-mark" aria-hidden="true">▥</span>
   <strong>AS400 データ閲覧</strong>
+  <button type="button" id="forget-sign-in">サインオン保存を解除</button>
 </header>
 <button type="button" id="drawer-overlay" aria-label="メニューを閉じる" hidden></button>
 <aside id="sidebar" class="sidebar">
@@ -71,8 +72,7 @@
 </section>
 <div class="toolbar">
 <form id="orders" hidden>
-  <label>客先名 <input name="customerName" type="search" maxlength="64"></label>
-  <label>客先コード <input name="customer" maxlength="2" autocomplete="off"></label>
+  <label>客先コード・社名 <input name="customer" type="search" maxlength="64" data-customer-suggest autocomplete="off"></label>
   <button>検索</button>
 </form>
 <form id="order-lookup" aria-label="QN・注文書番号検索">
@@ -82,7 +82,7 @@
 </form>
 <form id="receivables" hidden>
   <label>QN <input name="qn" type="text" inputmode="numeric" maxlength="6"></label>
-  <label>得意先コード <input name="customer" maxlength="2" autocomplete="off"></label>
+  <label>客先コード・社名 <input name="customer" type="search" maxlength="64" data-customer-suggest autocomplete="off"></label>
   <label>開始日 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
   <label>終了日 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
   <button>検索</button>

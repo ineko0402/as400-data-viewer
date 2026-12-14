@@ -10,13 +10,16 @@ internal sealed partial class Viewer
     private sealed record ReceivableSettings(string? SalesTable, string? CustomerTable,
         Dictionary<string, string>? SalesColumns, Dictionary<string, string>? CustomerColumns);
 
-    private sealed record ReceivableResult(List<SaleCandidate> Sales, string[]? Balances, bool Truncated);
+    private sealed record ReceivableResult(List<SaleCandidate> Sales, string[]? Balances, bool Truncated, string CustomerCode);
 
     private async Task ShowReceivablesAsync(JsonElement request)
     {
         var customer = request.GetProperty("customer").GetString()?.Trim() ?? "";
         if (customer.Length is not (0 or 2))
             throw new ArgumentException("得意先コードは2文字です。");
+        var term = request.TryGetProperty("customerTerm", out var termValue) ? termValue.GetString()?.Trim() ?? "" : "";
+        if (customer.Length == 0 && term.Length > 64)
+            throw new ArgumentException("検索語は64文字以内で入力してください。");
         invoiceCandidates = [];
         int? qn = null;
         var qnText = request.TryGetProperty("qn", out var qnValue) ? qnValue.GetString()?.Trim() : null;
@@ -30,7 +33,7 @@ internal sealed partial class Viewer
         var end = ParseSearchDate(request, "end");
         if (end < start) throw new ArgumentException("終了日は開始日以降を指定してください。");
 
-        var result = await WithSignInAsync(credentials => ReadReceivables(customer, start, end, qn, credentials));
+        var result = await WithSignInAsync(credentials => ReadReceivables(customer, term, start, end, qn, credentials));
         if (result is null)
         {
             Send(new { error = "サインオンをキャンセルしました。" });
@@ -40,7 +43,7 @@ internal sealed partial class Viewer
         rows = result.Sales.Select(sale => sale.Cells).ToList();
         exportHeaders = ReceivableHeaders;
         exportName = "売掛残";
-        Send(new { headers = exportHeaders, rows, balances = result.Balances, truncated = result.Truncated, invoice = true });
+        Send(new { headers = exportHeaders, rows, balances = result.Balances, customerCode = result.CustomerCode, truncated = result.Truncated, invoice = true });
     }
 
     private static DateOnly ParseSearchDate(JsonElement request, string key)
@@ -52,7 +55,7 @@ internal sealed partial class Viewer
         return date;
     }
 
-    private static ReceivableResult ReadReceivables(string customer, DateOnly start, DateOnly end, int? qn, SignIn? signIn)
+    private static ReceivableResult ReadReceivables(string customer, string term, DateOnly start, DateOnly end, int? qn, SignIn? signIn)
     {
         const int maxRows = 10000;
         var settings = ReadSettings();
@@ -68,19 +71,18 @@ internal sealed partial class Viewer
         using var connection = CreateConnection(settings.Dsn!, signIn);
         using var command = connection.CreateCommand();
         command.CommandTimeout = 30;
-        command.CommandText = $"SELECT {string.Join(", ", fields.Select(Sales))}, {Sales("Specification")} " +
-            $"FROM {schema}.{SqlIdentifier(config.SalesTable)} WHERE {dateKey} BETWEEN ? AND ?" +
-            (customer.Length == 0 ? "" : $" AND {code} = ?") +
-            (qn.HasValue ? $" AND {Sales("Qn")} = ?" : "") +
-            $" ORDER BY {code}, {dateKey}, {Sales("Qn")}";
+        connection.Open();
+        var codes = ResolveCustomerCodes(connection, settings, customer, term);
         command.Parameters.Add("start", OdbcType.Int).Value = start.Year * 10000 + start.Month * 100 + start.Day;
         command.Parameters.Add("end", OdbcType.Int).Value = end.Year * 10000 + end.Month * 100 + end.Day;
-        if (customer.Length > 0)
-            command.Parameters.Add("customer", OdbcType.VarChar, 2).Value = customer;
-
+        var customerFilter = CustomerFilter(command, code, codes, term.Length > 0);
         if (qn.HasValue) command.Parameters.Add("qn", OdbcType.Int).Value = qn.Value;
+        command.CommandText = $"SELECT {string.Join(", ", fields.Select(Sales))}, {Sales("Specification")} " +
+            $"FROM {schema}.{SqlIdentifier(config.SalesTable)} WHERE {dateKey} BETWEEN ? AND ?" +
+            (customerFilter.Length == 0 ? "" : $" AND {customerFilter}") +
+            (qn.HasValue ? $" AND {Sales("Qn")} = ?" : "") +
+            $" ORDER BY {code}, {dateKey}, {Sales("Qn")}";
 
-        connection.Open();
         var results = new List<SaleCandidate>();
         bool truncated = false;
         using (var reader = command.ExecuteReader())
@@ -112,8 +114,10 @@ internal sealed partial class Viewer
             }
         }
 
-        var balances = customer.Length == 0 ? null : ReadBalances(connection, schema, config, customer);
-        return new ReceivableResult(results, balances, truncated);
+        var customerCodeForBalances = codes.Length == 1 ? codes[0] : "";
+        var balances = customerCodeForBalances.Length == 0
+            ? null : ReadBalances(connection, schema, config, customerCodeForBalances);
+        return new ReceivableResult(results, balances, truncated, customerCodeForBalances);
     }
 
     private static string[]? ReadBalances(OdbcConnection connection, string schema, ReceivableSettings config,

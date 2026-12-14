@@ -36,8 +36,10 @@ internal sealed partial class Viewer : Form
     private string[] exportHeaders = [];
     private string exportName = "受注残";
     private SignIn? signIn;
+    private string? signInDsn;
+    private bool signInFromStore;
 
-    private sealed record SignIn(string UserId, string Password);
+    private sealed record SignIn(string UserId, string Password, bool Save = false);
 
     private static bool IsAuthenticationError(OdbcException exception) =>
         exception.Errors.Cast<OdbcError>().Any(error => error.SQLState == "28000");
@@ -77,9 +79,18 @@ internal sealed partial class Viewer : Form
             using var message = JsonDocument.Parse(e.WebMessageAsJson);
             var request = message.RootElement;
             var action = request.GetProperty("action").GetString();
-            if (action is not ("csv" or "pdf" or "print" or "ledger-excel")) a4LandscapeReport = false;
+            if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "forget-sign-in")) a4LandscapeReport = false;
             switch (action)
             {
+                case "forget-sign-in":
+                    SavedSignIn.Delete(ReadSettings().Dsn!);
+                    signIn = null;
+                    signInFromStore = false;
+                    Send(new { done = true, message = "保存したAS400サインオン情報を削除しました。" });
+                    break;
+                case "customer-suggestions":
+                    await ShowCustomerSuggestionsAsync();
+                    break;
                 case "search":
                 case "order-lookup":
                     rows = [];
@@ -172,7 +183,27 @@ internal sealed partial class Viewer : Form
 
     private async Task<T?> WithSignInAsync<T>(Func<SignIn?, T> search) where T : class
     {
+        var dsn = ReadSettings().Dsn!;
+        if (!string.Equals(signInDsn, dsn, StringComparison.OrdinalIgnoreCase))
+        {
+            signInDsn = dsn;
+            signIn = null;
+            signInFromStore = false;
+            try
+            {
+                if (SavedSignIn.Read(dsn) is { } saved)
+                {
+                    signIn = new SignIn(saved.UserId, saved.Password);
+                    signInFromStore = true;
+                }
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                // Windowsの保存領域が使えなくても、通常のサインオンは続ける。
+            }
+        }
         var previous = signIn;
+        var previousWasSaved = signInFromStore;
         try
         {
             return await Task.Run(() => search(previous));
@@ -180,6 +211,7 @@ internal sealed partial class Viewer : Form
         catch (OdbcException ex) when (IsAuthenticationError(ex))
         {
             signIn = null;
+            signInFromStore = false;
         }
 
         if (IsDisposed || Disposing) return null;
@@ -188,6 +220,23 @@ internal sealed partial class Viewer : Form
 
         var result = await Task.Run(() => search(entered));
         signIn = entered;
+        if (entered.Save || previousWasSaved)
+        {
+            try
+            {
+                if (entered.Save)
+                {
+                    SavedSignIn.Write(dsn, entered.UserId, entered.Password);
+                    signInFromStore = true;
+                }
+                else SavedSignIn.Delete(dsn);
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                MessageBox.Show(this, "接続できましたが、Windowsのサインオン情報を更新できませんでした。",
+                    "AS400 サインオン", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
         return result;
     }
 
@@ -196,7 +245,7 @@ internal sealed partial class Viewer : Form
         using var dialog = new Form
         {
             Text = "AS400 サインオン",
-            ClientSize = new Size(380, 190),
+            ClientSize = new Size(400, 220),
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             AutoScaleMode = AutoScaleMode.Font,
@@ -206,10 +255,11 @@ internal sealed partial class Viewer : Form
         };
         using var layout = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 6
+            Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 7
         };
         using var userId = new TextBox { Text = previousUserId ?? "", Dock = DockStyle.Top };
         using var password = new TextBox { UseSystemPasswordChar = true, Dock = DockStyle.Top };
+        using var save = new CheckBox { Text = "このPCにサインオン情報を保存する", AutoSize = true };
         using var retry = new Button { Text = "接続して検索", AutoSize = true, DialogResult = DialogResult.OK };
         using var cancel = new Button { Text = "キャンセル", AutoSize = true, DialogResult = DialogResult.Cancel };
         using var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
@@ -219,6 +269,7 @@ internal sealed partial class Viewer : Form
         layout.Controls.Add(userId);
         layout.Controls.Add(new Label { Text = "パスワード", AutoSize = true });
         layout.Controls.Add(password);
+        layout.Controls.Add(save);
         layout.Controls.Add(actions);
         dialog.Controls.Add(layout);
         dialog.AcceptButton = retry;
@@ -233,7 +284,7 @@ internal sealed partial class Viewer : Form
         UpdateRetryButton();
 
         var result = dialog.ShowDialog(this) == DialogResult.OK
-            ? new SignIn(userId.Text.Trim(), password.Text)
+            ? new SignIn(userId.Text.Trim(), password.Text, save.Checked)
             : null;
         password.Clear();
         return result;
