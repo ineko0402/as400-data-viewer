@@ -29,7 +29,7 @@
     #ledger-tools, #receipt-result, .payment-select, .table-message { display: none; }
     form, nav, #status, #ledger-import, .invoice-select { display: none; }
     body { margin: 0; font-size: 9pt; }
-    .topbar, .sidebar, #drawer-overlay, #ledger-tabs, #ledger-cards, #filter-chips { display: none; }
+    .topbar, .sidebar, #drawer-overlay, #lookup-tabs, #ledger-tabs, #ledger-cards, #filter-chips { display: none; }
     .workspace { display: block; }
     #page-title { position: static; width: auto; height: auto; clip-path: none; }
     .monthly-report #page-title { display: block; }
@@ -59,12 +59,16 @@
 </aside>
 <main class="workspace">
 <h1 id="page-title">QN検索</h1>
+<div id="lookup-tabs" class="tabs" role="tablist" aria-label="QN検索の対象">
+  <button type="button" role="tab" id="tab-lookup-sales" aria-controls="result-panel" aria-selected="true" data-tab="sales">受注残</button>
+  <button type="button" role="tab" id="tab-lookup-purchases" aria-controls="result-panel" aria-selected="false" data-tab="purchases" tabindex="-1">発注残</button>
+</div>
 <div id="ledger-tabs" class="tabs" role="tablist" aria-label="未入金台帳" hidden>
   <button type="button" role="tab" id="tab-list" aria-controls="result-panel" aria-selected="true" data-tab="list">台帳一覧</button>
   <button type="button" role="tab" id="tab-settle" aria-controls="result-panel" aria-selected="false" data-tab="settle" tabindex="-1">入金消込</button>
   <button type="button" role="tab" id="tab-report" aria-controls="result-panel" aria-selected="false" data-tab="report" tabindex="-1">月別集計</button>
 </div>
-<section id="result-panel" class="result-panel" aria-labelledby="page-title">
+<section id="result-panel" class="result-panel" role="tabpanel" aria-labelledby="tab-lookup-sales">
 <section id="ledger-cards" class="metrics" aria-label="台帳の概要" hidden>
   <div><span>未入金合計</span><strong id="ledger-total"></strong></div>
   <div><span>未入金明細</span><strong id="ledger-open-count"></strong></div>
@@ -75,9 +79,10 @@
   <label>客先コード・社名 <input name="customer" type="search" maxlength="64" data-customer-suggest autocomplete="off"></label>
   <button>検索</button>
 </form>
-<form id="order-lookup" aria-label="QN・注文書番号検索">
+<form id="order-lookup" aria-label="QN・番号検索">
   <label>QN <input name="qn" type="search" inputmode="numeric" maxlength="64" autocomplete="off"></label>
   <label>注文書番号 <input name="orderNumber" type="search" maxlength="64" autocomplete="off"></label>
+  <label hidden>発注番号 <input name="purchaseNumber" type="search" maxlength="64" autocomplete="off" disabled></label>
   <button>検索</button>
 </form>
 <form id="receivables" hidden>

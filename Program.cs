@@ -96,6 +96,10 @@ internal sealed partial class Viewer : Form
                     rows = [];
                     await ShowOrdersAsync(request, action == "order-lookup");
                     break;
+                case "purchase-lookup":
+                    rows = [];
+                    await ShowPurchaseOrdersAsync(request);
+                    break;
                 case "customer-master":
                 case "supplier-master":
                     rows = [];
@@ -316,7 +320,7 @@ internal sealed partial class Viewer : Form
     }
 
     private sealed record DatabaseSettings(string? Dsn, string? Schema, string? Table,
-        Dictionary<string, string>? Columns, ReceivableSettings? Receivables, MasterSettings? Masters);
+        Dictionary<string, string>? Columns, ReceivableSettings? Receivables, MasterSettings? Masters, string? PurchaseOrderTable);
 
     private static string SqlIdentifier(string? name)
     {

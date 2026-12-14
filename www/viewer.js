@@ -10,6 +10,8 @@ const navigation = document.querySelector('#view');
 const drawer = document.querySelector('#drawer-toggle');
 const sidebar = document.querySelector('#sidebar');
 const overlay = document.querySelector('#drawer-overlay');
+const lookupTabs = document.querySelector('#lookup-tabs');
+let lookupTab = 'sales';
 const tabs = [...document.querySelectorAll('#ledger-tabs [role=tab]')];
 const resultPanel = document.querySelector('#result-panel');
 const filters = document.querySelector('#filter-chips');
@@ -22,6 +24,7 @@ const sortStates = {
   suppliers: { label: 'コード', direction: 1 },
   orders: { label: '受注日', direction: -1 },
   orderLookup: { label: '', direction: 1 },
+  purchaseLookup: { label: '発注日', direction: -1 },
   receivables: { label: '', direction: 1 },
   ledger: { label: 'invoice', direction: 1 }
 };
@@ -136,8 +139,12 @@ function resetResults() {
 }
 
 const numericColumn = /数量|単価|金額|[（(]円|USD|発信周波数|受注残数|レート/;
+function activeSortState() {
+  return sortStates[currentView === 'orderLookup' && lookupTab === 'purchases' ? 'purchaseLookup' : currentView];
+}
+
 function compareRows(left, right, headers) {
-  const state = sortStates[currentView];
+  const state = activeSortState();
   const index = headers.indexOf(state.label);
   if (index < 0) return 0;
   const a = left[index];
@@ -161,7 +168,7 @@ function compareMasterCodes(a, b) {
 }
 
 function addSortHeaders(row, labels, onSort) {
-  const state = sortStates[currentView];
+  const state = activeSortState();
   for (const [index, label] of labels.entries()) {
     const cell = row.cells[index];
     const button = document.createElement('button');
@@ -190,12 +197,12 @@ function sortOrdinaryTable(labels) {
   const offset = Number(Boolean(ordinaryRows.invoice));
   const headers = head.rows[0];
   for (const cell of headers.cells) cell.removeAttribute('aria-sort');
-  const activeIndex = labels.indexOf(sortStates[currentView].label);
+  const activeIndex = labels.indexOf(activeSortState().label);
   if (activeIndex >= 0) headers.cells[activeIndex + offset].setAttribute('aria-sort',
-    sortStates[currentView].direction === 1 ? 'ascending' : 'descending');
+    activeSortState().direction === 1 ? 'ascending' : 'descending');
   for (const [index, label] of labels.entries()) {
     const button = headers.cells[index + offset].querySelector('button');
-    const {label: active, direction} = sortStates[currentView];
+    const {label: active, direction} = activeSortState();
     button.textContent = label + ' ' + (active === label ? direction === 1 ? '▲' : '▼' : '↕');
     button.setAttribute('aria-label', label + 'を' + (active === label && direction === 1 ? '降順' : '昇順') + 'に並べ替え');
   }
@@ -226,7 +233,7 @@ function renderFilterChips() {
   if (displayedQuery) {
     const configurations = {
       orders: [orderForm, ['customerTerm']],
-      orderLookup: [lookupForm, ['qn', 'orderNumber']],
+      orderLookup: [lookupForm, ['qn', lookupTab === 'purchases' ? 'purchaseNumber' : 'orderNumber']],
       receivables: [receivableForm, ['qn', 'customerTerm']]
     };
     const [form, keys] = configurations[currentView];
@@ -305,6 +312,7 @@ for (const button of navigation.querySelectorAll('button')) {
     orderForm.hidden = currentView !== "orders";
     lookupForm.hidden = currentView !== "orderLookup";
     receivableForm.hidden = !sales;
+    lookupTabs.hidden = currentView !== 'orderLookup';
     document.querySelector('#ledger-tabs').hidden = !ledger;
     ledgerLoad.hidden = !ledger;
     ledgerCustomer.value = '';
@@ -316,6 +324,10 @@ for (const button of navigation.querySelectorAll('button')) {
     ledgerImport.hidden = true;
     resultPanel.removeAttribute('role');
     resultPanel.setAttribute('aria-labelledby', 'page-title');
+    if (currentView === 'orderLookup') {
+      selectLookupTab(lookupTab, false);
+      return;
+    }
     resetResults();
     if (master) {
       search({ action: currentView === 'customers' ? 'customer-master' : 'supplier-master' });
@@ -348,19 +360,52 @@ function selectLedgerTab(tab) {
   }
 }
 for (const tab of tabs) tab.addEventListener('click', () => selectLedgerTab(tab.dataset.tab));
-document.querySelector('#ledger-tabs').addEventListener('keydown', event => {
-  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || busyNow) return;
-  event.preventDefault();
-  const index = tabs.findIndex(tab => tab.dataset.tab === currentTab);
-  const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
-    (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-  selectLedgerTab(tabs[next].dataset.tab);
-  tabs[next].focus();
-});
+function bindTabKeys(tablist) {
+  const buttons = [...tablist.querySelectorAll('[role=tab]')];
+  tablist.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || busyNow) return;
+    event.preventDefault();
+    const index = buttons.indexOf(event.target);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
+      (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+    buttons[next].focus();
+    buttons[next].click();
+  });
+}
+
+bindTabKeys(document.querySelector('#ledger-tabs'));
+bindTabKeys(lookupTabs);
+
+function selectLookupTab(tab, searchAgain = true) {
+  lookupTab = tab;
+  const purchases = tab === 'purchases';
+  for (const [input, active] of [[lookupForm.elements.orderNumber, !purchases],
+    [lookupForm.elements.purchaseNumber, purchases]]) {
+    input.disabled = !active;
+    input.parentElement.hidden = !active;
+  }
+  resultPanel.setAttribute('role', 'tabpanel');
+  for (const button of lookupTabs.querySelectorAll('[role=tab]')) {
+    const active = button.dataset.tab === tab;
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+    if (active) resultPanel.setAttribute('aria-labelledby', button.id);
+  }
+  resetResults();
+  showTableMessage(orderPrompt());
+  setBusy(false);
+  if (searchAgain && lookupForm.elements.qn.value.trim()) lookupForm.requestSubmit();
+}
+
+for (const button of lookupTabs.querySelectorAll('[role=tab]')) {
+  button.addEventListener('click', () => {
+    if (button.dataset.tab !== lookupTab) selectLookupTab(button.dataset.tab);
+  });
+}
 
 function search(message) {
   resetResults();
-  if (['search', 'order-lookup', 'receivables'].includes(message.action)) displayedQuery = message;
+  if (['search', 'order-lookup', 'purchase-lookup', 'receivables'].includes(message.action)) displayedQuery = message;
   tableRequestPending = true;
   showTableMessage((message.action.startsWith('ledger-') || message.action.endsWith('-master')) ? '読み込み中…' : '検索中…');
   setBusy(true);
@@ -484,7 +529,8 @@ document.querySelector('#forget-sign-in').addEventListener('click', () => {
 });
 
 function orderPrompt() {
-  return currentView === 'orderLookup' ? 'QNか注文書番号を入力してください。' : '客先名か客先コードを入力してください。';
+  if (currentView !== 'orderLookup') return '客先名か客先コードを入力してください。';
+  return lookupTab === 'purchases' ? 'QNか発注番号を入力してください。' : 'QNか注文書番号を入力してください。';
 }
 
 for (const [form, action] of [[orderForm, 'search'], [lookupForm, 'order-lookup']]) {
@@ -492,7 +538,8 @@ for (const [form, action] of [[orderForm, 'search'], [lookupForm, 'order-lookup'
     event.preventDefault();
     if (busyNow) return;
     const values = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
-    search({ action, ...values, ...(form === orderForm ? customerQuery(form.elements.customer) : {}) });
+    const lookupAction = form === lookupForm && lookupTab === 'purchases' ? 'purchase-lookup' : action;
+    search({ action: lookupAction, ...values, ...(form === orderForm ? customerQuery(form.elements.customer) : {}) });
   });
 }
 
