@@ -6,6 +6,7 @@ const masterPrint = document.querySelector('#master-print');
 const masterPaper = document.querySelector('#master-paper');
 let masterTerm = '';
 const receivableForm = document.querySelector('#receivables');
+const payableForm = document.querySelector('#payables');
 const navigation = document.querySelector('#view');
 const drawer = document.querySelector('#drawer-toggle');
 const sidebar = document.querySelector('#sidebar');
@@ -26,6 +27,7 @@ const sortStates = {
   orderLookup: { label: '', direction: 1 },
   purchaseLookup: { label: '発注日', direction: -1 },
   receivables: { label: '', direction: 1 },
+  payables: { label: '注文書番号', direction: 1 },
   ledger: { label: 'invoice', direction: 1 }
 };
 let currentView = 'orderLookup';
@@ -234,7 +236,8 @@ function renderFilterChips() {
     const configurations = {
       orders: [orderForm, ['customerTerm']],
       orderLookup: [lookupForm, ['qn', lookupTab === 'purchases' ? 'purchaseNumber' : 'orderNumber']],
-      receivables: [receivableForm, ['qn', 'customerTerm']]
+      receivables: [receivableForm, ['qn', 'customerTerm']],
+      payables: [payableForm, ['supplier']]
     };
     const [form, keys] = configurations[currentView];
     for (const key of keys) appendChip(displayedQuery[key], () => {
@@ -249,7 +252,7 @@ function renderFilterChips() {
       const field = key === 'customerTerm' ? customerInput : form.elements[key];
       field.value = '';
       if (key === 'customerTerm') delete field.dataset.selectedCode;
-      if (currentView !== 'receivables' && keys.every(name =>
+      if (!['receivables', 'payables'].includes(currentView) && keys.every(name =>
         !(name === 'customerTerm' ? customerInput : form.elements[name]).value)) {
         resetResults();
         showTableMessage(orderPrompt());
@@ -277,6 +280,8 @@ settlement.elements.date.value = dateText(today);
 ledgerReport.elements.month.value = dateText(new Date(today.getFullYear(), today.getMonth() - 1, 1)).slice(0, 7);
 startDate.value = dateText(shiftYear(today, -1));
 endDate.value = dateText(today);
+payableForm.elements.start.value = dateText(new Date(today.getFullYear(), today.getMonth(), 1));
+payableForm.elements.end.value = dateText(new Date(today.getFullYear(), today.getMonth() + 1, 0));
 startDate.addEventListener('change', () => {
   if (startDate.value) endDate.value = dateText(shiftYear(new Date(startDate.value + 'T00:00:00'), 1));
 });
@@ -304,6 +309,7 @@ for (const button of navigation.querySelectorAll('button')) {
     if (matchMedia('(max-width:720px)').matches) drawer.focus();
 
     const sales = currentView === 'receivables';
+    const purchases = currentView === 'payables';
     const ledger = currentView === 'ledger';
     const master = ['customers', 'suppliers'].includes(currentView);
     masterFilter.hidden = !master;
@@ -312,6 +318,7 @@ for (const button of navigation.querySelectorAll('button')) {
     orderForm.hidden = currentView !== "orders";
     lookupForm.hidden = currentView !== "orderLookup";
     receivableForm.hidden = !sales;
+    payableForm.hidden = !purchases;
     lookupTabs.hidden = currentView !== 'orderLookup';
     document.querySelector('#ledger-tabs').hidden = !ledger;
     ledgerLoad.hidden = !ledger;
@@ -333,7 +340,8 @@ for (const button of navigation.querySelectorAll('button')) {
       search({ action: currentView === 'customers' ? 'customer-master' : 'supplier-master' });
       return;
     }
-    showTableMessage(sales ? '売上日の期間を指定してください。' : orderPrompt());
+    showTableMessage(purchases ? '納入日の期間を指定してください。' :
+      sales ? '売上日の期間を指定してください。' : orderPrompt());
     setBusy(false);
   });
 }
@@ -405,7 +413,7 @@ for (const button of lookupTabs.querySelectorAll('[role=tab]')) {
 
 function search(message) {
   resetResults();
-  if (['search', 'order-lookup', 'purchase-lookup', 'receivables'].includes(message.action)) displayedQuery = message;
+  if (['search', 'order-lookup', 'purchase-lookup', 'receivables', 'payables'].includes(message.action)) displayedQuery = message;
   tableRequestPending = true;
   showTableMessage((message.action.startsWith('ledger-') || message.action.endsWith('-master')) ? '読み込み中…' : '検索中…');
   setBusy(true);
@@ -553,6 +561,13 @@ receivableForm.addEventListener('submit', event => {
   search({ action: 'receivables', ...customer, start, end, qn });
 });
 
+payableForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (busyNow) return;
+  const values = Object.fromEntries([...new FormData(payableForm)].map(([key, value]) => [key, value.trim()]));
+  search({ action: 'payables', ...values });
+});
+
 function renderMasterRows() {
   const term = masterTerm.normalize('NFKC').toLocaleLowerCase('ja-JP');
   const fragment = document.createDocumentFragment();
@@ -635,6 +650,7 @@ function updateInvoicePreview() {
   setBusy(false);
 }
 
+const payableQuantityFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 12 });
 const integerFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 0 });
 const twoDecimalFormat = new Intl.NumberFormat('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -850,6 +866,10 @@ host.addEventListener('message', ({ data }) => {
       const code = data.customerCode;
       invoiceForm.elements.customerName.value = ['QA', 'QB', 'QG'].includes(code) ? '' : data.balances?.[0] ?? '';
     }
+    const payableFormats = currentView === 'payables' ? [
+      ['仕入数量', payableQuantityFormat], ['仕入単価', twoDecimalFormat], ['仕入金額', integerFormat]
+    ].map(([label, format]) => [data.headers.indexOf(label), format]).filter(([index]) => index >= 0) : [];
+    for (const [index] of payableFormats) headers.cells[index].classList.add('amount');
     if (data.report) for (const cell of [...headers.cells].slice(1)) cell.classList.add('amount');
     head.replaceChildren(headers);
     const fragment = document.createDocumentFragment();
@@ -859,6 +879,10 @@ host.addEventListener('message', ({ data }) => {
       if (data.invoice) {
         formatSalesRow(row, values);
         addInvoiceSelection(row, values, index);
+      }
+      if (payableFormats.length > 0) {
+        formatNumberCells(row, values, payableFormats);
+        for (const [column] of payableFormats) row.cells[column].classList.add('amount');
       }
       if (data.report) {
         for (let column = 1; column < values.length; column++) {

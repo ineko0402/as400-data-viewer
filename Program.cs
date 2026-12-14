@@ -109,6 +109,10 @@ internal sealed partial class Viewer : Form
                     rows = [];
                     await ShowReceivablesAsync(request);
                     break;
+                case "payables":
+                    rows = [];
+                    await ShowPayablesAsync(request);
+                    break;
                 case "invoice-register":
                     RegisterInvoice(request);
                     break;
@@ -320,7 +324,7 @@ internal sealed partial class Viewer : Form
     }
 
     private sealed record DatabaseSettings(string? Dsn, string? Schema, string? Table,
-        Dictionary<string, string>? Columns, ReceivableSettings? Receivables, MasterSettings? Masters, string? PurchaseOrderTable);
+        Dictionary<string, string>? Columns, ReceivableSettings? Receivables, MasterSettings? Masters, string? PurchaseOrderTable, string? PayableTable);
 
     private static string SqlIdentifier(string? name)
     {
