@@ -39,7 +39,7 @@ internal sealed partial class Viewer
             var code = $"TRIM(CAST({column} AS VARCHAR(64)))";
             using var command = connection.CreateCommand();
             command.CommandTimeout = 30;
-            command.CommandText = $"SELECT {code}, COUNT_BIG(*) FROM {schema}.{table} " +
+            command.CommandText = $"SELECT {code}, CAST(COUNT_BIG(*) AS VARCHAR(24)) FROM {schema}.{table} " +
                 $"WHERE {code} <> '' GROUP BY {code}";
             using var reader = command.ExecuteReader();
             while (reader.Read())
@@ -51,7 +51,7 @@ internal sealed partial class Viewer
                     counts = new long[sources.Length];
                     missing.Add(value, counts);
                 }
-                counts[index] += Convert.ToInt64(reader.GetValue(1), CultureInfo.InvariantCulture);
+                counts[index] += long.Parse(CellText(reader, 1), CultureInfo.InvariantCulture);
             }
         }
 

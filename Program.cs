@@ -74,11 +74,12 @@ internal sealed partial class Viewer : Form
     {
         if (e.Source != PageUrl || busy) return;
         busy = true;
+        string? action = null;
         try
         {
             using var message = JsonDocument.Parse(e.WebMessageAsJson);
             var request = message.RootElement;
-            var action = request.GetProperty("action").GetString();
+            action = request.GetProperty("action").GetString();
             if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "forget-sign-in" or "supplier-code-save" or "supplier-code-import" or "master-columns-load" or "master-columns-save")) a4LandscapeReport = false;
             switch (action)
             {
@@ -178,6 +179,20 @@ internal sealed partial class Viewer : Form
             var states = string.Join(", ", ex.Errors.Cast<OdbcError>()
                 .Select(error => error.SQLState).Distinct());
             Send(new { error = $"AS400への接続または検索に失敗しました（ODBC SQLSTATE: {states}）。" });
+        }
+        catch (OverflowException)
+        {
+            var operation = action switch
+            {
+                "master-columns-load" => "マスターの列定義の読み込み",
+                "master-columns-save" => "マスターの表示項目の保存",
+                "customer-master" => "得意先マスターの表示",
+                "supplier-master" => "仕入先マスターの表示",
+                "supplier-production-audit" => "未登録の生産コードの集計",
+                _ => null
+            };
+            Send(new { error = operation is null ? "数値が処理できる範囲を超えています。"
+                : $"{operation}で、数値が処理できる範囲を超えています。" });
         }
         catch (Exception ex)
         {

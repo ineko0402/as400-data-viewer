@@ -81,10 +81,26 @@ internal sealed partial class Viewer
             values[1] = name;
             values[2] = value;
             for (var index = 0; index < extras.Length; index++)
-                values[3 + index] = CellText(reader, start + index);
+                values[3 + index] = MasterDisplayValue(reader, start + index, extras[index].Field);
             result.Add(values);
         }
 
         return result.OrderBy(row => LedgerMonthlyReport.CodeSortKey(row[0]), StringComparer.Ordinal).ToList();
+    }
+    private static string MasterDisplayValue(OdbcDataReader reader, int index, string field)
+    {
+        try
+        {
+            if (reader.GetFieldType(index) != typeof(decimal)) return CellText(reader, index);
+
+            // Read Db2 DECIMAL as text so its full precision fits in the displayed value and CSV.
+            // Checking IsDBNull first would make ODBC materialize the column as a .NET decimal.
+            try { return reader.GetString(index).TrimEnd(); }
+            catch (InvalidCastException) when (reader.IsDBNull(index)) { return ""; }
+        }
+        catch (OverflowException ex)
+        {
+            throw new InvalidOperationException($"マスターの項目 {field} の値が読み取り可能な範囲を超えています。", ex);
+        }
     }
 }
