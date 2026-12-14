@@ -10,7 +10,7 @@ internal sealed partial class Viewer
     private async Task ShowMasterAsync(bool customer)
     {
         var settings = ReadSettings();
-        var extras = MasterExtras(RequireMasters(settings), customer);
+        var extras = MasterExtras(settings, customer);
         var result = await WithSignInAsync(credentials => ReadMaster(customer, settings, extras, credentials));
         if (result is null)
         {

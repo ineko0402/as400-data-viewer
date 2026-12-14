@@ -90,7 +90,7 @@ function setBusy(busy) {
   ledgerCustomer.disabled = busy;
   masterQuery.disabled = busy;
   masterColumnsForm.elements.filter.disabled = busy || !masterColumnsLoaded;
-  for (const input of masterColumnList.querySelectorAll('input')) input.disabled = busy;
+  for (const input of masterColumnList.querySelectorAll('input')) input.disabled = busy || input.hasAttribute('data-fixed');
   supplierCodeEdit.elements.code.disabled = busy;
   supplierCodeImportForm.elements.text.disabled = busy;
   for (const button of body.querySelectorAll('.supplier-code-button')) button.disabled = busy;
@@ -703,7 +703,8 @@ function resetMasterColumns(hidden) {
 function renderMasterColumns(data) {
   const configured = new Map(data.configuredColumns.map(({ field, label }) => [field, label]));
   const catalog = new Map(data.masterColumns.map(column => [column.field, column]));
-  const ordered = new Set([...configured.keys(), ...catalog.keys()]);
+  const fixed = new Map(data.fixedColumns.map(({ field, label }) => [field, label]));
+  const ordered = new Set([...fixed.keys(), ...configured.keys(), ...catalog.keys()]);
   const fragment = document.createDocumentFragment();
   for (const field of ordered) {
     const { description = '', type = '' } = catalog.get(field) ?? {};
@@ -712,16 +713,20 @@ function renderMasterColumns(data) {
     const check = document.createElement('input');
     check.type = 'checkbox';
     check.value = field;
-    check.checked = configured.has(field);
+    const fixedLabel = fixed.get(field);
+    check.checked = fixed.has(field) || configured.has(field);
+    if (fixed.has(field)) check.setAttribute('data-fixed', '');
     const info = document.createElement('span');
-    info.textContent = [field, description, type].filter(Boolean).join(' / ');
+    info.textContent = fixed.has(field)
+      ? [fixedLabel, field, '常に表示'].filter(Boolean).join(' / ')
+      : [field, description, type].filter(Boolean).join(' / ');
     const label = document.createElement('input');
     label.type = 'text';
     label.value = configured.get(field) ?? (description || field);
-    label.hidden = !check.checked;
+    label.hidden = fixed.has(field) || !check.checked;
     label.setAttribute('aria-label', field + 'の表示名');
     check.addEventListener('change', () => { label.hidden = !check.checked; });
-    row.dataset.search = normalizeCustomerTerm(info.textContent + ' ' + label.value);
+    row.dataset.search = normalizeCustomerTerm([info.textContent, description, label.value].join(' '));
     choice.append(check, info);
     row.append(choice, label);
     fragment.append(row);
@@ -749,7 +754,7 @@ masterColumnsLoad.addEventListener('click', () => {
 masterColumnsForm.addEventListener('submit', event => {
   event.preventDefault();
   if (busyNow || !masterColumnsLoaded) return;
-  const columns = [...masterColumnList.querySelectorAll('input[type=checkbox]:checked')]
+  const columns = [...masterColumnList.querySelectorAll('input[type=checkbox]:checked:not([data-fixed])')]
     .map(check => ({ field: check.value, label: check.closest('label').nextElementSibling.value.trim() }));
   setBusy(true);
   host.postMessage({ action: 'master-columns-save', masterType: currentView, columns });

@@ -14,8 +14,29 @@ internal sealed partial class Viewer
     private static string MasterTable(DatabaseSettings settings, bool customer) =>
         SqlIdentifier(customer ? settings.Receivables?.CustomerTable : RequireMasters(settings).SupplierTable);
 
-    private static MasterExtraColumn[] MasterExtras(MasterSettings config, bool customer) =>
-        (customer ? config.CustomerExtraColumns : config.SupplierExtraColumns) ?? [];
+    private static MasterExtraColumn[] FixedMasterColumns(DatabaseSettings settings, bool customer)
+    {
+        var config = RequireMasters(settings);
+        var columns = customer ? settings.Receivables?.CustomerColumns : config.SupplierColumns;
+        var labels = MasterHeaders(customer);
+        return
+        [
+            new(ConfiguredColumn(columns, "Code"), labels[0]),
+            new(ConfiguredColumn(columns, "Name"), labels[1]),
+            new(customer ? SqlIdentifier(config.CustomerClosingDay) : "", labels[2])
+        ];
+    }
+
+    private static MasterExtraColumn[] MasterExtras(DatabaseSettings settings, bool customer)
+    {
+        var config = RequireMasters(settings);
+        var fixedColumns = FixedMasterColumns(settings, customer);
+        return ((customer ? config.CustomerExtraColumns : config.SupplierExtraColumns) ?? [])
+            .Where(column => !fixedColumns.Any(fixedColumn =>
+                string.Equals(column.Field?.Trim(), fixedColumn.Field, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(column.Label?.Trim(), fixedColumn.Label, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+    }
 
     private static bool IsCustomerMaster(JsonElement request) => request.GetProperty("masterType").GetString() switch
     {
@@ -38,7 +59,9 @@ internal sealed partial class Viewer
         Send(new
         {
             masterColumns = catalog.Select(column => new { field = column.Field, description = column.Description, type = column.Type }),
-            configuredColumns = MasterExtras(RequireMasters(settings), customer)
+            fixedColumns = FixedMasterColumns(settings, customer)
+                .Select(column => new { field = column.Field, label = column.Label }),
+            configuredColumns = MasterExtras(settings, customer)
                 .Select(column => new { field = column.Field, label = column.Label }),
             table = $"{settings.Schema}.{MasterTable(settings, customer)}"
         });
@@ -96,7 +119,10 @@ internal sealed partial class Viewer
         var extras = request.GetProperty("columns").Deserialize<MasterExtraColumn[]>(
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new ArgumentException("表示する項目を指定してください。");
-        var fields = new HashSet<string>(StringComparer.Ordinal);
+        var snapshot = File.ReadAllText(LocalSettingsPath);
+        var settings = ParseSettings(snapshot);
+        var fixedColumns = FixedMasterColumns(settings, customer);
+        var fields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var labels = new HashSet<string>(MasterHeaders(customer), StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < extras.Length; i++)
         {
@@ -105,13 +131,13 @@ internal sealed partial class Viewer
             var label = entry.Label?.Trim() ?? "";
             if (label.Length == 0 || label.Any(char.IsControl))
                 throw new ArgumentException($"{field} の表示名を入力してください。");
+            if (fixedColumns.Any(column => string.Equals(field, column.Field, StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException($"{field} は常に表示される項目です。");
             if (!fields.Add(field) || !labels.Add(label))
                 throw new ArgumentException("列名と表示名は重複しないように指定してください。");
             extras[i] = new MasterExtraColumn(field, label);
         }
 
-        var snapshot = File.ReadAllText(LocalSettingsPath);
-        var settings = ParseSettings(snapshot);
         var result = await WithSignInAsync(signIn => ReadMaster(customer, settings, extras, signIn));
         if (result is null)
         {
