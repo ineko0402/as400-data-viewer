@@ -32,6 +32,7 @@ internal sealed partial class Viewer
         connection.Open();
         var registered = ReadManufacturingCodes(settings, connection).Values
             .SelectMany(value => value.Split(ProductionCodeSeparator, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            .Select(NormalizeProductionCode)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         for (var index = 0; index < sources.Length; index++)
         {
@@ -44,7 +45,7 @@ internal sealed partial class Viewer
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                var value = CellText(reader, 0).Trim();
+                var value = NormalizeProductionCode(CellText(reader, 0));
                 if (value.Length == 0 || value == InHouseProductionCode || registered.Contains(value)) continue;
                 if (!missing.TryGetValue(value, out var counts))
                 {
@@ -61,5 +62,10 @@ internal sealed partial class Viewer
             item.Value[0].ToString(CultureInfo.InvariantCulture),
             item.Value[1].ToString(CultureInfo.InvariantCulture)
         }).ToList();
+    }
+    private static string NormalizeProductionCode(string value)
+    {
+        var code = value.Trim();
+        return code.Length == 1 && char.IsAsciiDigit(code[0]) ? code.PadLeft(2, '0') : code;
     }
 }
