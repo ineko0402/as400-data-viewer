@@ -35,7 +35,6 @@ let suggestionRequestPending = false;
 let customerSuggestions = null;
 let suggestionTimer;
 const suggestionInputs = [...document.querySelectorAll('[data-customer-suggest]')];
-const customerNameField = orderForm.elements.customerName;
 const startDate = receivableForm.elements.start;
 const endDate = receivableForm.elements.end;
 const balances = document.querySelector('#balances');
@@ -226,24 +225,30 @@ function renderFilterChips() {
   });
   if (displayedQuery) {
     const configurations = {
-      orders: [orderForm, ['customerName', 'customer']],
+      orders: [orderForm, ['customerTerm']],
       orderLookup: [lookupForm, ['qn', 'orderNumber']],
-      receivables: [receivableForm, ['qn', 'customer']]
+      receivables: [receivableForm, ['qn', 'customerTerm']]
     };
     const [form, keys] = configurations[currentView];
     for (const key of keys) appendChip(displayedQuery[key], () => {
       for (const name of Object.keys(displayedQuery)) {
         if (form.elements.namedItem(name)) form.elements[name].value = displayedQuery[name];
       }
-      if (form === orderForm) customerNameField.dataset.selectedCode = key === 'customerName'
-        ? '' : displayedQuery.customerNameCode ?? '';
-      form.elements[key].value = '';
-      if (currentView !== 'receivables' && keys.every(name => !form.elements[name].value)) {
+      const customerInput = form.elements.customer;
+      if (customerInput) {
+        customerInput.value = displayedQuery.customerTerm;
+        customerInput.dataset.selectedCode = displayedQuery.customer;
+      }
+      const field = key === 'customerTerm' ? customerInput : form.elements[key];
+      field.value = '';
+      if (key === 'customerTerm') delete field.dataset.selectedCode;
+      if (currentView !== 'receivables' && keys.every(name =>
+        !(name === 'customerTerm' ? customerInput : form.elements[name]).value)) {
         resetResults();
         showTableMessage(orderPrompt());
         setBusy(false);
       } else form.requestSubmit();
-      form.elements[key].focus();
+      field.focus();
     });
   }
 }
@@ -366,13 +371,11 @@ function normalizeCustomerTerm(value) {
   return value.trim().normalize('NFKC').toLocaleLowerCase('ja-JP');
 }
 
-function enteredCustomerCode(input) {
-  const raw = input.value.trim();
-  if (!raw) return '';
-  const matches = customerSuggestions?.filter(([code]) =>
-    normalizeCustomerTerm(code) === normalizeCustomerTerm(raw)) ?? [];
-  if (matches.length === 1) return matches[0][0];
-  return raw.replace(/[Ａ-Ｚａ-ｚ]/g, char => char.normalize('NFKC')).toUpperCase();
+function customerQuery(input) {
+  const customerTerm = input.value.trim();
+  const exact = customerSuggestions?.filter(([code]) =>
+    normalizeCustomerTerm(code) === normalizeCustomerTerm(customerTerm)) ?? [];
+  return { customer: input.dataset.selectedCode || (exact.length === 1 ? exact[0][0] : ''), customerTerm };
 }
 
 function showSuggestions(input) {
@@ -380,10 +383,11 @@ function showSuggestions(input) {
   menu.replaceChildren();
   input.removeAttribute('aria-activedescendant');
   const term = normalizeCustomerTerm(input.value);
-  const searchingName = input.dataset.customerSuggest === 'name';
   const items = term && document.activeElement === input && !input.dataset.selectedCode
-    ? (customerSuggestions ?? []).filter(([code, name]) => searchingName
-      ? normalizeCustomerTerm(name).includes(term) : normalizeCustomerTerm(code).startsWith(term)).slice(0, 8)
+    ? (customerSuggestions ?? []).filter(([code, name]) =>
+      normalizeCustomerTerm(code).startsWith(term) || normalizeCustomerTerm(name).includes(term))
+      .sort(([left], [right]) => Number(normalizeCustomerTerm(right) === term) -
+        Number(normalizeCustomerTerm(left) === term)).slice(0, 8)
     : [];
   for (const [index, [code, name]] of items.entries()) {
     const option = document.createElement('div');
@@ -393,7 +397,7 @@ function showSuggestions(input) {
     option.textContent = code + ': ' + name;
     option.onmousedown = event => event.preventDefault();
     option.onclick = () => {
-      input.value = searchingName ? name : code;
+      input.value = option.textContent;
       input.dataset.selectedCode = code;
       input.focus();
       showSuggestions(input);
@@ -401,8 +405,17 @@ function showSuggestions(input) {
     menu.append(option);
   }
   menu.hidden = items.length === 0;
+  if (items.length > 0) {
+    const label = input.parentElement.getBoundingClientRect();
+    menu.style.top = Math.ceil(input.form.getBoundingClientRect().bottom - label.top + 3) + 'px';
+  }
   input.setAttribute('aria-expanded', String(!menu.hidden));
 }
+
+window.addEventListener('resize', () => {
+  const input = document.activeElement;
+  if (suggestionInputs.includes(input) && input.getAttribute('aria-expanded') === 'true') showSuggestions(input);
+});
 
 for (const [index, input] of suggestionInputs.entries()) {
   const menu = document.createElement('div');
@@ -479,22 +492,18 @@ for (const [form, action] of [[orderForm, 'search'], [lookupForm, 'order-lookup'
     event.preventDefault();
     if (busyNow) return;
     const values = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
-    if (form === orderForm) {
-      values.customer = enteredCustomerCode(orderForm.elements.customer);
-      values.customerNameCode = customerNameField.dataset.selectedCode ?? '';
-    }
-    search({ action, ...values });
+    search({ action, ...values, ...(form === orderForm ? customerQuery(form.elements.customer) : {}) });
   });
 }
 
 receivableForm.addEventListener('submit', event => {
   event.preventDefault();
   if (busyNow) return;
-  const customer = enteredCustomerCode(receivableForm.elements.customer);
+  const customer = customerQuery(receivableForm.elements.customer);
   const start = startDate.value;
   const end = endDate.value;
   const qn = receivableForm.elements.qn.value.trim();
-  search({ action: 'receivables', customer, start, end, qn });
+  search({ action: 'receivables', ...customer, start, end, qn });
 });
 
 function renderMasterRows() {
@@ -791,7 +800,7 @@ host.addEventListener('message', ({ data }) => {
       column.textContent = '登録選択／商品代金 USD';
       headers.prepend(column);
       invoiceForm.hidden = data.rows.length === 0;
-      const code = receivableForm.elements.customer.value.trim();
+      const code = data.customerCode;
       invoiceForm.elements.customerName.value = ['QA', 'QB', 'QG'].includes(code) ? '' : data.balances?.[0] ?? '';
     }
     if (data.report) for (const cell of [...headers.cells].slice(1)) cell.classList.add('amount');
