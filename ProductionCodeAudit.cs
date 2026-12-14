@@ -30,6 +30,7 @@ internal sealed partial class Viewer
         var registered = ReadManufacturingCodes(settings).Values
             .Where(code => !string.IsNullOrWhiteSpace(code))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        const string inHouseProductionCode = "01";
         var missing = new SortedDictionary<string, long[]>(StringComparer.OrdinalIgnoreCase);
         using var connection = CreateConnection(settings.Dsn!, signIn);
         connection.Open();
@@ -45,7 +46,7 @@ internal sealed partial class Viewer
             while (reader.Read())
             {
                 var value = CellText(reader, 0).Trim();
-                if (value.Length == 0 || registered.Contains(value)) continue;
+                if (value.Length == 0 || value == inHouseProductionCode || registered.Contains(value)) continue;
                 if (!missing.TryGetValue(value, out var counts))
                 {
                     counts = new long[sources.Length];

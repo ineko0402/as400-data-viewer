@@ -51,23 +51,39 @@ internal sealed partial class Viewer
         using var connection = CreateConnection(settings.Dsn!, signIn);
         using var command = connection.CreateCommand();
         command.CommandTimeout = 30;
-        command.CommandText = """
-            SELECT SYSTEM_COLUMN_NAME, COLUMN_NAME, COLUMN_TEXT, DATA_TYPE
+        // Both names have already passed SqlIdentifier. Returning bounded text keeps the
+        // IBM i driver from having to transfer the catalog's native column types.
+        command.CommandText = $"""
+            SELECT CAST(COALESCE(TRIM(SYSTEM_COLUMN_NAME), '') AS CHAR(10)),
+                   CAST(COALESCE(COLUMN_NAME, '') AS CHAR(128)),
+                   CAST(COALESCE(COLUMN_TEXT, '') AS CHAR(128)),
+                   CAST(COALESCE(DATA_TYPE, '') AS CHAR(32))
             FROM QSYS2.SYSCOLUMNS
-            WHERE (TABLE_SCHEMA = ? OR SYSTEM_TABLE_SCHEMA = ?)
-              AND (TABLE_NAME = ? OR SYSTEM_TABLE_NAME = ?)
+            WHERE (TABLE_SCHEMA = '{schema}' OR SYSTEM_TABLE_SCHEMA = '{schema}')
+              AND (TABLE_NAME = '{table}' OR SYSTEM_TABLE_NAME = '{table}')
             ORDER BY ORDINAL_POSITION
             """;
-        foreach (var value in new[] { schema, schema, table, table })
-            command.Parameters.Add("name", OdbcType.VarChar, 128).Value = value;
-        connection.Open();
-        using var reader = command.ExecuteReader();
+        var stage = "ODBC接続";
         var result = new List<MasterCatalogColumn>();
-        while (reader.Read())
+        try
         {
-            var field = CellText(reader, 0);
-            if (field.Length == 0) field = CellText(reader, 1);
-            result.Add(new MasterCatalogColumn(field, CellText(reader, 2), CellText(reader, 3)));
+            connection.Open();
+            stage = "カタログSQLの実行";
+            using var reader = command.ExecuteReader();
+            stage = "カタログの行の取得";
+            while (reader.Read())
+            {
+                stage = "列名の読み取り";
+                var field = reader.GetString(0).TrimEnd();
+                if (field.Length == 0) field = reader.GetString(1).TrimEnd();
+                stage = $"{field} の説明・型の読み取り";
+                result.Add(new MasterCatalogColumn(field, reader.GetString(2).TrimEnd(), reader.GetString(3).TrimEnd()));
+                stage = "カタログの行の取得";
+            }
+        }
+        catch (OverflowException ex)
+        {
+            throw new InvalidOperationException($"{schema}.{table} の列定義を取得できませんでした（{stage}で数値が範囲外）。", ex);
         }
         if (result.Count == 0)
             throw new InvalidOperationException($"{schema}.{table} の列定義を取得できませんでした。");
