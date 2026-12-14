@@ -21,6 +21,10 @@ let masterColumnsLoaded = false;
 const masterFilter = document.querySelector('#master-filter');
 const masterQuery = document.querySelector('#master-query');
 const masterPrint = document.querySelector('#master-print');
+const masterPrintLayout = document.querySelector('#master-print-layout');
+const masterPrintForm = masterPrintLayout.querySelector('form');
+const masterPrintPreview = document.querySelector('#master-print-preview');
+const masterPrintPages = document.querySelector('#master-print-pages');
 const masterPaper = document.querySelector('#master-paper');
 let masterTerm = '';
 const receivableForm = document.querySelector('#receivables');
@@ -108,6 +112,8 @@ function setBusy(busy) {
   }
   masterColumnsSave.disabled = busy || !masterColumnsLoaded;
   supplierPrintSave.disabled = busy || !supplierPrintDirty;
+  masterPrintPreview.disabled = busy || !ordinaryRows?.printRows?.length;
+  for (const field of masterPrintForm.querySelectorAll('input')) field.disabled = busy;
   invoiceForm.querySelector('button').disabled = busy || selectedSales.length === 0;
   for (const input of settlement.querySelectorAll('input, select')) input.disabled = busy;
   for (const input of body.querySelectorAll('.payment-select input')) {
@@ -155,6 +161,8 @@ function resetResults() {
   receiptResult.hidden = true;
   document.body.classList.remove('monthly-report', 'master-print-mode');
   masterPaper.textContent = '';
+  masterPrintLayout.hidden = true;
+  masterPrintLayout.open = false;
   pageTitle.textContent = navigation.querySelector('[aria-current]').textContent;
   selectedSales = [];
   invoiceForm.hidden = true;
@@ -694,36 +702,92 @@ function renderMasterRows() {
   renderFilterChips();
 }
 
-function prepareMasterPrint(data) {
-  masterPrint.querySelector('h1').textContent = data.printTitle;
-  const block = masterPrint.querySelector('.master-print-columns');
-  block.replaceChildren();
-  const perGroup = Math.ceil(data.printRows.length / data.printGroups);
-  masterPrint.style.setProperty('--master-columns', data.printGroups);
-  masterPrint.style.setProperty('--master-print-scale', String(Math.min(1, 55 / Math.max(perGroup, 1))));
-  masterPrint.classList.toggle('is-customer', data.printGroups === 8);
-  for (let group = 0; group < data.printGroups; group++) {
-    const table = document.createElement('table');
-    const header = table.createTHead();
-    const detail = table.createTBody();
-    header.append(makeRow('th', data.headers.slice(0, 3)));
-    for (const values of data.printRows.slice(group * perGroup, (group + 1) * perGroup)) {
-      const [code, name, extra] = values;
-      detail.append(makeRow('td', [code, data.printGroups === 8 ? Array.from(name).slice(0, 20).join('') : name, extra]));
-    }
-    block.append(table);
+function savedMasterPrintLayout(data) {
+  return { fontSize: data.printFontSize ?? (data.supplierMaster ? 8 : 7), groups: data.printGroups };
+}
+
+function draftMasterPrintLayout() {
+  return { fontSize: masterPrintForm.elements.fontSize.valueAsNumber,
+    groups: masterPrintForm.elements.groups.valueAsNumber };
+}
+
+function masterPrintCapacity({ fontSize, groups }) {
+  // Reserve room for the title and repeated column headers on each A4 page.
+  const rowsPerGroup = Math.floor(178 * 72 / 25.4 / (fontSize + 2)) - 1;
+  return rowsPerGroup * groups;
+}
+
+function updateMasterPrintPages() {
+  const layout = draftMasterPrintLayout();
+  if (!masterPrintForm.checkValidity()) {
+    masterPrintPages.textContent = '';
+    return;
   }
+  const count = ordinaryRows.printRows.length;
+  const pages = Math.ceil(count / masterPrintCapacity(layout));
+  masterPrintPages.textContent = count === 0 ? '印刷対象がありません。' : 'A4横 ' + pages + 'ページ';
+}
+
+function prepareMasterPrint(data, layout = savedMasterPrintLayout(data)) {
+  const { fontSize, groups } = layout;
+  const { printRows } = data;
+  const capacity = masterPrintCapacity(layout);
+  const pages = document.createDocumentFragment();
+  masterPrint.style.setProperty('--master-columns', groups);
+  masterPrint.style.setProperty('--master-font-size', fontSize + 'pt');
+  masterPrint.style.setProperty('--master-row-height', (fontSize + 2) + 'pt');
+  masterPrint.classList.toggle('is-customer', !data.supplierMaster);
+  const now = new Date();
+  const timeText = dateText(now).replaceAll('-', '/') + ' ' +
+    new Intl.DateTimeFormat('ja-JP', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+  for (let offset = 0; offset < printRows.length; offset += capacity) {
+    const page = document.createElement('section');
+    page.className = 'master-print-page';
+    const heading = document.createElement('header');
+    const title = document.createElement('h1');
+    title.textContent = data.printTitle;
+    const time = document.createElement('time');
+    time.dateTime = now.toISOString();
+    time.textContent = timeText;
+    heading.append(title, time);
+    const block = document.createElement('div');
+    block.className = 'master-print-columns';
+    const pageRows = printRows.slice(offset, offset + capacity);
+    const perGroup = Math.ceil(pageRows.length / groups);
+    for (let group = 0; group < groups; group++) {
+      const groupRows = pageRows.slice(group * perGroup, (group + 1) * perGroup);
+      if (!groupRows.length) break;
+      const table = document.createElement('table');
+      table.createTHead().append(makeRow('th', data.headers.slice(0, 3)));
+      const detail = table.createTBody();
+      for (const [code, name, extra] of groupRows) {
+        detail.append(makeRow('td', [code, data.supplierMaster ? name : Array.from(name).slice(0, 20).join(''), extra]));
+      }
+      block.append(table);
+    }
+    page.append(heading, block);
+    pages.append(page);
+  }
+  masterPrint.replaceChildren(pages);
   masterPaper.textContent = '@media print { @page { size: A4 landscape; margin: 8mm; } }';
   document.body.classList.add('master-print-mode');
 }
 
-function setMasterPrintTime() {
-  const now = new Date();
-  const time = masterPrint.querySelector('time');
-  time.dateTime = now.toISOString();
-  time.textContent = dateText(now).replaceAll('-', '/') + ' ' +
-    new Intl.DateTimeFormat('ja-JP', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
-}
+masterPrintForm.addEventListener('input', updateMasterPrintPages);
+masterPrintPreview.addEventListener('click', () => {
+  if (busyNow || !ordinaryRows?.printRows?.length || !masterPrintForm.reportValidity()) return;
+  prepareMasterPrint(ordinaryRows, draftMasterPrintLayout());
+  setBusy(true);
+  status.textContent = '';
+  host.postMessage({ action: 'print' });
+});
+
+masterPrintForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (busyNow || !ordinaryRows?.master) return;
+  setBusy(true);
+  host.postMessage({ action: 'master-print-layout-save', masterType: currentView, ...draftMasterPrintLayout() });
+});
 
 function resetMasterColumns(hidden) {
   masterColumns.hidden = hidden;
@@ -1016,7 +1080,7 @@ for (const button of document.querySelectorAll('[data-action]')) {
     setBusy(true);
     status.textContent = '';
     const action = button.dataset.action;
-    if (ordinaryRows?.master && ['pdf', 'print'].includes(action)) setMasterPrintTime();
+    if (ordinaryRows?.master && ['pdf', 'print'].includes(action)) prepareMasterPrint(ordinaryRows);
     const indexes = ledgerData ? displayedLedgerRows :
       ordinaryRows ? [...body.querySelectorAll('tr[data-index]')].map(row => Number(row.dataset.index)) : null;
     host.postMessage(action === 'csv' && indexes ? { action, indexes } : { action });
@@ -1114,12 +1178,17 @@ host.addEventListener('message', ({ data }) => {
         supplierPrintSettings.hidden = false;
         updateSupplierPrintCount();
       } else {
+        const layout = savedMasterPrintLayout(data);
+        masterPrintForm.elements.fontSize.value = layout.fontSize;
+        masterPrintForm.elements.groups.value = layout.groups;
+        masterPrintLayout.hidden = false;
         prepareMasterPrint(data);
       }
       renderMasterRows();
       setBusy(false);
+      if (!printSettings) updateMasterPrintPages();
       if (data.columnsSaved) masterColumns.querySelector('summary').focus();
-      else if (data.supplierMaster && data.message) masterQuery.focus();
+      else if (data.supplierMaster && data.message && !data.printLayoutSaved) masterQuery.focus();
       return;
     }
     if (ordinaryRows) sortOrdinaryTable(data.headers);

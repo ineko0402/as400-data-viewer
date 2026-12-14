@@ -5,7 +5,8 @@ internal sealed partial class Viewer
     private sealed record MasterSettings(string? CustomerClosingDay, string? CustomerUnavailable,
         string? SupplierTable, Dictionary<string, string>? SupplierColumns,
         string[]? SupplierPrintExcludedCodes, Dictionary<string, string>? SupplierManufacturingCodes,
-        MasterExtraColumn[]? CustomerExtraColumns, MasterExtraColumn[]? SupplierExtraColumns);
+        MasterExtraColumn[]? CustomerExtraColumns, MasterExtraColumn[]? SupplierExtraColumns,
+        MasterPrintLayout? CustomerPrintLayout, MasterPrintLayout? SupplierPrintLayout);
 
     private async Task ShowMasterAsync(bool customer)
     {
@@ -25,13 +26,16 @@ internal sealed partial class Viewer
     private static string[] MasterHeaders(bool customer) =>
         customer ? ["コード", "社名", "締日"] : ["仕入先コード", "仕入先名", "生産コード"];
 
-    private void SendMaster(bool customer, IEnumerable<string> extraHeaders, string? message = null, bool columnsSaved = false)
+    private void SendMaster(bool customer, IEnumerable<string> extraHeaders, string? message = null, bool columnsSaved = false, bool printLayoutSaved = false)
     {
         exportHeaders = [.. MasterHeaders(customer), .. extraHeaders];
         exportName = customer ? "得意先名一覧表" : "仕入先コード一覧";
         a4LandscapeReport = true;
+        var settings = ReadSettings();
+        var layout = ReadMasterPrintLayout(settings, customer);
         Send(new { headers = exportHeaders, rows, master = true, supplierMaster = !customer, message,
-            columnsSaved, printExcluded = customer ? [] : ReadSupplierPrintExclusions(ReadSettings()), printTitle = exportName, printGroups = customer ? 8 : 4 });
+            columnsSaved, printLayoutSaved, printExcluded = customer ? [] : ReadSupplierPrintExclusions(settings),
+            printTitle = exportName, printGroups = layout.Groups, printFontSize = layout.FontSize });
     }
 
     private static List<string[]> ReadMaster(bool customer, DatabaseSettings settings, MasterExtraColumn[] extras, SignIn? signIn)

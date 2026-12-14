@@ -124,6 +124,16 @@
   <button>保存</button>
   <button type="button" id="supplier-code-cancel">キャンセル</button>
 </form>
+<details id="master-print-layout" hidden>
+  <summary>印刷レイアウト</summary>
+  <form>
+    <label>文字サイズ（pt） <input name="fontSize" type="number" min="6" max="14" step="1" required></label>
+    <label>横に並べる組数 <input name="groups" type="number" min="1" max="10" step="1" required></label>
+    <button type="button" id="master-print-preview">印刷プレビュー</button>
+    <button type="submit">印刷レイアウトを保存</button>
+  </form>
+  <p id="master-print-pages" aria-live="polite"></p>
+</details>
 <section id="supplier-print-settings" hidden>
   <span id="supplier-print-count" aria-live="polite"></span>
   <button type="button" id="supplier-print-save" disabled>印刷対象を保存</button>
@@ -184,9 +194,6 @@
 <div class="results" role="region" aria-label="明細表" tabindex="0"><table id="detail-table"><thead></thead><tbody><tr class="table-message"><td>QNか注文書番号を入力してください。</td></tr></tbody></table></div>
 </section>
 </main>
-<section id="master-print" hidden>
-  <header><h1></h1><time></time></header>
-  <div class="master-print-columns"></div>
-</section>
+<section id="master-print" hidden></section>
 <script src="viewer.js"></script>
 </html>

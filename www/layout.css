@@ -106,8 +106,8 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 @media print {
   body.master-print-mode .workspace { display: none; }
   body.master-print-mode #master-print[hidden] { display: block !important; }
-  #master-print { font: 8pt/11px "MS Pゴシック", "Yu Gothic UI", sans-serif; color: #111; }
-  #master-print.is-customer { font-size: 7pt; }
+  #master-print { font: var(--master-font-size, 8pt)/1 "MS Pゴシック", "Yu Gothic UI", sans-serif; color: #111; }
+  .master-print-page + .master-print-page { break-before: page; }
   #master-print header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3mm; }
   #master-print h1 { font-size: 13pt; }
   .master-print-columns {
@@ -115,10 +115,11 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
     grid-template-columns: repeat(var(--master-columns), minmax(0, 1fr));
     align-items: start;
     gap: 1.6mm;
-    zoom: var(--master-print-scale, 1);
+    break-inside: avoid;
   }
   #master-print table { table-layout: fixed; }
   #master-print th, #master-print td {
+    height: var(--master-row-height, 10pt);
     padding: 0 1px;
     border-bottom: 1px solid #ddd;
     white-space: nowrap;
