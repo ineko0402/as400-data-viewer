@@ -32,6 +32,7 @@ const masterPrintPages = document.querySelector('#master-print-pages');
 const masterPaper = document.querySelector('#master-paper');
 let masterTerm = '';
 const receivableForm = document.querySelector('#receivables');
+const invoiceSearchForm = document.querySelector('#invoice-sales-search');
 const payableForm = document.querySelector('#payables');
 const navigation = document.querySelector('#view');
 const drawer = document.querySelector('#drawer-toggle');
@@ -55,6 +56,7 @@ const sortStates = {
   purchaseOrders: { label: '発注日', direction: -1 },
   purchaseLookup: { label: '発注日', direction: -1 },
   receivables: { label: '', direction: 1 },
+  invoiceRegistration: { label: '', direction: 1 },
   payables: { label: '注文書番号', direction: 1 },
   ledger: { label: 'invoice', direction: 1 }
 };
@@ -68,8 +70,6 @@ let suggestionRequestPending = '';
 const partySuggestions = {};
 let suggestionTimer;
 const suggestionInputs = [...document.querySelectorAll('[data-party-suggest]')];
-const startDate = receivableForm.elements.start;
-const endDate = receivableForm.elements.end;
 const balances = document.querySelector('#balances');
 const balanceLabels = ['得意先名', '前月末売掛残', '前回請求', '前々回請求', '前々々回以前'];
 const invoiceForm = document.querySelector('#invoice-form');
@@ -278,6 +278,7 @@ function renderFilterChips() {
       purchaseOrders: [purchaseOrderForm, ['supplierTerm', 'qn', 'purchaseNumber']],
       orderLookup: [lookupForm, ['qn', lookupTab === 'purchases' ? 'purchaseNumber' : 'orderNumber']],
       receivables: [receivableForm, ['qn', 'customerTerm']],
+      invoiceRegistration: [invoiceSearchForm, ['qn', 'customerTerm']],
       payables: [payableForm, ['supplier']]
     };
     const [form, keys] = configurations[currentView];
@@ -295,7 +296,7 @@ function renderFilterChips() {
       const field = inputFor(key);
       field.value = '';
       if (key === partyTerm) delete field.dataset.selectedCode;
-      if (!['receivables', 'payables'].includes(currentView) && keys.every(name => !inputFor(name).value)) {
+      if (!['receivables', 'invoiceRegistration', 'payables'].includes(currentView) && keys.every(name => !inputFor(name).value)) {
         resetResults();
         showTableMessage(orderPrompt());
         setBusy(false);
@@ -320,13 +321,8 @@ function shiftYear(date, years) {
 const today = new Date();
 settlement.elements.date.value = dateText(today);
 ledgerReport.elements.month.value = dateText(new Date(today.getFullYear(), today.getMonth() - 1, 1)).slice(0, 7);
-startDate.value = dateText(shiftYear(today, -1));
-endDate.value = dateText(today);
 payableForm.elements.start.value = dateText(new Date(today.getFullYear(), today.getMonth(), 1));
 payableForm.elements.end.value = dateText(new Date(today.getFullYear(), today.getMonth() + 1, 0));
-startDate.addEventListener('change', () => {
-  if (startDate.value) endDate.value = dateText(shiftYear(new Date(startDate.value + 'T00:00:00'), 1));
-});
 
 function setDrawer(open) {
   sidebar.classList.toggle('open', open);
@@ -352,6 +348,7 @@ for (const button of navigation.querySelectorAll('button')) {
     if (matchMedia('(max-width:720px)').matches) drawer.focus();
 
     const sales = currentView === 'receivables';
+    const registeringInvoice = currentView === 'invoiceRegistration';
     const purchases = currentView === 'payables';
     const ledger = currentView === 'ledger';
     const master = ['customers', 'suppliers'].includes(currentView);
@@ -368,6 +365,7 @@ for (const button of navigation.querySelectorAll('button')) {
     purchaseOrderForm.hidden = currentView !== "purchaseOrders";
     lookupForm.hidden = currentView !== "orderLookup";
     receivableForm.hidden = !sales;
+    invoiceSearchForm.hidden = !registeringInvoice;
     payableForm.hidden = !purchases;
     lookupTabs.hidden = currentView !== 'orderLookup';
     document.querySelector('#ledger-tabs').hidden = !ledger;
@@ -395,6 +393,7 @@ for (const button of navigation.querySelectorAll('button')) {
       return;
     }
     showTableMessage(purchases ? '納入日の期間を指定してください。' :
+      registeringInvoice ? 'インボイスに登録する売上明細を検索してください。' :
       sales ? '売上日の期間を指定してください。' : orderPrompt());
     setBusy(false);
   });
@@ -495,7 +494,7 @@ for (const button of lookupTabs.querySelectorAll('[role=tab]')) {
 
 function search(message) {
   resetResults();
-  if (['search', 'order-lookup', 'purchase-lookup', 'receivables', 'payables'].includes(message.action)) displayedQuery = message;
+  if (['search', 'order-lookup', 'purchase-lookup', 'receivables', 'invoice-sales-search', 'payables'].includes(message.action)) displayedQuery = message;
   tableRequestPending = true;
   showTableMessage((message.action.startsWith('ledger-') || message.action.endsWith('-master')) ? '読み込み中…' : '検索中…');
   setBusy(true);
@@ -636,15 +635,29 @@ for (const [form, action] of [[orderForm, 'search'], [lookupForm, 'order-lookup'
   });
 }
 
-receivableForm.addEventListener('submit', event => {
-  event.preventDefault();
-  if (busyNow) return;
-  const customer = partyQuery(receivableForm.elements.customer);
-  const start = startDate.value;
-  const end = endDate.value;
-  const qn = receivableForm.elements.qn.value.trim();
-  search({ action: 'receivables', ...customer, start, end, qn });
-});
+for (const [form, action] of [[receivableForm, 'receivables'], [invoiceSearchForm, 'invoice-sales-search']]) {
+  const { start, end, customer, qn } = form.elements;
+  start.value = dateText(shiftYear(today, -1));
+  end.value = dateText(today);
+  start.addEventListener('change', () => {
+    if (start.value) end.value = dateText(shiftYear(new Date(start.value + 'T00:00:00'), 1));
+  });
+  form.querySelector('.clear-sales-search').addEventListener('click', () => {
+    for (const field of [start, end, customer, qn]) field.value = '';
+    delete customer.dataset.selectedCode;
+    showSuggestions(customer);
+    resetResults();
+    showTableMessage(form === invoiceSearchForm ? 'インボイスに登録する売上明細を検索してください。'
+      : '売上日の期間を指定してください。');
+    setBusy(false);
+    start.focus();
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (busyNow) return;
+    search({ action, ...partyQuery(customer), start: start.value, end: end.value, qn: qn.value.trim() });
+  });
+}
 
 payableForm.addEventListener('submit', event => {
   event.preventDefault();
@@ -1180,8 +1193,8 @@ host.addEventListener('message', ({ data }) => {
       ordinaryRows = data;
       addSortHeaders(headers, data.headers, () => sortOrdinaryTable(data.headers));
     }
+    if (data.sales) headers.cells[8].classList.add('amount');
     if (data.invoice) {
-      headers.cells[8].classList.add('amount');
       const column = document.createElement('th');
       column.className = 'invoice-select';
       column.textContent = '登録選択／商品代金 USD';
@@ -1200,10 +1213,8 @@ host.addEventListener('message', ({ data }) => {
     for (const [index, values] of (data.ledger || data.master ? [] : data.rows).entries()) {
       const row = makeRow('td', values);
       row.dataset.index = index;
-      if (data.invoice) {
-        formatSalesRow(row, values);
-        addInvoiceSelection(row, values, index);
-      }
+      if (data.sales) formatSalesRow(row, values);
+      if (data.invoice) addInvoiceSelection(row, values, index);
       if (payableFormats.length > 0) {
         formatNumberCells(row, values, payableFormats);
         for (const [column] of payableFormats) row.cells[column].classList.add('amount');

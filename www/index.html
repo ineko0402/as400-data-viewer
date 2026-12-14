@@ -54,6 +54,7 @@
     <button type="button" data-view="purchaseOrders">発注残</button>
     <button type="button" data-view="receivables">売掛残</button>
     <button type="button" data-view="payables">買掛残</button>
+    <button type="button" data-view="invoiceRegistration">インボイス登録</button>
     <button type="button" data-view="ledger">未入金台帳</button>
     <button type="button" data-view="customers">得意先マスター</button>
     <button type="button" data-view="suppliers">仕入先マスター</button>
@@ -104,6 +105,15 @@
   <label>開始日 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
   <label>終了日 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
   <button>検索</button>
+  <button type="button" class="clear-sales-search">条件をクリア</button>
+</form>
+<form id="invoice-sales-search" hidden>
+  <label>QN <input name="qn" type="text" inputmode="numeric" maxlength="6"></label>
+  <label>客先コード・社名 <input name="customer" type="search" maxlength="64" data-party-suggest="customer" autocomplete="off"></label>
+  <label>開始日 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
+  <label>終了日 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
+  <button>検索</button>
+  <button type="button" class="clear-sales-search">条件をクリア</button>
 </form>
 <form id="payables" hidden>
   <label>仕入先コード <input name="supplier" type="search" maxlength="64" autocomplete="off"></label>

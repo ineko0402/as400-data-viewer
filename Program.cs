@@ -130,8 +130,9 @@ internal sealed partial class Viewer : Form
                     SaveManufacturingCodes(request);
                     break;
                 case "receivables":
+                case "invoice-sales-search":
                     rows = [];
-                    await ShowReceivablesAsync(request);
+                    await ShowReceivablesAsync(request, action == "invoice-sales-search");
                     break;
                 case "payables":
                     rows = [];

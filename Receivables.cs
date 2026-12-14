@@ -12,7 +12,7 @@ internal sealed partial class Viewer
 
     private sealed record ReceivableResult(List<SaleCandidate> Sales, string[]? Balances, bool Truncated, string CustomerCode);
 
-    private async Task ShowReceivablesAsync(JsonElement request)
+    private async Task ShowReceivablesAsync(JsonElement request, bool invoice)
     {
         var customer = request.GetProperty("customer").GetString()?.Trim() ?? "";
         if (customer.Length is not (0 or 2))
@@ -39,11 +39,11 @@ internal sealed partial class Viewer
             Send(new { error = "サインオンをキャンセルしました。" });
             return;
         }
-        invoiceCandidates = result.Sales;
+        if (invoice) invoiceCandidates = result.Sales;
         rows = result.Sales.Select(sale => sale.Cells).ToList();
         exportHeaders = ReceivableHeaders;
         exportName = "売掛残";
-        Send(new { headers = exportHeaders, rows, balances = result.Balances, customerCode = result.CustomerCode, truncated = result.Truncated, invoice = true });
+        Send(new { headers = exportHeaders, rows, balances = result.Balances, customerCode = result.CustomerCode, truncated = result.Truncated, sales = true, invoice });
     }
 
     private static DateOnly ParseSearchDate(JsonElement request, string key)
