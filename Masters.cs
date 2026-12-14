@@ -35,7 +35,9 @@ internal sealed partial class Viewer
         var layout = ReadMasterPrintLayout(settings, customer);
         Send(new { headers = exportHeaders, rows, master = true, supplierMaster = !customer, message,
             columnsSaved, printLayoutSaved, printExcluded = customer ? [] : ReadSupplierPrintExclusions(settings),
-            printTitle = exportName, printGroups = layout.Groups, printFontSize = layout.FontSize });
+            printTitle = exportName, printGroups = layout.Groups, printFontSize = layout.FontSize,
+            printRowHeight = layout.RowHeight, printCodeWidth = layout.CodeWidth, printNameWidth = layout.NameWidth,
+            printDetailWidth = layout.DetailWidth });
     }
 
     private static List<string[]> ReadMaster(bool customer, DatabaseSettings settings, MasterExtraColumn[] extras, SignIn? signIn)

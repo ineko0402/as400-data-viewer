@@ -703,40 +703,60 @@ function renderMasterRows() {
 }
 
 function savedMasterPrintLayout(data) {
-  return { fontSize: data.printFontSize ?? (data.supplierMaster ? 8 : 7), groups: data.printGroups };
+  return { fontSize: data.printFontSize, groups: data.printGroups, rowHeight: data.printRowHeight,
+    codeWidth: data.printCodeWidth, nameWidth: data.printNameWidth, detailWidth: data.printDetailWidth };
 }
 
 function draftMasterPrintLayout() {
-  return { fontSize: masterPrintForm.elements.fontSize.valueAsNumber,
-    groups: masterPrintForm.elements.groups.valueAsNumber };
+  return Object.fromEntries([...masterPrintForm.querySelectorAll('input')]
+    .map(field => [field.name, field.valueAsNumber]));
 }
 
-function masterPrintCapacity({ fontSize, groups }) {
+function masterPrintGroupWidth({ codeWidth, nameWidth, detailWidth }) {
+  return codeWidth + nameWidth + detailWidth;
+}
+
+function masterPrintCapacity({ rowHeight, groups }) {
   // Reserve room for the title and repeated column headers on each A4 page.
-  const rowsPerGroup = Math.floor(178 * 72 / 25.4 / (fontSize + 2)) - 1;
-  return rowsPerGroup * groups;
+  return (Math.floor(178 / rowHeight) - 1) * groups;
 }
 
 function updateMasterPrintPages() {
   const layout = draftMasterPrintLayout();
+  const width = masterPrintGroupWidth(layout) * layout.groups + (layout.groups - 1) * 1.6;
+  const error = width > 281.00001 ? '横幅がA4横の印刷可能幅（281 mm）を超えています。列幅か組数を減らしてください。' : '';
+  masterPrintForm.elements.nameWidth.setCustomValidity(error);
   if (!masterPrintForm.checkValidity()) {
-    masterPrintPages.textContent = '';
+    masterPrintPages.textContent = error;
     return;
   }
   const count = ordinaryRows.printRows.length;
   const pages = Math.ceil(count / masterPrintCapacity(layout));
-  masterPrintPages.textContent = count === 0 ? '印刷対象がありません。' : 'A4横 ' + pages + 'ページ';
+  const textMayClip = layout.rowHeight * 72 / 25.4 < layout.fontSize + 1;
+  masterPrintPages.textContent = count === 0 ? '印刷対象がありません。' : 'A4横 ' + pages + 'ページ' +
+    (textMayClip ? ' ／ 行の高さが小さいため、文字が切れる場合があります。' : '');
+}
+
+function makeMasterPrintRow(tag, values) {
+  const row = makeRow(tag, values);
+  for (const cell of row.cells) {
+    const content = document.createElement('span');
+    content.textContent = cell.textContent;
+    cell.replaceChildren(content);
+  }
+  return row;
 }
 
 function prepareMasterPrint(data, layout = savedMasterPrintLayout(data)) {
-  const { fontSize, groups } = layout;
+  const { fontSize, groups, rowHeight, codeWidth, nameWidth, detailWidth } = layout;
   const { printRows } = data;
   const capacity = masterPrintCapacity(layout);
   const pages = document.createDocumentFragment();
   masterPrint.style.setProperty('--master-columns', groups);
   masterPrint.style.setProperty('--master-font-size', fontSize + 'pt');
-  masterPrint.style.setProperty('--master-row-height', (fontSize + 2) + 'pt');
-  masterPrint.classList.toggle('is-customer', !data.supplierMaster);
+  masterPrint.style.setProperty('--master-row-height', rowHeight + 'mm');
+  masterPrint.style.setProperty('--master-group-width', masterPrintGroupWidth(layout) + 'mm');
+  const labels = data.supplierMaster ? ['コード', '仕入先名', '生産'] : data.headers.slice(0, 3);
   const now = new Date();
   const timeText = dateText(now).replaceAll('-', '/') + ' ' +
     new Intl.DateTimeFormat('ja-JP', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
@@ -758,10 +778,17 @@ function prepareMasterPrint(data, layout = savedMasterPrintLayout(data)) {
       const groupRows = pageRows.slice(group * perGroup, (group + 1) * perGroup);
       if (!groupRows.length) break;
       const table = document.createElement('table');
-      table.createTHead().append(makeRow('th', data.headers.slice(0, 3)));
+      const columns = document.createElement('colgroup');
+      for (const width of [codeWidth, nameWidth, detailWidth]) {
+        const column = document.createElement('col');
+        column.style.width = width + 'mm';
+        columns.append(column);
+      }
+      table.append(columns);
+      table.createTHead().append(makeMasterPrintRow('th', labels));
       const detail = table.createTBody();
       for (const [code, name, extra] of groupRows) {
-        detail.append(makeRow('td', [code, data.supplierMaster ? name : Array.from(name).slice(0, 20).join(''), extra]));
+        detail.append(makeMasterPrintRow('td', [code, data.supplierMaster ? name : Array.from(name).slice(0, 20).join(''), extra]));
       }
       block.append(table);
     }
@@ -1179,8 +1206,9 @@ host.addEventListener('message', ({ data }) => {
         updateSupplierPrintCount();
       } else {
         const layout = savedMasterPrintLayout(data);
-        masterPrintForm.elements.fontSize.value = layout.fontSize;
-        masterPrintForm.elements.groups.value = layout.groups;
+        for (const [name, value] of Object.entries(layout)) masterPrintForm.elements[name].value = value;
+        document.querySelector('#master-print-detail-label').textContent =
+          data.supplierMaster ? '生産列の幅（mm）' : '締日列の幅（mm）';
         masterPrintLayout.hidden = false;
         prepareMasterPrint(data);
       }

@@ -112,24 +112,25 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
   #master-print h1 { font-size: 13pt; }
   .master-print-columns {
     display: grid;
-    grid-template-columns: repeat(var(--master-columns), minmax(0, 1fr));
+    grid-template-columns: repeat(var(--master-columns), var(--master-group-width));
     align-items: start;
     gap: 1.6mm;
     break-inside: avoid;
   }
-  #master-print table { table-layout: fixed; }
+  #master-print table { table-layout: fixed; width: var(--master-group-width); }
   #master-print th, #master-print td {
     height: var(--master-row-height, 10pt);
     padding: 0 1px;
     border-bottom: 1px solid #ddd;
+    vertical-align: middle;
+  }
+  #master-print th > span, #master-print td > span {
+    display: block;
+    max-height: calc(var(--master-row-height) - 1px);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  #master-print th:first-child { width: 22%; }
-  #master-print th:last-child { width: 22%; }
-  #master-print.is-customer th:first-child { width: 19%; }
-  #master-print.is-customer th:last-child { width: 16%; }
 }
 #forget-sign-in { margin-left: auto; font-size: 12px; }
 .customer-lookup { position: relative; }
