@@ -17,7 +17,7 @@ internal sealed partial class Viewer
         if (File.Exists(path))
         {
             var saved = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path))
-                ?? throw new IOException("保存済みの製造コードを読み込めませんでした。");
+                ?? throw new IOException("保存済みの生産コードを読み込めませんでした。");
             foreach (var item in saved) result[item.Key] = item.Value;
         }
         return result;
@@ -47,10 +47,11 @@ internal sealed partial class Viewer
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
             var cells = line.Split('\t');
-            if (lineNumber == 1 && cells.Length == 2 && cells[0].Trim() == "SRBAN" && cells[1].Trim() == "SRSZ")
+            if (lineNumber == 1 && cells.Length == 2 &&
+                (cells[0].Trim(), cells[1].Trim()) is ("仕入先コード", "生産コード") or ("SRBAN", "SRSZ"))
                 continue;
             if (cells.Length != 2)
-                throw new ArgumentException($"{lineNumber}行目は仕入先コードと製造コードのタブ区切りで指定してください。");
+                throw new ArgumentException($"{lineNumber}行目は仕入先コードと生産コードのタブ区切りで指定してください。");
 
             var supplier = cells[0].Trim();
             var value = cells[1].Trim();
@@ -67,13 +68,13 @@ internal sealed partial class Viewer
     {
         if (supplier.Length is < 1 or > 64 || code.Length > 64 ||
             supplier.Any(char.IsControl) || code.Any(char.IsControl))
-            throw new ArgumentException("仕入先コードと製造コードは64文字以内で指定してください。");
+            throw new ArgumentException("仕入先コードと生産コードは64文字以内で指定してください。");
     }
 
     private void SaveManufacturingCodes(JsonElement request, bool import)
     {
         if (exportName != "仕入先コード一覧")
-            throw new InvalidOperationException("仕入先マスターを開いてから製造コードを編集してください。");
+            throw new InvalidOperationException("仕入先マスターを開いてから生産コードを編集してください。");
 
         Dictionary<string, string> changes;
         if (import)
@@ -81,7 +82,7 @@ internal sealed partial class Viewer
             var text = request.GetProperty("text").GetString() ?? "";
             if (text.Length > 100000) throw new ArgumentException("取り込めるテキストは10万文字までです。");
             changes = ParseManufacturingCodes(text);
-            if (changes.Count == 0) throw new ArgumentException("取り込める製造コードがありません。");
+            if (changes.Count == 0) throw new ArgumentException("取り込める生産コードがありません。");
         }
         else
         {
@@ -113,6 +114,6 @@ internal sealed partial class Viewer
 
         foreach (var row in rows)
             if (changes.TryGetValue(row[0], out var code)) row[2] = code;
-        SendMaster(false, import ? $"{changes.Count:N0}件の製造コードを取り込みました。" : "製造コードを保存しました。");
+        SendMaster(false, import ? $"{changes.Count:N0}件の生産コードを取り込みました。" : "生産コードを保存しました。");
     }
 }

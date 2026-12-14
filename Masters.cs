@@ -21,7 +21,7 @@ internal sealed partial class Viewer
 
     private void SendMaster(bool customer, string? message = null)
     {
-        exportHeaders = customer ? ["コード", "社名", "締日"] : ["コード", "仕入先名", "製造コード"];
+        exportHeaders = customer ? ["コード", "社名", "締日"] : ["仕入先コード", "仕入先名", "生産コード"];
         exportName = customer ? "得意先名一覧表" : "仕入先コード一覧";
         a4LandscapeReport = true;
         Send(new { headers = exportHeaders, rows, master = true, supplierMaster = !customer, message, printTitle = exportName, printGroups = customer ? 8 : 4 });

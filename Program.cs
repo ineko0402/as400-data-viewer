@@ -105,6 +105,10 @@ internal sealed partial class Viewer : Form
                     rows = [];
                     await ShowMasterAsync(action == "customer-master");
                     break;
+                case "supplier-production-audit":
+                    rows = [];
+                    await ShowUnregisteredProductionCodesAsync();
+                    break;
                 case "supplier-code-save":
                 case "supplier-code-import":
                     SaveManufacturingCodes(request, action == "supplier-code-import");

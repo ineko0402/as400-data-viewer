@@ -1,5 +1,7 @@
 const orderForm = document.querySelector('#orders');
 const lookupForm = document.querySelector('#order-lookup');
+const supplierTabs = document.querySelector('#supplier-tabs');
+let supplierTab = 'list';
 const supplierCodeEdit = document.querySelector('#supplier-code-edit');
 const supplierCodeTarget = document.querySelector('#supplier-code-target');
 const supplierCodeImport = document.querySelector('#supplier-code-import');
@@ -27,7 +29,8 @@ const ledgerLoad = document.querySelector('#ledger-load');
 const cards = document.querySelector('#ledger-cards');
 const sortStates = {
   customers: { label: 'コード', direction: 1 },
-  suppliers: { label: 'コード', direction: 1 },
+  suppliers: { label: '仕入先コード', direction: 1 },
+  productionAudit: { label: '生産コード', direction: 1 },
   orders: { label: '受注日', direction: -1 },
   orderLookup: { label: '', direction: 1 },
   purchaseLookup: { label: '発注日', direction: -1 },
@@ -148,8 +151,9 @@ function resetResults() {
   summary.textContent = '';
 }
 
-const numericColumn = /数量|単価|金額|[（(]円|USD|発信周波数|受注残数|レート/;
+const numericColumn = /数量|単価|金額|[（(]円|USD|明細数|発信周波数|受注残数|レート/;
 function activeSortState() {
+  if (currentView === 'suppliers' && supplierTab === 'audit') return sortStates.productionAudit;
   return sortStates[currentView === 'orderLookup' && lookupTab === 'purchases' ? 'purchaseLookup' : currentView];
 }
 
@@ -160,7 +164,7 @@ function compareRows(left, right, headers) {
   const a = left[index];
   const b = right[index];
   if (!a || !b) return Number(!a) - Number(!b);
-  if (ordinaryRows?.master && state.label === 'コード') {
+  if (ordinaryRows?.master && ['コード', '仕入先コード'].includes(state.label)) {
     return state.direction * compareMasterCodes(a, b);
   }
   const numeric = numericColumn.test(state.label) && Number.isFinite(Number(a)) && Number.isFinite(Number(b));
@@ -320,6 +324,7 @@ for (const button of navigation.querySelectorAll('button')) {
     const purchases = currentView === 'payables';
     const ledger = currentView === 'ledger';
     const master = ['customers', 'suppliers'].includes(currentView);
+    supplierTabs.hidden = currentView !== 'suppliers';
     masterFilter.hidden = !master;
     supplierCodeEdit.hidden = true;
     supplierCodeImport.hidden = true;
@@ -347,8 +352,12 @@ for (const button of navigation.querySelectorAll('button')) {
       return;
     }
     resetResults();
+    if (currentView === 'suppliers') {
+      selectSupplierTab('list');
+      return;
+    }
     if (master) {
-      search({ action: currentView === 'customers' ? 'customer-master' : 'supplier-master' });
+      search({ action: 'customer-master' });
       return;
     }
     showTableMessage(purchases ? '納入日の期間を指定してください。' :
@@ -394,6 +403,30 @@ function bindTabKeys(tablist) {
 
 bindTabKeys(document.querySelector('#ledger-tabs'));
 bindTabKeys(lookupTabs);
+bindTabKeys(supplierTabs);
+
+function selectSupplierTab(tab) {
+  supplierTab = tab;
+  const audit = tab === 'audit';
+  masterFilter.hidden = audit;
+  supplierCodeEdit.hidden = true;
+  supplierCodeImport.hidden = true;
+  supplierCodeImport.open = false;
+  if (!audit) masterQuery.value = masterTerm;
+  resultPanel.setAttribute('role', 'tabpanel');
+  for (const button of supplierTabs.querySelectorAll('[role=tab]')) {
+    const active = button.dataset.tab === tab;
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+    if (active) resultPanel.setAttribute('aria-labelledby', button.id);
+  }
+  search({ action: audit ? 'supplier-production-audit' : 'supplier-master' });
+}
+
+for (const button of supplierTabs.querySelectorAll('[role=tab]')) {
+  button.addEventListener('click', () => selectSupplierTab(button.dataset.tab));
+}
+
 
 function selectLookupTab(tab, searchAgain = true) {
   lookupTab = tab;
@@ -593,7 +626,7 @@ function renderMasterRows() {
       edit.type = 'button';
       edit.className = 'supplier-code-button';
       edit.textContent = values[2] || '編集';
-      edit.setAttribute('aria-label', values[0] + ' ' + values[1] + 'の製造コードを編集');
+      edit.setAttribute('aria-label', values[0] + ' ' + values[1] + 'の生産コードを編集');
       edit.onclick = () => {
         editingSupplier = values[0];
         supplierCodeTarget.textContent = values[0] + ' ' + values[1];
@@ -668,7 +701,7 @@ supplierCodeEdit.addEventListener('submit', event => {
 
 supplierCodeImportForm.addEventListener('submit', event => {
   event.preventDefault();
-  if (busyNow || !window.confirm('入力した製造コードを一覧に反映しますか？')) return;
+  if (busyNow || !window.confirm('入力した生産コードを一覧に反映しますか？')) return;
   setBusy(true);
   host.postMessage({ action: 'supplier-code-import', text: supplierCodeImportForm.elements.text.value });
 });
@@ -953,7 +986,8 @@ host.addEventListener('message', ({ data }) => {
     }
     if (ordinaryRows) sortOrdinaryTable(data.headers);
     if (!data.ledger && !data.report && data.rows.length === 0)
-      showTableMessage('該当する明細がありません。');
+      showTableMessage(currentView === 'suppliers' && supplierTab === 'audit'
+        ? '未登録の生産コードはありません。' : '該当する明細がありません。');
     if (data.balances) {
       const list = balances.querySelector('dl');
       list.replaceChildren();
