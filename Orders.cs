@@ -23,7 +23,7 @@ internal sealed partial class Viewer
             throw new ArgumentException("検索語は64文字以内で入力してください。");
 
         var result = await WithSignInAsync(credentials =>
-            SearchOrders(qn, orderNumber, customer, customerName, credentials));
+            SearchOrders(qn, orderNumber, customer, customerName, newestFirst: !lookup, credentials));
         if (result is null)
         {
             Send(new { error = "サインオンをキャンセルしました。" });
@@ -39,7 +39,7 @@ internal sealed partial class Viewer
     }
 
     private static List<string[]> SearchOrders(string qn, string orderNumber, string customer,
-        string customerName, SignIn? signIn)
+        string customerName, bool newestFirst, SignIn? signIn)
     {
         var settings = ReadSettings();
         var schema = SqlIdentifier(settings.Schema);
@@ -82,8 +82,15 @@ internal sealed partial class Viewer
                 $"AND LOCATE(UPPER(CAST(? AS VARCHAR(256))), UPPER(c.{CustomerColumn("Name")})) > 0)");
             command.Parameters.Add("customerName", OdbcType.VarChar, 256).Value = customerName;
         }
+        var sort = $"{qnField}, {specification}";
+        if (newestFirst)
+        {
+            // 受注日はMMDDYY。年と月日を分け、取得件数を制限する前に並べ替える。
+            var orderDate = "o." + Column("OrderDate");
+            sort = $"MOD({orderDate}, 100) DESC, INT({orderDate} / 100) DESC, {sort}";
+        }
         command.CommandText = $"SELECT {string.Join(", ", fields)} FROM {table} o " +
-            $"WHERE {string.Join(" AND ", filters)} ORDER BY {qnField}, {specification} FETCH FIRST {Limit + 1} ROWS ONLY";
+            $"WHERE {string.Join(" AND ", filters)} ORDER BY {sort} FETCH FIRST {Limit + 1} ROWS ONLY";
         command.CommandTimeout = 30;
 
         connection.Open();
