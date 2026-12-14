@@ -29,7 +29,7 @@
     #ledger-tools, #receipt-result, .payment-select, .table-message { display: none; }
     form, nav, #status, #ledger-import, .invoice-select { display: none; }
     body { margin: 0; font-size: 9pt; }
-    .topbar, .sidebar, #drawer-overlay, #lookup-tabs, #ledger-tabs, #ledger-cards, #filter-chips { display: none; }
+    .topbar, .sidebar, #drawer-overlay, #lookup-tabs, #supplier-tabs, #ledger-tabs, #ledger-cards, #filter-chips { display: none; }
     .workspace { display: block; }
     #page-title { position: static; width: auto; height: auto; clip-path: none; }
     .monthly-report #page-title { display: block; }
@@ -63,6 +63,10 @@
 <div id="lookup-tabs" class="tabs" role="tablist" aria-label="QN検索の対象">
   <button type="button" role="tab" id="tab-lookup-sales" aria-controls="result-panel" aria-selected="true" data-tab="sales">受注残</button>
   <button type="button" role="tab" id="tab-lookup-purchases" aria-controls="result-panel" aria-selected="false" data-tab="purchases" tabindex="-1">発注残</button>
+</div>
+<div id="supplier-tabs" class="tabs" role="tablist" aria-label="仕入先マスター" hidden>
+  <button type="button" role="tab" id="tab-supplier-list" aria-controls="result-panel" aria-selected="true" data-tab="list">仕入先一覧</button>
+  <button type="button" role="tab" id="tab-supplier-audit" aria-controls="result-panel" aria-selected="false" data-tab="audit" tabindex="-1">未登録の生産コード</button>
 </div>
 <div id="ledger-tabs" class="tabs" role="tablist" aria-label="未入金台帳" hidden>
   <button type="button" role="tab" id="tab-list" aria-controls="result-panel" aria-selected="true" data-tab="list">台帳一覧</button>
@@ -103,16 +107,26 @@
   <label>コード・名前 <input id="master-query" type="search"></label>
   <button type="submit">検索</button>
 </form>
+<details id="master-columns" hidden>
+  <summary>表示項目の設定</summary>
+  <form>
+    <button type="button" id="master-columns-load">AS400の項目を読み込む</button>
+    <label>項目名・説明 <input name="filter" type="search" disabled></label>
+    <button type="submit" id="master-columns-save" disabled>表示項目を保存</button>
+  </form>
+  <p id="master-columns-source" hidden></p>
+  <div class="master-column-list" hidden></div>
+</details>
 <form id="supplier-code-edit" hidden>
   <span id="supplier-code-target"></span>
-  <label>製造コード <input name="code" maxlength="64" autocomplete="off"></label>
+  <label>生産コード <input name="code" maxlength="64" autocomplete="off"></label>
   <button>保存</button>
   <button type="button" id="supplier-code-cancel">キャンセル</button>
 </form>
 <details id="supplier-code-import" hidden>
-  <summary>製造コードを一括取り込み</summary>
+  <summary>生産コードを一括取り込み</summary>
   <form>
-    <label>SRBAN・SRSZのタブ区切り <textarea name="text" required maxlength="100000"></textarea></label>
+    <label>仕入先コード・生産コードのタブ区切り <textarea name="text" required maxlength="100000"></textarea></label>
     <button>取り込む</button>
   </form>
 </details>

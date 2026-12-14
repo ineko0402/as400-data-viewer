@@ -152,3 +152,8 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 @media screen and (max-width: 440px) {
   #forget-sign-in { padding-inline: 5px; font-size: 11px; }
 }
+
+.master-column-list { max-height: 25vh; overflow: auto; margin-block: 4px; }
+.master-column-list > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 2px 0; }
+.master-column-list label { display: flex; align-items: center; gap: 5px; }
+.master-column-list input[type=text] { max-width: min(18em, 80vw); }

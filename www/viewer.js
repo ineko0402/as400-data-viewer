@@ -1,10 +1,19 @@
 const orderForm = document.querySelector('#orders');
 const lookupForm = document.querySelector('#order-lookup');
+const supplierTabs = document.querySelector('#supplier-tabs');
+let supplierTab = 'list';
 const supplierCodeEdit = document.querySelector('#supplier-code-edit');
 const supplierCodeTarget = document.querySelector('#supplier-code-target');
 const supplierCodeImport = document.querySelector('#supplier-code-import');
 const supplierCodeImportForm = supplierCodeImport.querySelector('form');
 let editingSupplier = '';
+const masterColumns = document.querySelector('#master-columns');
+const masterColumnsForm = masterColumns.querySelector('form');
+const masterColumnsLoad = document.querySelector('#master-columns-load');
+const masterColumnsSave = document.querySelector('#master-columns-save');
+const masterColumnsSource = document.querySelector('#master-columns-source');
+const masterColumnList = masterColumns.querySelector('.master-column-list');
+let masterColumnsLoaded = false;
 const masterFilter = document.querySelector('#master-filter');
 const masterQuery = document.querySelector('#master-query');
 const masterPrint = document.querySelector('#master-print');
@@ -27,7 +36,8 @@ const ledgerLoad = document.querySelector('#ledger-load');
 const cards = document.querySelector('#ledger-cards');
 const sortStates = {
   customers: { label: 'コード', direction: 1 },
-  suppliers: { label: 'コード', direction: 1 },
+  suppliers: { label: '仕入先コード', direction: 1 },
+  productionAudit: { label: '生産コード', direction: 1 },
   orders: { label: '受注日', direction: -1 },
   orderLookup: { label: '', direction: 1 },
   purchaseLookup: { label: '発注日', direction: -1 },
@@ -79,6 +89,8 @@ function setBusy(busy) {
   busyNow = busy;
   ledgerCustomer.disabled = busy;
   masterQuery.disabled = busy;
+  masterColumnsForm.elements.filter.disabled = busy || !masterColumnsLoaded;
+  for (const input of masterColumnList.querySelectorAll('input')) input.disabled = busy;
   supplierCodeEdit.elements.code.disabled = busy;
   supplierCodeImportForm.elements.text.disabled = busy;
   for (const button of body.querySelectorAll('.supplier-code-button')) button.disabled = busy;
@@ -90,6 +102,7 @@ function setBusy(busy) {
     button.disabled = busy || (Boolean(button.dataset.action) && !hasRows && !fullMasterOutput) ||
       (button === ledgerSave && !ledgerPreviewReady);
   }
+  masterColumnsSave.disabled = busy || !masterColumnsLoaded;
   invoiceForm.querySelector('button').disabled = busy || selectedSales.length === 0;
   for (const input of settlement.querySelectorAll('input, select')) input.disabled = busy;
   for (const input of body.querySelectorAll('.payment-select input')) {
@@ -148,8 +161,9 @@ function resetResults() {
   summary.textContent = '';
 }
 
-const numericColumn = /数量|単価|金額|[（(]円|USD|発信周波数|受注残数|レート/;
+const numericColumn = /数量|単価|金額|[（(]円|USD|明細数|発信周波数|受注残数|レート/;
 function activeSortState() {
+  if (currentView === 'suppliers' && supplierTab === 'audit') return sortStates.productionAudit;
   return sortStates[currentView === 'orderLookup' && lookupTab === 'purchases' ? 'purchaseLookup' : currentView];
 }
 
@@ -160,7 +174,7 @@ function compareRows(left, right, headers) {
   const a = left[index];
   const b = right[index];
   if (!a || !b) return Number(!a) - Number(!b);
-  if (ordinaryRows?.master && state.label === 'コード') {
+  if (ordinaryRows?.master && ['コード', '仕入先コード'].includes(state.label)) {
     return state.direction * compareMasterCodes(a, b);
   }
   const numeric = numericColumn.test(state.label) && Number.isFinite(Number(a)) && Number.isFinite(Number(b));
@@ -320,7 +334,9 @@ for (const button of navigation.querySelectorAll('button')) {
     const purchases = currentView === 'payables';
     const ledger = currentView === 'ledger';
     const master = ['customers', 'suppliers'].includes(currentView);
+    supplierTabs.hidden = currentView !== 'suppliers';
     masterFilter.hidden = !master;
+    resetMasterColumns(!master);
     supplierCodeEdit.hidden = true;
     supplierCodeImport.hidden = true;
     supplierCodeImport.open = false;
@@ -347,8 +363,12 @@ for (const button of navigation.querySelectorAll('button')) {
       return;
     }
     resetResults();
+    if (currentView === 'suppliers') {
+      selectSupplierTab('list');
+      return;
+    }
     if (master) {
-      search({ action: currentView === 'customers' ? 'customer-master' : 'supplier-master' });
+      search({ action: 'customer-master' });
       return;
     }
     showTableMessage(purchases ? '納入日の期間を指定してください。' :
@@ -394,6 +414,31 @@ function bindTabKeys(tablist) {
 
 bindTabKeys(document.querySelector('#ledger-tabs'));
 bindTabKeys(lookupTabs);
+bindTabKeys(supplierTabs);
+
+function selectSupplierTab(tab) {
+  supplierTab = tab;
+  const audit = tab === 'audit';
+  masterFilter.hidden = audit;
+  resetMasterColumns(audit);
+  supplierCodeEdit.hidden = true;
+  supplierCodeImport.hidden = true;
+  supplierCodeImport.open = false;
+  if (!audit) masterQuery.value = masterTerm;
+  resultPanel.setAttribute('role', 'tabpanel');
+  for (const button of supplierTabs.querySelectorAll('[role=tab]')) {
+    const active = button.dataset.tab === tab;
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+    if (active) resultPanel.setAttribute('aria-labelledby', button.id);
+  }
+  search({ action: audit ? 'supplier-production-audit' : 'supplier-master' });
+}
+
+for (const button of supplierTabs.querySelectorAll('[role=tab]')) {
+  button.addEventListener('click', () => selectSupplierTab(button.dataset.tab));
+}
+
 
 function selectLookupTab(tab, searchAgain = true) {
   lookupTab = tab;
@@ -593,7 +638,7 @@ function renderMasterRows() {
       edit.type = 'button';
       edit.className = 'supplier-code-button';
       edit.textContent = values[2] || '編集';
-      edit.setAttribute('aria-label', values[0] + ' ' + values[1] + 'の製造コードを編集');
+      edit.setAttribute('aria-label', values[0] + ' ' + values[1] + 'の生産コードを編集');
       edit.onclick = () => {
         editingSupplier = values[0];
         supplierCodeTarget.textContent = values[0] + ' ' + values[1];
@@ -626,7 +671,7 @@ function prepareMasterPrint(data) {
     const table = document.createElement('table');
     const header = table.createTHead();
     const detail = table.createTBody();
-    header.append(makeRow('th', data.headers));
+    header.append(makeRow('th', data.headers.slice(0, 3)));
     for (const values of data.rows.slice(group * perGroup, (group + 1) * perGroup)) {
       const [code, name, extra] = values;
       detail.append(makeRow('td', [code, data.printGroups === 8 ? Array.from(name).slice(0, 20).join('') : name, extra]));
@@ -644,6 +689,71 @@ function setMasterPrintTime() {
   time.textContent = dateText(now).replaceAll('-', '/') + ' ' +
     new Intl.DateTimeFormat('ja-JP', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
 }
+
+function resetMasterColumns(hidden) {
+  masterColumns.hidden = hidden;
+  masterColumns.open = false;
+  masterColumnsLoaded = false;
+  masterColumnsForm.reset();
+  masterColumnsSource.hidden = true;
+  masterColumnList.hidden = true;
+  masterColumnList.replaceChildren();
+}
+
+function renderMasterColumns(data) {
+  const configured = new Map(data.configuredColumns.map(({ field, label }) => [field, label]));
+  const catalog = new Map(data.masterColumns.map(column => [column.field, column]));
+  const ordered = new Set([...configured.keys(), ...catalog.keys()]);
+  const fragment = document.createDocumentFragment();
+  for (const field of ordered) {
+    const { description = '', type = '' } = catalog.get(field) ?? {};
+    const row = document.createElement('div');
+    const choice = document.createElement('label');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.value = field;
+    check.checked = configured.has(field);
+    const info = document.createElement('span');
+    info.textContent = [field, description, type].filter(Boolean).join(' / ');
+    const label = document.createElement('input');
+    label.type = 'text';
+    label.value = configured.get(field) ?? (description || field);
+    label.hidden = !check.checked;
+    label.setAttribute('aria-label', field + 'の表示名');
+    check.addEventListener('change', () => { label.hidden = !check.checked; });
+    row.dataset.search = normalizeCustomerTerm(info.textContent + ' ' + label.value);
+    choice.append(check, info);
+    row.append(choice, label);
+    fragment.append(row);
+  }
+  masterColumnList.replaceChildren(fragment);
+  masterColumnList.hidden = false;
+  masterColumnsSource.textContent = data.table;
+  masterColumnsSource.hidden = false;
+  masterColumnsLoaded = true;
+  masterColumnsForm.elements.filter.value = '';
+}
+
+masterColumnsForm.elements.filter.addEventListener('input', event => {
+  const term = normalizeCustomerTerm(event.target.value);
+  for (const row of masterColumnList.children) row.hidden = !row.dataset.search.includes(term);
+});
+
+masterColumnsLoad.addEventListener('click', () => {
+  if (busyNow) return;
+  status.textContent = 'AS400の項目を読み込み中…';
+  setBusy(true);
+  host.postMessage({ action: 'master-columns-load', masterType: currentView });
+});
+
+masterColumnsForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (busyNow || !masterColumnsLoaded) return;
+  const columns = [...masterColumnList.querySelectorAll('input[type=checkbox]:checked')]
+    .map(check => ({ field: check.value, label: check.closest('label').nextElementSibling.value.trim() }));
+  setBusy(true);
+  host.postMessage({ action: 'master-columns-save', masterType: currentView, columns });
+});
 
 masterFilter.addEventListener('submit', event => {
   event.preventDefault();
@@ -668,7 +778,7 @@ supplierCodeEdit.addEventListener('submit', event => {
 
 supplierCodeImportForm.addEventListener('submit', event => {
   event.preventDefault();
-  if (busyNow || !window.confirm('入力した製造コードを一覧に反映しますか？')) return;
+  if (busyNow || !window.confirm('入力した生産コードを一覧に反映しますか？')) return;
   setBusy(true);
   host.postMessage({ action: 'supplier-code-import', text: supplierCodeImportForm.elements.text.value });
 });
@@ -886,6 +996,12 @@ host.addEventListener('message', ({ data }) => {
     showTableMessage(data.error, true);
     renderFilterChips();
   }
+  if (data.masterColumns) {
+    renderMasterColumns(data);
+    setBusy(false);
+    masterColumnsForm.elements.filter.focus();
+    return;
+  }
   if (data.invoiceSaved) {
     invoiceForm.elements.number.value = '';
     invoiceForm.elements.shipment.value = '';
@@ -940,7 +1056,8 @@ host.addEventListener('message', ({ data }) => {
     body.replaceChildren(fragment);
     if (data.master) {
       supplierCodeImport.hidden = !data.supplierMaster;
-      if (data.supplierMaster && data.message) {
+      if (data.columnsSaved) resetMasterColumns(false);
+      if (data.supplierMaster && data.message && !data.columnsSaved) {
         supplierCodeEdit.hidden = true;
         supplierCodeImport.open = false;
         supplierCodeImportForm.reset();
@@ -948,12 +1065,14 @@ host.addEventListener('message', ({ data }) => {
       prepareMasterPrint(data);
       renderMasterRows();
       setBusy(false);
-      if (data.supplierMaster && data.message) masterQuery.focus();
+      if (data.columnsSaved) masterColumns.querySelector('summary').focus();
+      else if (data.supplierMaster && data.message) masterQuery.focus();
       return;
     }
     if (ordinaryRows) sortOrdinaryTable(data.headers);
     if (!data.ledger && !data.report && data.rows.length === 0)
-      showTableMessage('該当する明細がありません。');
+      showTableMessage(currentView === 'suppliers' && supplierTab === 'audit'
+        ? '未登録の生産コードはありません。' : '該当する明細がありません。');
     if (data.balances) {
       const list = balances.querySelector('dl');
       list.replaceChildren();

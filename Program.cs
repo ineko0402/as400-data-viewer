@@ -79,7 +79,7 @@ internal sealed partial class Viewer : Form
             using var message = JsonDocument.Parse(e.WebMessageAsJson);
             var request = message.RootElement;
             var action = request.GetProperty("action").GetString();
-            if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "forget-sign-in" or "supplier-code-save" or "supplier-code-import")) a4LandscapeReport = false;
+            if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "forget-sign-in" or "supplier-code-save" or "supplier-code-import" or "master-columns-load" or "master-columns-save")) a4LandscapeReport = false;
             switch (action)
             {
                 case "forget-sign-in":
@@ -104,6 +104,16 @@ internal sealed partial class Viewer : Form
                 case "supplier-master":
                     rows = [];
                     await ShowMasterAsync(action == "customer-master");
+                    break;
+                case "master-columns-load":
+                    await ShowMasterColumnsAsync(request);
+                    break;
+                case "master-columns-save":
+                    await SaveMasterColumnsAsync(request);
+                    break;
+                case "supplier-production-audit":
+                    rows = [];
+                    await ShowUnregisteredProductionCodesAsync();
                     break;
                 case "supplier-code-save":
                 case "supplier-code-import":
@@ -302,13 +312,19 @@ internal sealed partial class Viewer : Form
         return result;
     }
 
+    private static string LocalSettingsPath => Path.Combine(AppContext.BaseDirectory, "appsettings.Local.json");
+
     private static DatabaseSettings ReadSettings()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "appsettings.Local.json");
-        if (!File.Exists(path))
+        if (!File.Exists(LocalSettingsPath))
             throw new InvalidOperationException("appsettings.Local.json にODBCと列の設定を入力してください。");
 
-        var settings = JsonSerializer.Deserialize<DatabaseSettings>(File.ReadAllText(path))
+        return ParseSettings(File.ReadAllText(LocalSettingsPath));
+    }
+
+    private static DatabaseSettings ParseSettings(string json)
+    {
+        var settings = JsonSerializer.Deserialize<DatabaseSettings>(json)
             ?? throw new InvalidOperationException("接続設定が空です。");
         if (string.IsNullOrWhiteSpace(settings.Dsn))
             throw new InvalidOperationException("ODBCデータソース名を指定してください。");

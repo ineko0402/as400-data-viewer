@@ -4,11 +4,14 @@ internal sealed partial class Viewer
 {
     private sealed record MasterSettings(string? CustomerClosingDay, string? CustomerUnavailable,
         string? SupplierTable, Dictionary<string, string>? SupplierColumns,
-        string[]? ExcludedSupplierCodes, Dictionary<string, string>? SupplierManufacturingCodes);
+        string[]? ExcludedSupplierCodes, Dictionary<string, string>? SupplierManufacturingCodes,
+        MasterExtraColumn[]? CustomerExtraColumns, MasterExtraColumn[]? SupplierExtraColumns);
 
     private async Task ShowMasterAsync(bool customer)
     {
-        var result = await WithSignInAsync(credentials => ReadMaster(customer, credentials));
+        var settings = ReadSettings();
+        var extras = MasterExtras(RequireMasters(settings), customer);
+        var result = await WithSignInAsync(credentials => ReadMaster(customer, settings, extras, credentials));
         if (result is null)
         {
             Send(new { error = "サインオンをキャンセルしました。" });
@@ -16,22 +19,25 @@ internal sealed partial class Viewer
         }
 
         rows = result;
-        SendMaster(customer);
+        SendMaster(customer, extras.Select(column => column.Label));
     }
 
-    private void SendMaster(bool customer, string? message = null)
+    private static string[] MasterHeaders(bool customer) =>
+        customer ? ["コード", "社名", "締日"] : ["仕入先コード", "仕入先名", "生産コード"];
+
+    private void SendMaster(bool customer, IEnumerable<string> extraHeaders, string? message = null, bool columnsSaved = false)
     {
-        exportHeaders = customer ? ["コード", "社名", "締日"] : ["コード", "仕入先名", "製造コード"];
+        exportHeaders = [.. MasterHeaders(customer), .. extraHeaders];
         exportName = customer ? "得意先名一覧表" : "仕入先コード一覧";
         a4LandscapeReport = true;
-        Send(new { headers = exportHeaders, rows, master = true, supplierMaster = !customer, message, printTitle = exportName, printGroups = customer ? 8 : 4 });
+        Send(new { headers = exportHeaders, rows, master = true, supplierMaster = !customer, message,
+            columnsSaved, printTitle = exportName, printGroups = customer ? 8 : 4 });
     }
 
-    private static List<string[]> ReadMaster(bool customer, SignIn? signIn)
+    private static List<string[]> ReadMaster(bool customer, DatabaseSettings settings, MasterExtraColumn[] extras, SignIn? signIn)
     {
-        var settings = ReadSettings();
-        var config = settings.Masters ??
-            throw new InvalidOperationException("appsettings.Local.json に Masters の設定を追加してください。");
+        var config = RequireMasters(settings);
+        var selection = string.Concat(extras.Select(column => $", \"{SqlIdentifier(column.Field)}\""));
         var schema = SqlIdentifier(settings.Schema);
         using var connection = CreateConnection(settings.Dsn!, signIn);
         using var command = connection.CreateCommand();
@@ -44,14 +50,14 @@ internal sealed partial class Viewer
             string Column(string key) => ConfiguredColumn(receivables.CustomerColumns, key);
             var status = Column("Status");
             var unavailable = SqlIdentifier(config.CustomerUnavailable);
-            command.CommandText = $"SELECT {Column("Code")}, {Column("Name")}, {SqlIdentifier(config.CustomerClosingDay)} " +
+            command.CommandText = $"SELECT {Column("Code")}, {Column("Name")}, {SqlIdentifier(config.CustomerClosingDay)}{selection} " +
                 $"FROM {schema}.{SqlIdentifier(receivables.CustomerTable)} WHERE {status} = ' ' AND {unavailable} = ' '";
         }
         else
         {
             string Column(string key) => ConfiguredColumn(config.SupplierColumns, key);
             var code = Column("Code");
-            command.CommandText = $"SELECT {code}, {Column("Name")} FROM {schema}.{SqlIdentifier(config.SupplierTable)} " +
+            command.CommandText = $"SELECT {code}, {Column("Name")}{selection} FROM {schema}.{SqlIdentifier(config.SupplierTable)} " +
                 $"WHERE {code} <> ' ' AND {Column("Rank")} = ' '";
         }
 
@@ -69,7 +75,14 @@ internal sealed partial class Viewer
             var name = CellText(reader, 1).Trim().Replace('\uE0BE', '㈲');
             var value = customer ? CellText(reader, 2) : manufacturing!.GetValueOrDefault(code, "");
             if (customer && value == "0") value = "";
-            result.Add([code, name, value]);
+            var start = customer ? 3 : 2;
+            var values = new string[3 + extras.Length];
+            values[0] = code;
+            values[1] = name;
+            values[2] = value;
+            for (var index = 0; index < extras.Length; index++)
+                values[3 + index] = CellText(reader, start + index);
+            result.Add(values);
         }
 
         return result.OrderBy(row => LedgerMonthlyReport.CodeSortKey(row[0]), StringComparer.Ordinal).ToList();

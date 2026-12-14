@@ -1,0 +1,65 @@
+using System.Data.Odbc;
+using System.Globalization;
+
+internal sealed partial class Viewer
+{
+    private async Task ShowUnregisteredProductionCodesAsync()
+    {
+        var result = await WithSignInAsync(ReadUnregisteredProductionCodes);
+        if (result is null)
+        {
+            Send(new { error = "サインオンをキャンセルしました。" });
+            return;
+        }
+
+        rows = result;
+        exportHeaders = ["生産コード", "受注残の明細数", "売掛残の明細数"];
+        exportName = "未登録の生産コード";
+        Send(new { headers = exportHeaders, rows });
+    }
+
+    private static List<string[]> ReadUnregisteredProductionCodes(SignIn? signIn)
+    {
+        var settings = ReadSettings();
+        var schema = SqlIdentifier(settings.Schema);
+        var sources = new[]
+        {
+            (Table: SqlIdentifier(settings.Table), Column: "JZPROD"),
+            (Table: SqlIdentifier(settings.Receivables?.SalesTable ?? "URIKAKE"), Column: "UKPROD")
+        };
+        var registered = ReadManufacturingCodes(settings).Values
+            .Where(code => !string.IsNullOrWhiteSpace(code))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var missing = new SortedDictionary<string, long[]>(StringComparer.OrdinalIgnoreCase);
+        using var connection = CreateConnection(settings.Dsn!, signIn);
+        connection.Open();
+        for (var index = 0; index < sources.Length; index++)
+        {
+            var (table, column) = sources[index];
+            var code = $"TRIM(CAST({column} AS VARCHAR(64)))";
+            using var command = connection.CreateCommand();
+            command.CommandTimeout = 30;
+            command.CommandText = $"SELECT {code}, COUNT_BIG(*) FROM {schema}.{table} " +
+                $"WHERE {code} <> '' GROUP BY {code}";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var value = CellText(reader, 0).Trim();
+                if (value.Length == 0 || registered.Contains(value)) continue;
+                if (!missing.TryGetValue(value, out var counts))
+                {
+                    counts = new long[sources.Length];
+                    missing.Add(value, counts);
+                }
+                counts[index] += Convert.ToInt64(reader.GetValue(1), CultureInfo.InvariantCulture);
+            }
+        }
+
+        return missing.Select(item => new[]
+        {
+            item.Key,
+            item.Value[0].ToString(CultureInfo.InvariantCulture),
+            item.Value[1].ToString(CultureInfo.InvariantCulture)
+        }).ToList();
+    }
+}
