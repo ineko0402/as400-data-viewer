@@ -63,9 +63,8 @@ internal sealed partial class Viewer
 
         var excluded = new HashSet<string>((config.ExcludedSupplierCodes ?? []).Select(code => code.Trim()),
             StringComparer.OrdinalIgnoreCase);
-        var manufacturing = customer ? null : ReadManufacturingCodes(settings);
-
         connection.Open();
+        var manufacturing = customer ? null : ReadManufacturingCodes(settings, connection);
         using var reader = command.ExecuteReader();
         var result = new List<string[]>();
         while (reader.Read())

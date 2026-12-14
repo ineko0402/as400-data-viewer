@@ -1,3 +1,5 @@
+using System.Data.Odbc;
+using System.Text.RegularExpressions;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -23,7 +25,10 @@ internal sealed partial class Viewer
         return result;
     }
 
-    private static Dictionary<string, string> ReadManufacturingCodes(DatabaseSettings settings)
+    private const string InHouseProductionCode = "01";
+    private const string ProductionCodeSeparator = " / ";
+
+    private static Dictionary<string, string> ReadManufacturingCodes(DatabaseSettings settings, OdbcConnection connection)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (code, value) in settings.Masters?.SupplierManufacturingCodes ?? [])
@@ -34,9 +39,59 @@ internal sealed partial class Viewer
             foreach (var item in ParseManufacturingCodes(File.ReadAllText(seed)))
                 result[item.Key] = item.Value;
 
+        foreach (var item in ReadProductionConstants(connection, SqlIdentifier(settings.Schema)))
+            result[item.Key] = item.Value;
+
         foreach (var item in ReadManufacturingOverrides(ManufacturingCodesPath(settings)))
             result[item.Key] = item.Value;
         return result;
+    }
+
+    private static Dictionary<string, string> ReadProductionConstants(OdbcConnection connection, string schema)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandTimeout = 30;
+        command.CommandText = $"SELECT RXBAN, RXDATA FROM {schema}.SRX1800 " +
+            "WHERE RXRECD = 'RX' AND RXJOCD = ' ' AND RXBAN LIKE 'PROD%'";
+        var records = new List<(string Key, string Data)>();
+        try
+        {
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+                records.Add((CellText(reader, 0), CellText(reader, 1)));
+        }
+        catch (OdbcException ex) when (ex.Errors.Cast<OdbcError>().Any(error =>
+            error.SQLState is "42S02" or "42704"))
+        {
+            // Some deployments have only the existing local supplier-code settings.
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        return ParseProductionConstants(records);
+    }
+
+    private static Dictionary<string, string> ParseProductionConstants(IEnumerable<(string Key, string Data)> records)
+    {
+        var matches = new List<(string Production, string Supplier)>();
+        foreach (var (key, data) in records)
+        {
+            if (!Regex.IsMatch(key, @"\APROD[0-9]{2}\z")) continue;
+            var production = key[4..];
+            if (production == InHouseProductionCode) continue;
+
+            // The supplier and report codes are the trailing fields in RXDATA.
+            var fields = Regex.Match(data, @"(?:^|\s)([0-9]{3})\s+[0-9]{2}\s*\z");
+            if (fields.Success) matches.Add((production, fields.Groups[1].Value));
+        }
+
+        return matches.Distinct()
+            .GroupBy(item => item.Production, StringComparer.Ordinal)
+            .Where(group => group.Count() == 1)
+            .SelectMany(group => group)
+            .GroupBy(item => item.Supplier, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key,
+                group => string.Join(ProductionCodeSeparator, group.Select(item => item.Production).Order(StringComparer.Ordinal)),
+                StringComparer.OrdinalIgnoreCase);
     }
 
     private static Dictionary<string, string> ParseManufacturingCodes(string text)
