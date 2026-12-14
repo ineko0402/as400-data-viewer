@@ -103,6 +103,19 @@
   <label>コード・名前 <input id="master-query" type="search"></label>
   <button type="submit">検索</button>
 </form>
+<form id="supplier-code-edit" hidden>
+  <span id="supplier-code-target"></span>
+  <label>製造コード <input name="code" maxlength="64" autocomplete="off"></label>
+  <button>保存</button>
+  <button type="button" id="supplier-code-cancel">キャンセル</button>
+</form>
+<details id="supplier-code-import" hidden>
+  <summary>製造コードを一括取り込み</summary>
+  <form>
+    <label>SRBAN・SRSZのタブ区切り <textarea name="text" required maxlength="100000"></textarea></label>
+    <button>取り込む</button>
+  </form>
+</details>
 <form id="invoice-form" hidden>
   <label>インボイス番号 <input name="number" required></label>
   <label>客先名 <input name="customerName" required></label>

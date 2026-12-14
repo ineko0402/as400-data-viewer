@@ -46,6 +46,7 @@ th { background: #edf3f8; }
 .table-message.is-error td { color: #922e26; }
 th button { background: transparent; border: 0; border-radius: 2px; padding: 0; font-weight: inherit; color: inherit; }
 th[aria-sort] button, th button:hover { color: var(--accent); }
+.supplier-code-button { padding: 1px 5px; color: var(--accent); }
 @media screen {
   body { background: var(--page); }
   .topbar { position: fixed; inset: 0 0 auto; z-index: 5; height: var(--header); background: white; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; padding: 0 22px; font-size: 17px; }

@@ -12,6 +12,7 @@
     <PackageReference Include="ClosedXML" Version="0.105.0" />
     <PackageReference Include="System.Data.Odbc" Version="8.0.0" />
     <None Update="appsettings.Local.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="SupplierManufacturingCodes.Local.tsv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="www\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="RemoveUnusedWebViewWpfReference" BeforeTargets="ResolveAssemblyReferences">

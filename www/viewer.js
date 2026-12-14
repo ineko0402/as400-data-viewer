@@ -1,5 +1,10 @@
 const orderForm = document.querySelector('#orders');
 const lookupForm = document.querySelector('#order-lookup');
+const supplierCodeEdit = document.querySelector('#supplier-code-edit');
+const supplierCodeTarget = document.querySelector('#supplier-code-target');
+const supplierCodeImport = document.querySelector('#supplier-code-import');
+const supplierCodeImportForm = supplierCodeImport.querySelector('form');
+let editingSupplier = '';
 const masterFilter = document.querySelector('#master-filter');
 const masterQuery = document.querySelector('#master-query');
 const masterPrint = document.querySelector('#master-print');
@@ -74,6 +79,9 @@ function setBusy(busy) {
   busyNow = busy;
   ledgerCustomer.disabled = busy;
   masterQuery.disabled = busy;
+  supplierCodeEdit.elements.code.disabled = busy;
+  supplierCodeImportForm.elements.text.disabled = busy;
+  for (const button of body.querySelectorAll('.supplier-code-button')) button.disabled = busy;
   ledgerText.disabled = busy;
   for (const input of document.querySelectorAll('.invoice-select input, #invoice-form input')) input.disabled = busy;
   for (const button of controls) {
@@ -313,6 +321,9 @@ for (const button of navigation.querySelectorAll('button')) {
     const ledger = currentView === 'ledger';
     const master = ['customers', 'suppliers'].includes(currentView);
     masterFilter.hidden = !master;
+    supplierCodeEdit.hidden = true;
+    supplierCodeImport.hidden = true;
+    supplierCodeImport.open = false;
     masterTerm = '';
     masterQuery.value = '';
     orderForm.hidden = currentView !== "orders";
@@ -577,6 +588,21 @@ function renderMasterRows() {
       value.normalize('NFKC').toLocaleLowerCase('ja-JP').includes(term))) continue;
     const row = makeRow('td', values);
     row.dataset.index = index;
+    if (ordinaryRows.supplierMaster) {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'supplier-code-button';
+      edit.textContent = values[2] || '編集';
+      edit.setAttribute('aria-label', values[0] + ' ' + values[1] + 'の製造コードを編集');
+      edit.onclick = () => {
+        editingSupplier = values[0];
+        supplierCodeTarget.textContent = values[0] + ' ' + values[1];
+        supplierCodeEdit.elements.code.value = values[2];
+        supplierCodeEdit.hidden = false;
+        supplierCodeEdit.elements.code.focus();
+      };
+      row.cells[2].replaceChildren(edit);
+    }
     fragment.append(row);
     matches++;
   }
@@ -626,6 +652,25 @@ masterFilter.addEventListener('submit', event => {
   results.scrollTop = 0;
   renderMasterRows();
   setBusy(false);
+});
+
+document.querySelector('#supplier-code-cancel').addEventListener('click', () => {
+  supplierCodeEdit.hidden = true;
+  masterQuery.focus();
+});
+
+supplierCodeEdit.addEventListener('submit', event => {
+  event.preventDefault();
+  if (busyNow) return;
+  setBusy(true);
+  host.postMessage({ action: 'supplier-code-save', supplier: editingSupplier, code: supplierCodeEdit.elements.code.value });
+});
+
+supplierCodeImportForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (busyNow || !window.confirm('入力した製造コードを一覧に反映しますか？')) return;
+  setBusy(true);
+  host.postMessage({ action: 'supplier-code-import', text: supplierCodeImportForm.elements.text.value });
 });
 
 function updateInvoicePreview() {
@@ -894,9 +939,16 @@ host.addEventListener('message', ({ data }) => {
     }
     body.replaceChildren(fragment);
     if (data.master) {
+      supplierCodeImport.hidden = !data.supplierMaster;
+      if (data.supplierMaster && data.message) {
+        supplierCodeEdit.hidden = true;
+        supplierCodeImport.open = false;
+        supplierCodeImportForm.reset();
+      }
       prepareMasterPrint(data);
       renderMasterRows();
       setBusy(false);
+      if (data.supplierMaster && data.message) masterQuery.focus();
       return;
     }
     if (ordinaryRows) sortOrdinaryTable(data.headers);

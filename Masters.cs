@@ -16,10 +16,15 @@ internal sealed partial class Viewer
         }
 
         rows = result;
+        SendMaster(customer);
+    }
+
+    private void SendMaster(bool customer, string? message = null)
+    {
         exportHeaders = customer ? ["コード", "社名", "締日"] : ["コード", "仕入先名", "製造コード"];
         exportName = customer ? "得意先名一覧表" : "仕入先コード一覧";
         a4LandscapeReport = true;
-        Send(new { headers = exportHeaders, rows, master = true, printTitle = exportName, printGroups = customer ? 8 : 4 });
+        Send(new { headers = exportHeaders, rows, master = true, supplierMaster = !customer, message, printTitle = exportName, printGroups = customer ? 8 : 4 });
     }
 
     private static List<string[]> ReadMaster(bool customer, SignIn? signIn)
@@ -52,9 +57,7 @@ internal sealed partial class Viewer
 
         var excluded = new HashSet<string>((config.ExcludedSupplierCodes ?? []).Select(code => code.Trim()),
             StringComparer.OrdinalIgnoreCase);
-        var manufacturing = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (code, value) in config.SupplierManufacturingCodes ?? [])
-            manufacturing[code.Trim()] = value.Trim();
+        var manufacturing = customer ? null : ReadManufacturingCodes(settings);
 
         connection.Open();
         using var reader = command.ExecuteReader();
@@ -64,7 +67,7 @@ internal sealed partial class Viewer
             var code = CellText(reader, 0).Trim();
             if (!customer && excluded.Contains(code)) continue;
             var name = CellText(reader, 1).Trim().Replace('\uE0BE', '㈲');
-            var value = customer ? CellText(reader, 2) : manufacturing.GetValueOrDefault(code, "");
+            var value = customer ? CellText(reader, 2) : manufacturing!.GetValueOrDefault(code, "");
             if (customer && value == "0") value = "";
             result.Add([code, name, value]);
         }
