@@ -114,6 +114,6 @@ internal sealed partial class Viewer
 
         foreach (var row in rows)
             if (changes.TryGetValue(row[0], out var code)) row[2] = code;
-        SendMaster(false, import ? $"{changes.Count:N0}件の生産コードを取り込みました。" : "生産コードを保存しました。");
+        SendMaster(false, exportHeaders.Skip(3), import ? $"{changes.Count:N0}件の生産コードを取り込みました。" : "生産コードを保存しました。");
     }
 }

@@ -7,6 +7,13 @@ const supplierCodeTarget = document.querySelector('#supplier-code-target');
 const supplierCodeImport = document.querySelector('#supplier-code-import');
 const supplierCodeImportForm = supplierCodeImport.querySelector('form');
 let editingSupplier = '';
+const masterColumns = document.querySelector('#master-columns');
+const masterColumnsForm = masterColumns.querySelector('form');
+const masterColumnsLoad = document.querySelector('#master-columns-load');
+const masterColumnsSave = document.querySelector('#master-columns-save');
+const masterColumnsSource = document.querySelector('#master-columns-source');
+const masterColumnList = masterColumns.querySelector('.master-column-list');
+let masterColumnsLoaded = false;
 const masterFilter = document.querySelector('#master-filter');
 const masterQuery = document.querySelector('#master-query');
 const masterPrint = document.querySelector('#master-print');
@@ -82,6 +89,8 @@ function setBusy(busy) {
   busyNow = busy;
   ledgerCustomer.disabled = busy;
   masterQuery.disabled = busy;
+  masterColumnsForm.elements.filter.disabled = busy || !masterColumnsLoaded;
+  for (const input of masterColumnList.querySelectorAll('input')) input.disabled = busy;
   supplierCodeEdit.elements.code.disabled = busy;
   supplierCodeImportForm.elements.text.disabled = busy;
   for (const button of body.querySelectorAll('.supplier-code-button')) button.disabled = busy;
@@ -93,6 +102,7 @@ function setBusy(busy) {
     button.disabled = busy || (Boolean(button.dataset.action) && !hasRows && !fullMasterOutput) ||
       (button === ledgerSave && !ledgerPreviewReady);
   }
+  masterColumnsSave.disabled = busy || !masterColumnsLoaded;
   invoiceForm.querySelector('button').disabled = busy || selectedSales.length === 0;
   for (const input of settlement.querySelectorAll('input, select')) input.disabled = busy;
   for (const input of body.querySelectorAll('.payment-select input')) {
@@ -326,6 +336,7 @@ for (const button of navigation.querySelectorAll('button')) {
     const master = ['customers', 'suppliers'].includes(currentView);
     supplierTabs.hidden = currentView !== 'suppliers';
     masterFilter.hidden = !master;
+    resetMasterColumns(!master);
     supplierCodeEdit.hidden = true;
     supplierCodeImport.hidden = true;
     supplierCodeImport.open = false;
@@ -409,6 +420,7 @@ function selectSupplierTab(tab) {
   supplierTab = tab;
   const audit = tab === 'audit';
   masterFilter.hidden = audit;
+  resetMasterColumns(audit);
   supplierCodeEdit.hidden = true;
   supplierCodeImport.hidden = true;
   supplierCodeImport.open = false;
@@ -659,7 +671,7 @@ function prepareMasterPrint(data) {
     const table = document.createElement('table');
     const header = table.createTHead();
     const detail = table.createTBody();
-    header.append(makeRow('th', data.headers));
+    header.append(makeRow('th', data.headers.slice(0, 3)));
     for (const values of data.rows.slice(group * perGroup, (group + 1) * perGroup)) {
       const [code, name, extra] = values;
       detail.append(makeRow('td', [code, data.printGroups === 8 ? Array.from(name).slice(0, 20).join('') : name, extra]));
@@ -677,6 +689,71 @@ function setMasterPrintTime() {
   time.textContent = dateText(now).replaceAll('-', '/') + ' ' +
     new Intl.DateTimeFormat('ja-JP', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
 }
+
+function resetMasterColumns(hidden) {
+  masterColumns.hidden = hidden;
+  masterColumns.open = false;
+  masterColumnsLoaded = false;
+  masterColumnsForm.reset();
+  masterColumnsSource.hidden = true;
+  masterColumnList.hidden = true;
+  masterColumnList.replaceChildren();
+}
+
+function renderMasterColumns(data) {
+  const configured = new Map(data.configuredColumns.map(({ field, label }) => [field, label]));
+  const catalog = new Map(data.masterColumns.map(column => [column.field, column]));
+  const ordered = new Set([...configured.keys(), ...catalog.keys()]);
+  const fragment = document.createDocumentFragment();
+  for (const field of ordered) {
+    const { description = '', type = '' } = catalog.get(field) ?? {};
+    const row = document.createElement('div');
+    const choice = document.createElement('label');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.value = field;
+    check.checked = configured.has(field);
+    const info = document.createElement('span');
+    info.textContent = [field, description, type].filter(Boolean).join(' / ');
+    const label = document.createElement('input');
+    label.type = 'text';
+    label.value = configured.get(field) ?? (description || field);
+    label.hidden = !check.checked;
+    label.setAttribute('aria-label', field + 'の表示名');
+    check.addEventListener('change', () => { label.hidden = !check.checked; });
+    row.dataset.search = normalizeCustomerTerm(info.textContent + ' ' + label.value);
+    choice.append(check, info);
+    row.append(choice, label);
+    fragment.append(row);
+  }
+  masterColumnList.replaceChildren(fragment);
+  masterColumnList.hidden = false;
+  masterColumnsSource.textContent = data.table;
+  masterColumnsSource.hidden = false;
+  masterColumnsLoaded = true;
+  masterColumnsForm.elements.filter.value = '';
+}
+
+masterColumnsForm.elements.filter.addEventListener('input', event => {
+  const term = normalizeCustomerTerm(event.target.value);
+  for (const row of masterColumnList.children) row.hidden = !row.dataset.search.includes(term);
+});
+
+masterColumnsLoad.addEventListener('click', () => {
+  if (busyNow) return;
+  status.textContent = 'AS400の項目を読み込み中…';
+  setBusy(true);
+  host.postMessage({ action: 'master-columns-load', masterType: currentView });
+});
+
+masterColumnsForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (busyNow || !masterColumnsLoaded) return;
+  const columns = [...masterColumnList.querySelectorAll('input[type=checkbox]:checked')]
+    .map(check => ({ field: check.value, label: check.closest('label').nextElementSibling.value.trim() }));
+  setBusy(true);
+  host.postMessage({ action: 'master-columns-save', masterType: currentView, columns });
+});
 
 masterFilter.addEventListener('submit', event => {
   event.preventDefault();
@@ -919,6 +996,12 @@ host.addEventListener('message', ({ data }) => {
     showTableMessage(data.error, true);
     renderFilterChips();
   }
+  if (data.masterColumns) {
+    renderMasterColumns(data);
+    setBusy(false);
+    masterColumnsForm.elements.filter.focus();
+    return;
+  }
   if (data.invoiceSaved) {
     invoiceForm.elements.number.value = '';
     invoiceForm.elements.shipment.value = '';
@@ -973,7 +1056,8 @@ host.addEventListener('message', ({ data }) => {
     body.replaceChildren(fragment);
     if (data.master) {
       supplierCodeImport.hidden = !data.supplierMaster;
-      if (data.supplierMaster && data.message) {
+      if (data.columnsSaved) resetMasterColumns(false);
+      if (data.supplierMaster && data.message && !data.columnsSaved) {
         supplierCodeEdit.hidden = true;
         supplierCodeImport.open = false;
         supplierCodeImportForm.reset();
@@ -981,7 +1065,8 @@ host.addEventListener('message', ({ data }) => {
       prepareMasterPrint(data);
       renderMasterRows();
       setBusy(false);
-      if (data.supplierMaster && data.message) masterQuery.focus();
+      if (data.columnsSaved) masterColumns.querySelector('summary').focus();
+      else if (data.supplierMaster && data.message) masterQuery.focus();
       return;
     }
     if (ordinaryRows) sortOrdinaryTable(data.headers);

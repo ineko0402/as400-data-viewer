@@ -107,6 +107,16 @@
   <label>コード・名前 <input id="master-query" type="search"></label>
   <button type="submit">検索</button>
 </form>
+<details id="master-columns" hidden>
+  <summary>表示項目の設定</summary>
+  <form>
+    <button type="button" id="master-columns-load">AS400の項目を読み込む</button>
+    <label>項目名・説明 <input name="filter" type="search" disabled></label>
+    <button type="submit" id="master-columns-save" disabled>表示項目を保存</button>
+  </form>
+  <p id="master-columns-source" hidden></p>
+  <div class="master-column-list" hidden></div>
+</details>
 <form id="supplier-code-edit" hidden>
   <span id="supplier-code-target"></span>
   <label>生産コード <input name="code" maxlength="64" autocomplete="off"></label>
