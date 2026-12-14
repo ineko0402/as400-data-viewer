@@ -4,7 +4,7 @@ internal sealed partial class Viewer
 {
     private sealed record MasterSettings(string? CustomerClosingDay, string? CustomerUnavailable,
         string? SupplierTable, Dictionary<string, string>? SupplierColumns,
-        string[]? ExcludedSupplierCodes, Dictionary<string, string>? SupplierManufacturingCodes,
+        string[]? SupplierPrintExcludedCodes, Dictionary<string, string>? SupplierManufacturingCodes,
         MasterExtraColumn[]? CustomerExtraColumns, MasterExtraColumn[]? SupplierExtraColumns);
 
     private async Task ShowMasterAsync(bool customer)
@@ -31,7 +31,7 @@ internal sealed partial class Viewer
         exportName = customer ? "得意先名一覧表" : "仕入先コード一覧";
         a4LandscapeReport = true;
         Send(new { headers = exportHeaders, rows, master = true, supplierMaster = !customer, message,
-            columnsSaved, printTitle = exportName, printGroups = customer ? 8 : 4 });
+            columnsSaved, printExcluded = customer ? [] : ReadSupplierPrintExclusions(ReadSettings()), printTitle = exportName, printGroups = customer ? 8 : 4 });
     }
 
     private static List<string[]> ReadMaster(bool customer, DatabaseSettings settings, MasterExtraColumn[] extras, SignIn? signIn)
@@ -61,8 +61,6 @@ internal sealed partial class Viewer
                 $"WHERE {code} <> ' ' AND {Column("Rank")} = ' '";
         }
 
-        var excluded = new HashSet<string>((config.ExcludedSupplierCodes ?? []).Select(code => code.Trim()),
-            StringComparer.OrdinalIgnoreCase);
         connection.Open();
         var manufacturing = customer ? null : ReadManufacturingCodes(settings, connection);
         using var reader = command.ExecuteReader();
@@ -70,7 +68,6 @@ internal sealed partial class Viewer
         while (reader.Read())
         {
             var code = CellText(reader, 0).Trim();
-            if (!customer && excluded.Contains(code)) continue;
             var name = CellText(reader, 1).Trim().Replace('\uE0BE', '㈲');
             var value = customer ? CellText(reader, 2) : manufacturing!.GetValueOrDefault(code, "");
             if (customer && value == "0") value = "";

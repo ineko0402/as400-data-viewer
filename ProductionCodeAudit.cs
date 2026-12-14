@@ -3,9 +3,9 @@ using System.Globalization;
 
 internal sealed partial class Viewer
 {
-    private async Task ShowUnregisteredProductionCodesAsync()
+    private async Task ShowUnregisteredProductionCodesAsync(bool refresh)
     {
-        var result = await WithSignInAsync(ReadUnregisteredProductionCodes);
+        var result = await WithSignInAsync(signIn => ReadUnregisteredProductionCodes(signIn, refresh));
         if (result is null)
         {
             Send(new { error = "サインオンをキャンセルしました。" });
@@ -15,10 +15,10 @@ internal sealed partial class Viewer
         rows = result;
         exportHeaders = ["生産コード", "受注残の明細数", "売掛残の明細数"];
         exportName = "未登録の生産コード";
-        Send(new { headers = exportHeaders, rows });
+        Send(new { headers = exportHeaders, rows, message = refresh ? "SRX1800を再取得し、照合しました。" : null });
     }
 
-    private static List<string[]> ReadUnregisteredProductionCodes(SignIn? signIn)
+    private static List<string[]> ReadUnregisteredProductionCodes(SignIn? signIn, bool refresh)
     {
         var settings = ReadSettings();
         var schema = SqlIdentifier(settings.Schema);
@@ -30,7 +30,7 @@ internal sealed partial class Viewer
         var missing = new SortedDictionary<string, long[]>(StringComparer.OrdinalIgnoreCase);
         using var connection = CreateConnection(settings.Dsn!, signIn);
         connection.Open();
-        var registered = ReadManufacturingCodes(settings, connection).Values
+        var registered = ReadManufacturingCodes(settings, connection, requireConstants: refresh).Values
             .SelectMany(value => value.Split(ProductionCodeSeparator, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             .Select(NormalizeProductionCode)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);

@@ -80,7 +80,7 @@ internal sealed partial class Viewer : Form
             using var message = JsonDocument.Parse(e.WebMessageAsJson);
             var request = message.RootElement;
             action = request.GetProperty("action").GetString();
-            if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "forget-sign-in" or "supplier-code-save" or "supplier-code-import" or "master-columns-load" or "master-columns-save")) a4LandscapeReport = false;
+            if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "forget-sign-in" or "supplier-code-save" or "supplier-print-save" or "master-columns-load" or "master-columns-save")) a4LandscapeReport = false;
             switch (action)
             {
                 case "forget-sign-in":
@@ -106,6 +106,9 @@ internal sealed partial class Viewer : Form
                     rows = [];
                     await ShowMasterAsync(action == "customer-master");
                     break;
+                case "supplier-print-save":
+                    SaveSupplierPrintExclusions(request);
+                    break;
                 case "master-columns-load":
                     await ShowMasterColumnsAsync(request);
                     break;
@@ -113,12 +116,12 @@ internal sealed partial class Viewer : Form
                     await SaveMasterColumnsAsync(request);
                     break;
                 case "supplier-production-audit":
+                case "supplier-production-refresh":
                     rows = [];
-                    await ShowUnregisteredProductionCodesAsync();
+                    await ShowUnregisteredProductionCodesAsync(action == "supplier-production-refresh");
                     break;
                 case "supplier-code-save":
-                case "supplier-code-import":
-                    SaveManufacturingCodes(request, action == "supplier-code-import");
+                    SaveManufacturingCodes(request);
                     break;
                 case "receivables":
                     rows = [];
@@ -188,7 +191,7 @@ internal sealed partial class Viewer : Form
                 "master-columns-save" => "マスターの表示項目の保存",
                 "customer-master" => "得意先マスターの表示",
                 "supplier-master" => "仕入先マスターの表示",
-                "supplier-production-audit" => "未登録の生産コードの集計",
+                "supplier-production-audit" or "supplier-production-refresh" => "未登録の生産コードの集計",
                 _ => null
             };
             Send(new { error = operation is null ? "数値が処理できる範囲を超えています。"

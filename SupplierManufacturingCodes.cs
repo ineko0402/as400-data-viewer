@@ -28,7 +28,7 @@ internal sealed partial class Viewer
     private const string InHouseProductionCode = "01";
     private const string ProductionCodeSeparator = " / ";
 
-    private static Dictionary<string, string> ReadManufacturingCodes(DatabaseSettings settings, OdbcConnection connection)
+    private static Dictionary<string, string> ReadManufacturingCodes(DatabaseSettings settings, OdbcConnection connection, bool requireConstants = false)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (code, value) in settings.Masters?.SupplierManufacturingCodes ?? [])
@@ -39,7 +39,7 @@ internal sealed partial class Viewer
             foreach (var item in ParseManufacturingCodes(File.ReadAllText(seed)))
                 result[item.Key] = item.Value;
 
-        foreach (var item in ReadProductionConstants(connection, SqlIdentifier(settings.Schema)))
+        foreach (var item in ReadProductionConstants(connection, SqlIdentifier(settings.Schema), requireConstants))
             result[item.Key] = item.Value;
 
         foreach (var item in ReadManufacturingOverrides(ManufacturingCodesPath(settings)))
@@ -47,7 +47,7 @@ internal sealed partial class Viewer
         return result;
     }
 
-    private static Dictionary<string, string> ReadProductionConstants(OdbcConnection connection, string schema)
+    private static Dictionary<string, string> ReadProductionConstants(OdbcConnection connection, string schema, bool required)
     {
         using var command = connection.CreateCommand();
         command.CommandTimeout = 30;
@@ -60,7 +60,7 @@ internal sealed partial class Viewer
             while (reader.Read())
                 records.Add((CellText(reader, 0), CellText(reader, 1)));
         }
-        catch (OdbcException ex) when (ex.Errors.Cast<OdbcError>().Any(error =>
+        catch (OdbcException ex) when (!required && ex.Errors.Cast<OdbcError>().Any(error =>
             error.SQLState is "42S02" or "42704"))
         {
             // Some deployments have only the existing local supplier-code settings.
@@ -126,35 +126,23 @@ internal sealed partial class Viewer
             throw new ArgumentException("仕入先コードと生産コードは64文字以内で指定してください。");
     }
 
-    private void SaveManufacturingCodes(JsonElement request, bool import)
+    private void SaveManufacturingCodes(JsonElement request)
     {
         if (exportName != "仕入先コード一覧")
             throw new InvalidOperationException("仕入先マスターを開いてから生産コードを編集してください。");
 
-        Dictionary<string, string> changes;
-        if (import)
-        {
-            var text = request.GetProperty("text").GetString() ?? "";
-            if (text.Length > 100000) throw new ArgumentException("取り込めるテキストは10万文字までです。");
-            changes = ParseManufacturingCodes(text);
-            if (changes.Count == 0) throw new ArgumentException("取り込める生産コードがありません。");
-        }
-        else
-        {
-            var supplier = request.GetProperty("supplier").GetString()?.Trim() ?? "";
-            var code = request.GetProperty("code").GetString()?.Trim() ?? "";
-            ValidateManufacturingCode(supplier, code);
-            if (!rows.Any(row => string.Equals(row[0], supplier, StringComparison.OrdinalIgnoreCase)))
-                throw new ArgumentException("一覧にある仕入先を選んでください。");
-            changes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [supplier] = code };
-        }
+        var supplier = request.GetProperty("supplier").GetString()?.Trim() ?? "";
+        var code = request.GetProperty("code").GetString()?.Trim() ?? "";
+        ValidateManufacturingCode(supplier, code);
+        if (!rows.Any(row => string.Equals(row[0], supplier, StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("一覧にある仕入先を選んでください。");
 
         var path = ManufacturingCodesPath(ReadSettings());
         Directory.CreateDirectory(LedgerDirectory);
         using (File.Open(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
             var saved = ReadManufacturingOverrides(path);
-            foreach (var item in changes) saved[item.Key] = item.Value;
+            saved[supplier] = code;
             var temp = path + ".tmp";
             try
             {
@@ -168,7 +156,7 @@ internal sealed partial class Viewer
         }
 
         foreach (var row in rows)
-            if (changes.TryGetValue(row[0], out var code)) row[2] = code;
-        SendMaster(false, exportHeaders.Skip(3), import ? $"{changes.Count:N0}件の生産コードを取り込みました。" : "生産コードを保存しました。");
+            if (string.Equals(row[0], supplier, StringComparison.OrdinalIgnoreCase)) row[2] = code;
+        SendMaster(false, exportHeaders.Skip(3), "生産コードを保存しました。");
     }
 }

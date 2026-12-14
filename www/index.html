@@ -66,6 +66,7 @@
 </div>
 <div id="supplier-tabs" class="tabs" role="tablist" aria-label="仕入先マスター" hidden>
   <button type="button" role="tab" id="tab-supplier-list" aria-controls="result-panel" aria-selected="true" data-tab="list">仕入先一覧</button>
+  <button type="button" role="tab" id="tab-supplier-print" aria-controls="result-panel" aria-selected="false" data-tab="print" tabindex="-1">印刷対象の設定</button>
   <button type="button" role="tab" id="tab-supplier-audit" aria-controls="result-panel" aria-selected="false" data-tab="audit" tabindex="-1">未登録の生産コード</button>
 </div>
 <div id="ledger-tabs" class="tabs" role="tablist" aria-label="未入金台帳" hidden>
@@ -123,13 +124,11 @@
   <button>保存</button>
   <button type="button" id="supplier-code-cancel">キャンセル</button>
 </form>
-<details id="supplier-code-import" hidden>
-  <summary>生産コードを一括取り込み</summary>
-  <form>
-    <label>仕入先コード・生産コードのタブ区切り <textarea name="text" required maxlength="100000"></textarea></label>
-    <button>取り込む</button>
-  </form>
-</details>
+<section id="supplier-print-settings" hidden>
+  <span id="supplier-print-count" aria-live="polite"></span>
+  <button type="button" id="supplier-print-save" disabled>印刷対象を保存</button>
+</section>
+<button type="button" id="supplier-audit-refresh" hidden>SRX1800を再取得</button>
 <form id="invoice-form" hidden>
   <label>インボイス番号 <input name="number" required></label>
   <label>客先名 <input name="customerName" required></label>

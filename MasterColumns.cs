@@ -148,6 +148,14 @@ internal sealed partial class Viewer
         var root = JsonNode.Parse(snapshot)!.AsObject();
         root["Masters"]![customer ? "CustomerExtraColumns" : "SupplierExtraColumns"] =
             JsonSerializer.SerializeToNode(extras);
+        ReplaceLocalSettings(snapshot, root);
+
+        rows = result;
+        SendMaster(customer, extras.Select(column => column.Label), "表示項目を保存しました。", columnsSaved: true);
+    }
+
+    private static void ReplaceLocalSettings(string snapshot, JsonObject root)
+    {
         using (File.Open(LocalSettingsPath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
             if (!string.Equals(File.ReadAllText(LocalSettingsPath), snapshot, StringComparison.Ordinal))
@@ -168,8 +176,5 @@ internal sealed partial class Viewer
                 if (File.Exists(temp)) File.Delete(temp);
             }
         }
-
-        rows = result;
-        SendMaster(customer, extras.Select(column => column.Label), "表示項目を保存しました。", columnsSaved: true);
     }
 }

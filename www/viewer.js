@@ -4,8 +4,12 @@ const supplierTabs = document.querySelector('#supplier-tabs');
 let supplierTab = 'list';
 const supplierCodeEdit = document.querySelector('#supplier-code-edit');
 const supplierCodeTarget = document.querySelector('#supplier-code-target');
-const supplierCodeImport = document.querySelector('#supplier-code-import');
-const supplierCodeImportForm = supplierCodeImport.querySelector('form');
+const supplierPrintSettings = document.querySelector('#supplier-print-settings');
+const supplierPrintCount = document.querySelector('#supplier-print-count');
+const supplierPrintSave = document.querySelector('#supplier-print-save');
+const supplierAuditRefresh = document.querySelector('#supplier-audit-refresh');
+let printExclusions = new Set();
+let supplierPrintDirty = false;
 let editingSupplier = '';
 const masterColumns = document.querySelector('#master-columns');
 const masterColumnsForm = masterColumns.querySelector('form');
@@ -92,17 +96,18 @@ function setBusy(busy) {
   masterColumnsForm.elements.filter.disabled = busy || !masterColumnsLoaded;
   for (const input of masterColumnList.querySelectorAll('input')) input.disabled = busy || input.hasAttribute('data-fixed');
   supplierCodeEdit.elements.code.disabled = busy;
-  supplierCodeImportForm.elements.text.disabled = busy;
+  for (const field of body.querySelectorAll('.supplier-print-exclusion')) field.disabled = busy;
   for (const button of body.querySelectorAll('.supplier-code-button')) button.disabled = busy;
   ledgerText.disabled = busy;
   for (const input of document.querySelectorAll('.invoice-select input, #invoice-form input')) input.disabled = busy;
   for (const button of controls) {
-    const fullMasterOutput = ordinaryRows?.master && ordinaryRows.rows.length > 0 &&
-      ['pdf', 'print'].includes(button.dataset.action);
-    button.disabled = busy || (Boolean(button.dataset.action) && !hasRows && !fullMasterOutput) ||
-      (button === ledgerSave && !ledgerPreviewReady);
+    const masterPrintAction = ordinaryRows?.master && ['pdf', 'print'].includes(button.dataset.action);
+    const exportDisabled = Boolean(button.dataset.action) && (masterPrintAction
+      ? !ordinaryRows.printRows?.length : !hasRows);
+    button.disabled = busy || exportDisabled || (button === ledgerSave && !ledgerPreviewReady);
   }
   masterColumnsSave.disabled = busy || !masterColumnsLoaded;
+  supplierPrintSave.disabled = busy || !supplierPrintDirty;
   invoiceForm.querySelector('button').disabled = busy || selectedSales.length === 0;
   for (const input of settlement.querySelectorAll('input, select')) input.disabled = busy;
   for (const input of body.querySelectorAll('.payment-select input')) {
@@ -324,6 +329,7 @@ matchMedia('(max-width:720px)').addEventListener('change', () => setDrawer(false
 
 for (const button of navigation.querySelectorAll('button')) {
   button.addEventListener('click', () => {
+    if (!canLeaveSupplierPrint()) return;
     currentView = button.dataset.view;
     for (const item of navigation.querySelectorAll('button')) item.removeAttribute('aria-current');
     button.setAttribute('aria-current', 'page');
@@ -338,8 +344,9 @@ for (const button of navigation.querySelectorAll('button')) {
     masterFilter.hidden = !master;
     resetMasterColumns(!master);
     supplierCodeEdit.hidden = true;
-    supplierCodeImport.hidden = true;
-    supplierCodeImport.open = false;
+    supplierPrintSettings.hidden = true;
+    supplierAuditRefresh.hidden = true;
+    supplierPrintDirty = false;
     masterTerm = '';
     masterQuery.value = '';
     orderForm.hidden = currentView !== "orders";
@@ -420,10 +427,11 @@ function selectSupplierTab(tab) {
   supplierTab = tab;
   const audit = tab === 'audit';
   masterFilter.hidden = audit;
-  resetMasterColumns(audit);
+  resetMasterColumns(tab !== 'list');
   supplierCodeEdit.hidden = true;
-  supplierCodeImport.hidden = true;
-  supplierCodeImport.open = false;
+  supplierAuditRefresh.hidden = !audit;
+  supplierPrintSettings.hidden = true;
+  supplierPrintDirty = false;
   if (!audit) masterQuery.value = masterTerm;
   resultPanel.setAttribute('role', 'tabpanel');
   for (const button of supplierTabs.querySelectorAll('[role=tab]')) {
@@ -436,7 +444,9 @@ function selectSupplierTab(tab) {
 }
 
 for (const button of supplierTabs.querySelectorAll('[role=tab]')) {
-  button.addEventListener('click', () => selectSupplierTab(button.dataset.tab));
+  button.addEventListener('click', () => {
+    if (button.dataset.tab !== supplierTab && canLeaveSupplierPrint()) selectSupplierTab(button.dataset.tab);
+  });
 }
 
 
@@ -624,6 +634,19 @@ payableForm.addEventListener('submit', event => {
   search({ action: 'payables', ...values });
 });
 
+function canLeaveSupplierPrint() {
+  return !supplierPrintDirty || window.confirm('保存していない印刷対象の変更を破棄しますか？');
+}
+
+function updateSupplierPrintCount() {
+  const excluded = ordinaryRows.rows.filter(row => printExclusions.has(row[0])).length;
+  supplierPrintCount.textContent = '印刷対象 ' + integerFormat.format(ordinaryRows.rows.length - excluded) +
+    '件 ／ 対象外 ' + integerFormat.format(excluded) + '件';
+  const saved = ordinaryRows.printExcluded ?? [];
+  supplierPrintDirty = saved.length !== printExclusions.size || saved.some(code => !printExclusions.has(code));
+  supplierPrintSave.disabled = busyNow || !supplierPrintDirty;
+}
+
 function renderMasterRows() {
   const term = masterTerm.normalize('NFKC').toLocaleLowerCase('ja-JP');
   const fragment = document.createDocumentFragment();
@@ -633,7 +656,19 @@ function renderMasterRows() {
       value.normalize('NFKC').toLocaleLowerCase('ja-JP').includes(term))) continue;
     const row = makeRow('td', values);
     row.dataset.index = index;
-    if (ordinaryRows.supplierMaster) {
+    if (ordinaryRows.supplierMaster && supplierTab === 'print') {
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.className = 'supplier-print-exclusion';
+      checkbox.checked = printExclusions.has(values[0]);
+      checkbox.setAttribute('aria-label', values[0] + ' ' + values[1] + 'を印刷対象外にする');
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) printExclusions.add(values[0]);
+        else printExclusions.delete(values[0]);
+        updateSupplierPrintCount();
+      });
+      row.insertCell().append(checkbox);
+    } else if (ordinaryRows.supplierMaster) {
       const edit = document.createElement('button');
       edit.type = 'button';
       edit.className = 'supplier-code-button';
@@ -653,8 +688,8 @@ function renderMasterRows() {
   }
   body.replaceChildren(fragment);
   sortOrdinaryTable(ordinaryRows.headers);
-  hasRows = matches > 0;
-  if (!hasRows) showTableMessage('該当する明細がありません。');
+  hasRows = matches > 0 && !(ordinaryRows.supplierMaster && supplierTab === 'print');
+  if (matches === 0) showTableMessage('該当する明細がありません。');
   summary.textContent = integerFormat.format(matches) + '件';
   renderFilterChips();
 }
@@ -663,7 +698,7 @@ function prepareMasterPrint(data) {
   masterPrint.querySelector('h1').textContent = data.printTitle;
   const block = masterPrint.querySelector('.master-print-columns');
   block.replaceChildren();
-  const perGroup = Math.ceil(data.rows.length / data.printGroups);
+  const perGroup = Math.ceil(data.printRows.length / data.printGroups);
   masterPrint.style.setProperty('--master-columns', data.printGroups);
   masterPrint.style.setProperty('--master-print-scale', String(Math.min(1, 55 / Math.max(perGroup, 1))));
   masterPrint.classList.toggle('is-customer', data.printGroups === 8);
@@ -672,7 +707,7 @@ function prepareMasterPrint(data) {
     const header = table.createTHead();
     const detail = table.createTBody();
     header.append(makeRow('th', data.headers.slice(0, 3)));
-    for (const values of data.rows.slice(group * perGroup, (group + 1) * perGroup)) {
+    for (const values of data.printRows.slice(group * perGroup, (group + 1) * perGroup)) {
       const [code, name, extra] = values;
       detail.append(makeRow('td', [code, data.printGroups === 8 ? Array.from(name).slice(0, 20).join('') : name, extra]));
     }
@@ -781,11 +816,15 @@ supplierCodeEdit.addEventListener('submit', event => {
   host.postMessage({ action: 'supplier-code-save', supplier: editingSupplier, code: supplierCodeEdit.elements.code.value });
 });
 
-supplierCodeImportForm.addEventListener('submit', event => {
-  event.preventDefault();
-  if (busyNow || !window.confirm('入力した生産コードを一覧に反映しますか？')) return;
+supplierPrintSave.addEventListener('click', () => {
+  if (busyNow || !supplierPrintDirty) return;
+  const excluded = [...new Set(ordinaryRows.rows.map(row => row[0]))].filter(code => printExclusions.has(code));
   setBusy(true);
-  host.postMessage({ action: 'supplier-code-import', text: supplierCodeImportForm.elements.text.value });
+  host.postMessage({ action: 'supplier-print-save', excluded });
+});
+
+supplierAuditRefresh.addEventListener('click', () => {
+  if (!busyNow) search({ action: 'supplier-production-refresh' });
 });
 
 function updateInvoicePreview() {
@@ -1060,14 +1099,23 @@ host.addEventListener('message', ({ data }) => {
     }
     body.replaceChildren(fragment);
     if (data.master) {
-      supplierCodeImport.hidden = !data.supplierMaster;
+      const printSettings = data.supplierMaster && supplierTab === 'print';
+      const excluded = new Set((data.printExcluded ?? []).map(code => code.toUpperCase()));
+      data.printRows = printSettings ? [] : data.rows.filter(row => !excluded.has(row[0].toUpperCase()));
       if (data.columnsSaved) resetMasterColumns(false);
-      if (data.supplierMaster && data.message && !data.columnsSaved) {
-        supplierCodeEdit.hidden = true;
-        supplierCodeImport.open = false;
-        supplierCodeImportForm.reset();
+      if (data.supplierMaster && data.message && !data.columnsSaved) supplierCodeEdit.hidden = true;
+      if (printSettings) {
+        printExclusions = new Set(data.rows.filter(row => excluded.has(row[0].toUpperCase())).map(row => row[0]));
+        data.printExcluded = [...printExclusions];
+        const exclusionHeader = document.createElement('th');
+        exclusionHeader.scope = 'col';
+        exclusionHeader.textContent = '印刷対象外';
+        headers.append(exclusionHeader);
+        supplierPrintSettings.hidden = false;
+        updateSupplierPrintCount();
+      } else {
+        prepareMasterPrint(data);
       }
-      prepareMasterPrint(data);
       renderMasterRows();
       setBusy(false);
       if (data.columnsSaved) masterColumns.querySelector('summary').focus();
