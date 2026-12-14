@@ -12,6 +12,7 @@ let printExclusions = new Set();
 let supplierPrintDirty = false;
 let editingSupplier = '';
 const masterColumns = document.querySelector('#master-columns');
+const masterColumnsToggle = document.querySelector('#master-columns-toggle');
 const masterColumnsForm = masterColumns.querySelector('form');
 const masterColumnsLoad = document.querySelector('#master-columns-load');
 const masterColumnsSave = document.querySelector('#master-columns-save');
@@ -19,9 +20,11 @@ const masterColumnsSource = document.querySelector('#master-columns-source');
 const masterColumnList = masterColumns.querySelector('.master-column-list');
 let masterColumnsLoaded = false;
 const masterFilter = document.querySelector('#master-filter');
+const masterSearchTools = document.querySelector('#master-search-tools');
 const masterQuery = document.querySelector('#master-query');
 const masterPrint = document.querySelector('#master-print');
 const masterPrintLayout = document.querySelector('#master-print-layout');
+const masterPrintLayoutToggle = document.querySelector('#master-print-layout-toggle');
 const masterPrintForm = masterPrintLayout.querySelector('form');
 const masterPrintPreview = document.querySelector('#master-print-preview');
 const masterPrintPages = document.querySelector('#master-print-pages');
@@ -161,8 +164,8 @@ function resetResults() {
   receiptResult.hidden = true;
   document.body.classList.remove('monthly-report', 'master-print-mode');
   masterPaper.textContent = '';
-  masterPrintLayout.hidden = true;
-  masterPrintLayout.open = false;
+  masterPrintLayoutToggle.hidden = true;
+  setMasterSettingsOpen(masterPrintLayoutToggle, masterPrintLayout, false);
   pageTitle.textContent = navigation.querySelector('[aria-current]').textContent;
   selectedSales = [];
   invoiceForm.hidden = true;
@@ -349,7 +352,7 @@ for (const button of navigation.querySelectorAll('button')) {
     const ledger = currentView === 'ledger';
     const master = ['customers', 'suppliers'].includes(currentView);
     supplierTabs.hidden = currentView !== 'suppliers';
-    masterFilter.hidden = !master;
+    masterSearchTools.hidden = !master;
     resetMasterColumns(!master);
     supplierCodeEdit.hidden = true;
     supplierPrintSettings.hidden = true;
@@ -434,7 +437,7 @@ bindTabKeys(supplierTabs);
 function selectSupplierTab(tab) {
   supplierTab = tab;
   const audit = tab === 'audit';
-  masterFilter.hidden = audit;
+  masterSearchTools.hidden = audit;
   resetMasterColumns(tab !== 'list');
   supplierCodeEdit.hidden = true;
   supplierAuditRefresh.hidden = !audit;
@@ -816,9 +819,25 @@ masterPrintForm.addEventListener('submit', event => {
   host.postMessage({ action: 'master-print-layout-save', masterType: currentView, ...draftMasterPrintLayout() });
 });
 
+function setMasterSettingsOpen(button, panel, open) {
+  button.setAttribute('aria-expanded', String(open));
+  panel.hidden = !open;
+}
+
+for (const [button, panel, otherButton, otherPanel] of [
+  [masterColumnsToggle, masterColumns, masterPrintLayoutToggle, masterPrintLayout],
+  [masterPrintLayoutToggle, masterPrintLayout, masterColumnsToggle, masterColumns]
+]) {
+  button.addEventListener('click', () => {
+    const open = panel.hidden;
+    if (open) setMasterSettingsOpen(otherButton, otherPanel, false);
+    setMasterSettingsOpen(button, panel, open);
+  });
+}
+
 function resetMasterColumns(hidden) {
-  masterColumns.hidden = hidden;
-  masterColumns.open = false;
+  masterColumnsToggle.hidden = hidden;
+  setMasterSettingsOpen(masterColumnsToggle, masterColumns, false);
   masterColumnsLoaded = false;
   masterColumnsForm.reset();
   masterColumnsSource.hidden = true;
@@ -1209,13 +1228,13 @@ host.addEventListener('message', ({ data }) => {
         for (const [name, value] of Object.entries(layout)) masterPrintForm.elements[name].value = value;
         document.querySelector('#master-print-detail-label').textContent =
           data.supplierMaster ? '生産列の幅（mm）' : '締日列の幅（mm）';
-        masterPrintLayout.hidden = false;
+        masterPrintLayoutToggle.hidden = false;
         prepareMasterPrint(data);
       }
       renderMasterRows();
       setBusy(false);
       if (!printSettings) updateMasterPrintPages();
-      if (data.columnsSaved) masterColumns.querySelector('summary').focus();
+      if (data.columnsSaved) masterColumnsToggle.focus();
       else if (data.supplierMaster && data.message && !data.printLayoutSaved) masterQuery.focus();
       return;
     }

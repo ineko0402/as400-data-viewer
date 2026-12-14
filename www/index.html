@@ -104,12 +104,14 @@
   <label>納入日 終了 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
   <button>検索</button>
 </form>
-<form id="master-filter" hidden>
+<div id="master-search-tools" class="master-search-tools" hidden>
+<form id="master-filter">
   <label>コード・名前 <input id="master-query" type="search"></label>
   <button type="submit">検索</button>
 </form>
-<details id="master-columns" hidden>
-  <summary>表示項目の設定</summary>
+<button type="button" id="master-columns-toggle" aria-expanded="false" aria-controls="master-columns" hidden>表示項目の設定</button>
+</div>
+<section id="master-columns" class="master-settings-panel" aria-labelledby="master-columns-toggle" hidden>
   <form>
     <button type="button" id="master-columns-load">AS400の項目を読み込む</button>
     <label>項目名・説明 <input name="filter" type="search" disabled></label>
@@ -117,27 +119,13 @@
   </form>
   <p id="master-columns-source" hidden></p>
   <div class="master-column-list" hidden></div>
-</details>
+</section>
 <form id="supplier-code-edit" hidden>
   <span id="supplier-code-target"></span>
   <label>生産コード <input name="code" maxlength="64" autocomplete="off"></label>
   <button>保存</button>
   <button type="button" id="supplier-code-cancel">キャンセル</button>
 </form>
-<details id="master-print-layout" hidden>
-  <summary>印刷レイアウト</summary>
-  <form>
-    <label>文字サイズ（pt） <input name="fontSize" type="number" min="6" max="14" step="1" required></label>
-    <label>横に並べる組数 <input name="groups" type="number" min="1" max="10" step="1" required></label>
-    <label>行の高さ（mm） <input name="rowHeight" type="number" min="2" max="15" step="0.1" required></label>
-    <label>コード列の幅（mm） <input name="codeWidth" type="number" min="3" max="281" step="0.1" required></label>
-    <label>名前列の幅（mm） <input name="nameWidth" type="number" min="3" max="281" step="0.1" required></label>
-    <label><span id="master-print-detail-label">生産列の幅（mm）</span> <input name="detailWidth" type="number" min="3" max="281" step="0.1" required></label>
-    <button type="button" id="master-print-preview">印刷プレビュー</button>
-    <button type="submit">印刷レイアウトを保存</button>
-  </form>
-  <p id="master-print-pages" aria-live="polite"></p>
-</details>
 <section id="supplier-print-settings" hidden>
   <span id="supplier-print-count" aria-live="polite"></span>
   <button type="button" id="supplier-print-save" disabled>印刷対象を保存</button>
@@ -188,8 +176,22 @@
     <button type="button" data-action="csv" aria-label="CSV保存" title="CSV保存" disabled>CSV <span aria-hidden="true">↓</span></button>
     <button type="button" data-action="pdf" aria-label="PDF保存" title="PDF保存" disabled>PDF <span aria-hidden="true">↓</span></button>
     <button type="button" data-action="print" aria-label="印刷" title="印刷" disabled><span aria-hidden="true">🖨︎</span></button>
+    <button type="button" id="master-print-layout-toggle" aria-expanded="false" aria-controls="master-print-layout" hidden>印刷レイアウト</button>
   </nav>
 </div>
+<section id="master-print-layout" class="master-settings-panel" aria-labelledby="master-print-layout-toggle" hidden>
+  <form>
+    <label>文字サイズ（pt） <input name="fontSize" type="number" min="6" max="14" step="1" required></label>
+    <label>横に並べる組数 <input name="groups" type="number" min="1" max="10" step="1" required></label>
+    <label>行の高さ（mm） <input name="rowHeight" type="number" min="2" max="15" step="0.1" required></label>
+    <label>コード列の幅（mm） <input name="codeWidth" type="number" min="3" max="281" step="0.1" required></label>
+    <label>名前列の幅（mm） <input name="nameWidth" type="number" min="3" max="281" step="0.1" required></label>
+    <label><span id="master-print-detail-label">生産列の幅（mm）</span> <input name="detailWidth" type="number" min="3" max="281" step="0.1" required></label>
+    <button type="button" id="master-print-preview">印刷プレビュー</button>
+    <button type="submit">印刷レイアウトを保存</button>
+  </form>
+  <p id="master-print-pages" aria-live="polite"></p>
+</section>
 <section id="balances" hidden aria-label="得意先マスターの残高・請求情報">
   <h2>得意先マスターの残高・請求情報</h2>
   <dl></dl>

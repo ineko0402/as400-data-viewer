@@ -31,6 +31,11 @@ th { background: #edf3f8; }
 #balances dd { margin: 0; font-weight: 600; }
 #settlement { background: #eaf5f3; padding: 8px; border-radius: 6px; }
 #status, #receipt-result { color: var(--muted); overflow-wrap: anywhere; }
+.master-search-tools { display: flex; align-items: end; flex-wrap: wrap; gap: 6px 12px; }
+.master-settings-panel { border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: var(--page); }
+.master-settings-panel form input[type=number] { width: 7em; }
+button[aria-controls="master-columns"][aria-expanded=true],
+button[aria-controls="master-print-layout"][aria-expanded=true] { background: #eaf5f3; color: var(--accent); }
 .result-summary { display: flex; justify-content: end; align-items: center; gap: 8px; flex-wrap: wrap; }
 #filter-chips { display: flex; gap: 5px; flex-wrap: wrap; }
 #filter-chips button { padding: 2px 8px; border-radius: 999px; background: #eaf5f3; border-color: #a6d2c7; color: var(--accent); max-width: 36vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
