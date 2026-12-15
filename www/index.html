@@ -96,6 +96,16 @@
 <form id="purchase-orders" hidden>
   <label>仕入先コード・仕入先名 <input name="supplier" type="search" maxlength="64" data-party-suggest="supplier" autocomplete="off"></label>
   <label>発注番号 <input name="purchaseNumber" type="search" maxlength="64" autocomplete="off"></label>
+  <label>日付の種類
+    <select name="dateField">
+      <option value="HTDAY">発注日</option>
+      <option value="HTNOKI">納期</option>
+      <option value="HTUKDT">受入日</option>
+      <option value="HTHNDT">返品日</option>
+    </select>
+  </label>
+  <label>開始日 <input type="date" name="start" min="2000-01-01" max="2099-12-31"></label>
+  <label>終了日 <input type="date" name="end" min="2000-01-01" max="2099-12-31"></label>
   <button>検索</button>
 </form>
 <form id="receivables" hidden>

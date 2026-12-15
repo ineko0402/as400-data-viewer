@@ -297,13 +297,35 @@ function renderFilterChips() {
       const field = inputFor(key);
       field.value = '';
       if (key === partyTerm) delete field.dataset.selectedCode;
-      if (![receivableForm, invoiceSearchForm, payableForm].includes(form) && keys.every(name => !inputFor(name).value)) {
+      if (![receivableForm, invoiceSearchForm, payableForm].includes(form) &&
+          !displayedQuery.start && !displayedQuery.end && keys.every(name => !inputFor(name).value)) {
         resetResults();
         showTableMessage(orderPrompt());
         setBusy(false);
       } else form.requestSubmit();
       field.focus();
     });
+    if (form === purchaseOrderForm && (displayedQuery.start || displayedQuery.end)) {
+      const { start, end, dateField, purchaseNumber, supplier } = form.elements;
+      const label = [...dateField.options].find(option => option.value === displayedQuery.dateField)?.textContent;
+      const period = [displayedQuery.start || '', displayedQuery.end || ''].join(' ～ ');
+      appendChip(label + ' ' + period, () => {
+        dateField.value = displayedQuery.dateField;
+        purchaseNumber.value = displayedQuery.purchaseNumber;
+        supplier.value = displayedQuery.supplierTerm;
+        supplier.dataset.selectedCode = displayedQuery.supplier;
+        start.value = '';
+        end.value = '';
+        if (purchaseNumber.value || supplier.value) form.requestSubmit();
+        else {
+          resetResults();
+          showTableMessage(orderPrompt());
+          setBusy(false);
+        }
+        start.focus();
+      });
+    }
+
   }
 }
 
@@ -626,7 +648,7 @@ document.querySelector('#forget-sign-in').addEventListener('click', () => {
 });
 
 function orderPrompt() {
-  if (currentView === 'purchaseOrders') return '仕入先コード、仕入先名、発注番号のいずれかを入力してください。';
+  if (currentView === 'purchaseOrders') return '仕入先コード、仕入先名、発注番号、期間のいずれかを入力してください。';
   if (currentView !== 'orderLookup') return '客先名か客先コードを入力してください。';
   return lookupTab === 'purchases' ? '発注番号を入力してください。' : 'QNか注文書番号を入力してください。';
 }
@@ -1295,7 +1317,7 @@ host.addEventListener('message', ({ data }) => {
     const count = data.truncated
       ? '先頭' + data.rows.length.toLocaleString('ja-JP') + '件を表示。条件を絞ると残りを確認できます。'
       : data.rows.length.toLocaleString('ja-JP') + '件';
-    const period = displayedQuery?.start ? displayedQuery.start + ' ～ ' + displayedQuery.end : '';
+    const period = displayedQuery?.start && currentView !== 'purchaseOrders' ? displayedQuery.start + ' ～ ' + displayedQuery.end : '';
     summary.textContent = [period, count].filter(Boolean).join(' ／ ');
     renderFilterChips();
     if (data.report) {

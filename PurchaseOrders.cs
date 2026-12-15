@@ -1,4 +1,5 @@
 using System.Data.Odbc;
+using System.Globalization;
 using System.Text.Json;
 
 internal sealed partial class Viewer
@@ -22,16 +23,23 @@ internal sealed partial class Viewer
         var purchaseNumber = Term("purchaseNumber");
         var supplier = Term("supplier");
         var supplierTerm = Term("supplierTerm");
-        if (purchaseNumber.Length == 0 && supplier.Length == 0 && supplierTerm.Length == 0)
+        var start = ParsePurchaseDate(Term("start"));
+        var end = ParsePurchaseDate(Term("end"));
+        if (start > end) throw new ArgumentException("終了日は開始日以降を指定してください。");
+        var dateField = Term("dateField");
+        if ((start.HasValue || end.HasValue) && !PurchaseColumns.Any(column => column.Date && column.Field == dateField))
+            throw new ArgumentException("期間を指定する日付項目を選んでください。");
+
+        if (purchaseNumber.Length == 0 && supplier.Length == 0 && supplierTerm.Length == 0 && start is null && end is null)
             throw new ArgumentException(request.TryGetProperty("supplier", out _)
-                ? "仕入先コード、仕入先名、発注番号のいずれかを入力してください。"
+                ? "仕入先コード、仕入先名、発注番号、期間のいずれかを入力してください。"
                 : "発注番号を入力してください。");
         if (supplier.Length > 64 || (supplier.Length == 0 && supplierTerm.Length > 64))
             throw new ArgumentException("仕入先コード・仕入先名は64文字以内で入力してください。");
         if (purchaseNumber.Length > 64)
             throw new ArgumentException("発注番号は64文字以内で入力してください。");
 
-        var result = await WithSignInAsync(credentials => SearchPurchaseOrders(purchaseNumber, supplier, supplierTerm, credentials));
+        var result = await WithSignInAsync(credentials => SearchPurchaseOrders(purchaseNumber, supplier, supplierTerm, dateField, start, end, credentials));
         if (result is null)
         {
             Send(new { error = "サインオンをキャンセルしました。" });
@@ -46,7 +54,17 @@ internal sealed partial class Viewer
         Send(new { headers = exportHeaders, rows, truncated });
     }
 
-    private static List<string[]> SearchPurchaseOrders(string purchaseNumber, string supplier, string supplierTerm, SignIn? signIn)
+    private static DateOnly? ParsePurchaseDate(string value)
+    {
+        if (value.Length == 0) return null;
+        if (!DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ||
+            date.Year is < 2000 or > 2099)
+            throw new ArgumentException("期間は2000年から2099年の範囲で指定してください。");
+        return date;
+    }
+
+    private static List<string[]> SearchPurchaseOrders(string purchaseNumber, string supplier, string supplierTerm,
+        string dateField, DateOnly? start, DateOnly? end, SignIn? signIn)
     {
         var settings = ReadSettings();
         var table = SqlIdentifier(settings.Schema) + "." + SqlIdentifier(settings.PurchaseOrderTable ?? "HACHUZAN");
@@ -63,6 +81,23 @@ internal sealed partial class Viewer
         connection.Open();
         var supplierFilter = SupplierSearchFilter(command, connection, settings, "HTSRNO", supplier, supplierTerm);
         if (supplierFilter.Length > 0) filters.Add(supplierFilter);
+
+        if (start.HasValue || end.HasValue)
+        {
+            // Purchase dates use MMDDYY, with 00–99 displayed as 2000–2099.
+            var dateKey = $"(MOD({dateField}, 100) * 10000 + INT({dateField} / 100))";
+            filters.Add($"{dateField} > 0");
+            if (start is { } from)
+            {
+                filters.Add($"{dateKey} >= ?");
+                command.Parameters.Add("start", OdbcType.Int).Value = from.Year % 100 * 10000 + from.Month * 100 + from.Day;
+            }
+            if (end is { } through)
+            {
+                filters.Add($"{dateKey} <= ?");
+                command.Parameters.Add("end", OdbcType.Int).Value = through.Year % 100 * 10000 + through.Month * 100 + through.Day;
+            }
+        }
 
         command.CommandText = $"SELECT {string.Join(", ", PurchaseColumns.Select(column => column.Field))} " +
             $"FROM {table} WHERE {string.Join(" AND ", filters)} " +

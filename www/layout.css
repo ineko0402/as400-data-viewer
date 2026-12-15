@@ -19,7 +19,7 @@ h1, h2, p, dl { margin: 0; }
 h2 { font-size: 14px; }
 form, .exports { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; }
 form label, details label { display: grid; gap: 3px; font-weight: 600; }
-input:not([type=checkbox]), button, textarea { border: 1px solid #c3d1de; border-radius: 6px; padding: 5px 9px; background: #fff; color: inherit; }
+input:not([type=checkbox]), select, button, textarea { border: 1px solid #c3d1de; border-radius: 6px; padding: 5px 9px; background: #fff; color: inherit; }
 form button { background: var(--accent); border-color: var(--accent); color: white; font-weight: 650; }
 textarea { width: 100%; min-height: 64px; }
 .results { overflow: auto; }
