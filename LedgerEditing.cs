@@ -73,10 +73,19 @@ internal sealed partial class Viewer
             throw new ArgumentException($"{label}を数値で入力してください。");
         }
 
+        var customer = original.Customer;
+        if (original.Code == "QG" && request.TryGetProperty("customer", out var name))
+        {
+            customer = name.GetString()?.Trim() ?? "";
+            if (customer.Length is < 1 or > 120)
+                throw new ArgumentException("QGの客先名を120文字以内で入力してください。");
+        }
+
         var invoice = Text("invoice");
         var shipment = Text("shipment");
         return original with
         {
+            Customer = customer,
             Invoice = invoice.Length == 0 ? "インボイス不明" : invoice,
             ShipmentDate = shipment.Length == 0 ? null : ParseSearchDate(request, "shipment"),
             BookAmount = Amount("book", "帳簿額") ?? throw new ArgumentException("帳簿額を入力してください。"),

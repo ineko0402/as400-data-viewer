@@ -1205,6 +1205,11 @@ function refreshLedgerEditControls() {
 function ledgerEditorPart(values = {}) {
   const part = document.querySelector('#ledger-editor-row').content.firstElementChild.cloneNode(true);
   for (const input of part.querySelectorAll('input')) input.value = values[input.name] ?? '';
+  const [customer, code] = ledgerData.rows[ledgerEditIndex];
+  const customerInput = part.querySelector('[name=customer]');
+  customerInput.value = customer;
+  customerInput.required = code === 'QG';
+  customerInput.parentElement.hidden = !customerInput.required;
   part.querySelector('.ledger-editor-remove').hidden = !ledgerSplit;
   part.querySelector('.ledger-editor-remove').onclick = () => {
     part.remove();
