@@ -46,12 +46,11 @@ internal sealed partial class Viewer
             return;
         }
 
-        rows = result;
+        rows = result.Rows;
         exportName = "発注残";
-        exportHeaders = PurchaseColumns.Select(column => column.Label).ToArray();
-        var truncated = rows.Count > Limit;
-        if (truncated) rows.RemoveAt(Limit);
-        Send(new { headers = exportHeaders, rows, truncated });
+        exportHeaders = [.. PurchaseColumns.Select(column => column.Label), "発注残金額"];
+        Send(new { headers = exportHeaders, rows, matchedCount = result.Count, total = result.Total,
+            amountLabel = "発注残金額", truncated = result.Count > rows.Count });
     }
 
     private static DateOnly? ParsePurchaseDate(string value)
@@ -63,7 +62,7 @@ internal sealed partial class Viewer
         return date;
     }
 
-    private static List<string[]> SearchPurchaseOrders(string purchaseNumber, string supplier, string supplierTerm,
+    private static OrderSearchResult SearchPurchaseOrders(string purchaseNumber, string supplier, string supplierTerm,
         string dateField, DateOnly? start, DateOnly? end, SignIn? signIn)
     {
         var settings = ReadSettings();
@@ -99,23 +98,29 @@ internal sealed partial class Viewer
             }
         }
 
-        command.CommandText = $"SELECT {string.Join(", ", PurchaseColumns.Select(column => column.Field))} " +
+        const string amount = "((HTJUQT - COALESCE(HTUKQT, 0)) * HTTANC)";
+        command.CommandText = $"SELECT {string.Join(", ", PurchaseColumns.Select(column => column.Field))}, {OrderSummaryFields(amount)} " +
             $"FROM {table} WHERE {string.Join(" AND ", filters)} " +
             $"ORDER BY MOD(HTDAY, 100) DESC, INT(HTDAY / 100) DESC, HTNO, HTBUN " +
-            $"FETCH FIRST {Limit + 1} ROWS ONLY";
+            $"FETCH FIRST {Limit} ROWS ONLY";
         using var reader = command.ExecuteReader();
         var results = new List<string[]>();
+        long count = 0;
+        var total = "0";
         while (reader.Read())
         {
-            var row = new string[PurchaseColumns.Length];
-            for (var i = 0; i < row.Length; i++)
+            var row = new string[PurchaseColumns.Length + 1];
+            for (var i = 0; i < PurchaseColumns.Length; i++)
             {
                 var value = CellText(reader, i);
                 row[i] = PurchaseColumns[i].Date ? FormatBizDate(value)
                     : PurchaseColumns[i].Field == "HTQNNO" && value == "0" ? "" : value;
             }
+            row[^1] = CellText(reader, PurchaseColumns.Length);
+            if (results.Count == 0)
+                (count, total) = ReadOrderSummary(reader, PurchaseColumns.Length + 1);
             results.Add(row);
         }
-        return results;
+        return new OrderSearchResult(results, count, total);
     }
 }

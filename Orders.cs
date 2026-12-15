@@ -4,6 +4,12 @@ using System.Text.Json;
 
 internal sealed partial class Viewer
 {
+    private sealed record OrderSearchResult(List<string[]> Rows, long Count, string Total);
+
+    private static string OrderSummaryFields(string amount) =>
+        $"CAST({amount} AS VARCHAR(64)), CAST(COUNT_BIG(*) OVER () AS VARCHAR(24)), " +
+        $"CAST(SUM({amount}) OVER () AS VARCHAR(64))";
+
     private async Task ShowOrdersAsync(JsonElement request, bool lookup)
     {
         string ReadTerm(string key) => request.TryGetProperty(key, out var value)
@@ -30,15 +36,14 @@ internal sealed partial class Viewer
             return;
         }
 
-        rows = result;
+        rows = result.Rows;
         exportName = lookup ? "QN検索" : "受注残";
-        exportHeaders = Columns.Select(column => column.Label).ToArray();
-        bool truncated = rows.Count > Limit;
-        if (truncated) rows.RemoveAt(Limit);
-        Send(new { headers = exportHeaders, rows, truncated });
+        exportHeaders = [.. Columns.Select(column => column.Label), "受注残金額"];
+        Send(new { headers = exportHeaders, rows, matchedCount = result.Count, total = result.Total,
+            amountLabel = "受注残金額", truncated = result.Count > rows.Count });
     }
 
-    private static List<string[]> SearchOrders(string qn, string orderNumber, string customer,
+    private static OrderSearchResult SearchOrders(string qn, string orderNumber, string customer,
         string customerTerm, bool newestFirst, SignIn? signIn)
     {
         var settings = ReadSettings();
@@ -79,24 +84,38 @@ internal sealed partial class Viewer
             var orderDate = "o." + Column("OrderDate");
             sort = $"MOD({orderDate}, 100) DESC, INT({orderDate} / 100) DESC, {sort}";
         }
-        command.CommandText = $"SELECT {string.Join(", ", fields)} FROM {table} o " +
-            $"WHERE {string.Join(" AND ", filters)} ORDER BY {sort} FETCH FIRST {Limit + 1} ROWS ONLY";
+        var price = "o." + SqlIdentifier(columns.GetValueOrDefault("OrderUnitPrice", "JZTANC"));
+        var amount = $"({price} * o.{Column("RemainingQuantity")})";
+        command.CommandText = $"SELECT {string.Join(", ", fields)}, {OrderSummaryFields(amount)} FROM {table} o " +
+            $"WHERE {string.Join(" AND ", filters)} ORDER BY {sort} FETCH FIRST {Limit} ROWS ONLY";
         command.CommandTimeout = 30;
 
         using var reader = command.ExecuteReader();
         var results = new List<string[]>();
+        long count = 0;
+        var total = "0";
         while (reader.Read())
         {
-            var row = new string[Columns.Length];
-            for (int index = 0; index < row.Length; index++)
+            var row = new string[Columns.Length + 1];
+            for (int index = 0; index < Columns.Length; index++)
             {
                 var value = Convert.ToString(reader.GetValue(index), CultureInfo.InvariantCulture)?.TrimEnd() ?? "";
                 row[index] = Columns[index].Field is "OrderDate" or "DeliveryDate" or "ChangedOrderDate" or "ReceivedDate" or "SalesDate" or "ReturnDate"
                     ? FormatBizDate(value) : value;
             }
+            row[^1] = CellText(reader, Columns.Length);
+            if (results.Count == 0)
+                (count, total) = ReadOrderSummary(reader, Columns.Length + 1);
             results.Add(row);
         }
-        return results;
+        return new OrderSearchResult(results, count, total);
+    }
+
+    private static (long Count, string Total) ReadOrderSummary(OdbcDataReader reader, int countIndex)
+    {
+        var count = long.Parse(CellText(reader, countIndex), CultureInfo.InvariantCulture);
+        var total = CellText(reader, countIndex + 1).Trim();
+        return (count, total.Length == 0 ? "0" : total);
     }
 
 }

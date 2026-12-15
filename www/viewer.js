@@ -217,7 +217,8 @@ function addSortHeaders(row, labels, onSort) {
     const button = document.createElement('button');
     button.type = 'button';
     const active = state.label === label;
-    button.textContent = label + ' ' + (active ? state.direction === 1 ? '▲' : '▼' : '↕');
+    button.textContent = label;
+    button.dataset.sortArrow = active ? state.direction === 1 ? '▲' : '▼' : '↕';
     button.setAttribute('aria-label', label + 'を' + (active && state.direction === 1 ? '降順' : '昇順') + 'に並べ替え');
     if (active) cell.setAttribute('aria-sort', state.direction === 1 ? 'ascending' : 'descending');
     button.onclick = () => {
@@ -226,7 +227,7 @@ function addSortHeaders(row, labels, onSort) {
       state.direction = direction;
       onSort();
       results.scrollTop = 0;
-      const newButton = [...head.querySelectorAll('button')].find(item => item.textContent.startsWith(label + ' '));
+      const newButton = [...head.querySelectorAll('button')].find(item => item.textContent === label);
       newButton?.focus({ preventScroll: true });
     };
     cell.replaceChildren(button);
@@ -246,7 +247,7 @@ function sortOrdinaryTable(labels) {
   for (const [index, label] of labels.entries()) {
     const button = headers.cells[index + offset].querySelector('button');
     const {label: active, direction} = activeSortState();
-    button.textContent = label + ' ' + (active === label ? direction === 1 ? '▲' : '▼' : '↕');
+    button.dataset.sortArrow = active === label ? direction === 1 ? '▲' : '▼' : '↕';
     button.setAttribute('aria-label', label + 'を' + (active === label && direction === 1 ? '降順' : '昇順') + 'に並べ替え');
   }
 }
@@ -1035,6 +1036,14 @@ function formatNumberCells(row, values, columnFormats) {
   }
 }
 
+function formatOrderAmount(value) {
+  const match = /^([+-]?)([0-9]+)(?:\.([0-9]*))?$/.exec(value.trim());
+  if (!match) return value;
+  const [, sign, integer, fraction] = match;
+  const decimals = fraction?.replace(/0+$/, '');
+  return (sign === '-' ? '-' : '') + integerFormat.format(BigInt(integer)) + (decimals ? '.' + decimals : '');
+}
+
 function formatSalesRow(row, values) {
   formatNumberCells(row, values, [[2, integerFormat], [3, twoDecimalFormat], [8, integerFormat]]);
   row.cells[8].classList.add('amount');
@@ -1241,6 +1250,8 @@ host.addEventListener('message', ({ data }) => {
       const code = data.customerCode;
       invoiceForm.elements.customerName.value = ['QA', 'QB', 'QG'].includes(code) ? '' : data.balances?.[0] ?? '';
     }
+    const orderAmountColumn = data.headers.indexOf(data.amountLabel);
+    if (orderAmountColumn >= 0) headers.cells[orderAmountColumn].classList.add('amount');
     const payableFormats = currentView === 'payables' ? [
       ['仕入数量', payableQuantityFormat], ['仕入単価', twoDecimalFormat], ['仕入金額', integerFormat]
     ].map(([label, format]) => [data.headers.indexOf(label), format]).filter(([index]) => index >= 0) : [];
@@ -1251,6 +1262,11 @@ host.addEventListener('message', ({ data }) => {
     for (const [index, values] of (data.ledger || data.master ? [] : data.rows).entries()) {
       const row = makeRow('td', values);
       row.dataset.index = index;
+      if (orderAmountColumn >= 0) {
+        const cell = row.cells[orderAmountColumn];
+        cell.classList.add('amount');
+        cell.textContent = formatOrderAmount(values[orderAmountColumn]);
+      }
       if (data.sales) formatSalesRow(row, values);
       if (data.invoice) addInvoiceSelection(row, values, index);
       if (payableFormats.length > 0) {
@@ -1314,11 +1330,14 @@ host.addEventListener('message', ({ data }) => {
       }
       balances.hidden = false;
     }
+    const shownCount = data.rows.length.toLocaleString('ja-JP');
     const count = data.truncated
-      ? '先頭' + data.rows.length.toLocaleString('ja-JP') + '件を表示。条件を絞ると残りを確認できます。'
-      : data.rows.length.toLocaleString('ja-JP') + '件';
+      ? data.matchedCount === undefined ? '先頭' + shownCount + '件を表示。条件を絞ると残りを確認できます。'
+        : shownCount + '件表示（該当 ' + data.matchedCount.toLocaleString('ja-JP') + '件）'
+      : shownCount + '件';
     const period = displayedQuery?.start && currentView !== 'purchaseOrders' ? displayedQuery.start + ' ～ ' + displayedQuery.end : '';
-    summary.textContent = [period, count].filter(Boolean).join(' ／ ');
+    const total = data.amountLabel ? data.amountLabel + ' 合計 ' + formatOrderAmount(data.total) + '円' : '';
+    summary.textContent = [period, count, total].filter(Boolean).join(' ／ ');
     renderFilterChips();
     if (data.report) {
       ledgerTools.hidden = false;
