@@ -96,19 +96,25 @@ internal sealed partial class Viewer
         var total = "0";
         while (reader.Read())
         {
-            var row = new string[Columns.Length + 1];
-            for (int index = 0; index < Columns.Length; index++)
-            {
-                var value = Convert.ToString(reader.GetValue(index), CultureInfo.InvariantCulture)?.TrimEnd() ?? "";
-                row[index] = Columns[index].Field is "OrderDate" or "DeliveryDate" or "ChangedOrderDate" or "ReceivedDate" or "SalesDate" or "ReturnDate"
-                    ? FormatBizDate(value) : value;
-            }
-            row[^1] = CellText(reader, Columns.Length);
+            var row = ReadOrderCells(reader);
             if (results.Count == 0)
                 (count, total) = ReadOrderSummary(reader, Columns.Length + 1);
             results.Add(row);
         }
         return new OrderSearchResult(results, count, total);
+    }
+
+    private static string[] ReadOrderCells(OdbcDataReader reader)
+    {
+        var row = new string[Columns.Length + 1];
+        for (int index = 0; index < Columns.Length; index++)
+        {
+            var value = Convert.ToString(reader.GetValue(index), CultureInfo.InvariantCulture)?.TrimEnd() ?? "";
+            row[index] = Columns[index].Field is "OrderDate" or "DeliveryDate" or "ChangedOrderDate" or "ReceivedDate" or "SalesDate" or "ReturnDate"
+                ? FormatBizDate(value) : value;
+        }
+        row[^1] = CellText(reader, Columns.Length);
+        return row;
     }
 
     private static (long Count, string Total) ReadOrderSummary(OdbcDataReader reader, int countIndex)

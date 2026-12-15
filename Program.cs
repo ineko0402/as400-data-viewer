@@ -130,13 +130,13 @@ internal sealed partial class Viewer : Form
                     SaveManufacturingCodes(request);
                     break;
                 case "receivable-archive-info":
-                    ShowArchiveInfo();
+                    ShowArchiveInfo(ArchiveKind(request));
                     break;
                 case "receivable-archive-estimate":
-                    await EstimateReceivableArchiveAsync();
+                    await EstimateReceivableArchiveAsync(ArchiveKind(request));
                     break;
                 case "receivable-archive-save":
-                    await SaveReceivableArchiveAsync();
+                    await SaveReceivableArchiveAsync(ArchiveKind(request));
                     break;
                 case "receivable-archive-search":
                     rows = [];

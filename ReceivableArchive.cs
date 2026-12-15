@@ -4,7 +4,19 @@ using Microsoft.Data.Sqlite;
 
 internal sealed partial class Viewer
 {
-    private static string ReceivableArchivePath => Path.Combine(LedgerDirectory, "receivables-archive.sqlite3");
+    private static string ArchivePath(string kind) => Path.Combine(LedgerDirectory, $"{kind}-archive.sqlite3");
+    private static string ArchiveKind(JsonElement request) => request.GetProperty("archiveKind").GetString() switch
+    {
+        "receivables" => "receivables",
+        "payables" => "payables",
+        "orders" => "orders",
+        "purchases" => "purchases",
+        _ => throw new ArgumentException("控えの種類を指定してください。")
+    };
+    private static string ArchiveLabel(string kind) => kind switch
+    {
+        "receivables" => "売掛残", "payables" => "買掛残", "orders" => "受注残", _ => "発注残"
+    };
 
     private static SqliteConnection OpenReceivableArchive(string path, SqliteOpenMode mode)
     {
@@ -28,43 +40,42 @@ internal sealed partial class Viewer
 
     private static string ArchiveDate(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    private static ReceivableArchiveInfo ReadArchiveInfo(SqliteConnection connection)
+    private static ReceivableArchiveInfo ReadArchiveInfo(SqliteConnection connection, string path)
     {
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT start_date, end_date, saved_at, row_count FROM snapshot";
         using var reader = command.ExecuteReader();
         if (!reader.Read()) throw new IOException("売掛残の控えに取得情報がありません。");
         return new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3),
-            new FileInfo(ReceivableArchivePath).Length);
+            new FileInfo(path).Length);
     }
 
-    private void ShowArchiveInfo(string? message = null)
+    private void ShowArchiveInfo(string kind, string? message = null)
     {
         var (start, end) = ArchivePeriod();
         ReceivableArchiveInfo? info = null;
-        if (File.Exists(ReceivableArchivePath))
+        var path = ArchivePath(kind);
+        if (File.Exists(path))
         {
-            using var connection = OpenReceivableArchive(ReceivableArchivePath, SqliteOpenMode.ReadOnly);
-            info = ReadArchiveInfo(connection);
+            using var connection = OpenReceivableArchive(path, SqliteOpenMode.ReadOnly);
+            info = ReadArchiveInfo(connection, path);
         }
         Send(new { archiveInfo = true, snapshot = info, start = ArchiveDate(start), end = ArchiveDate(end), message });
     }
 
-    private async Task EstimateReceivableArchiveAsync()
+    private async Task EstimateReceivableArchiveAsync(string kind)
     {
         var result = await WithSignInAsync(signIn =>
         {
             var (start, end) = ArchivePeriod();
             var settings = ReadSettings();
-            var config = settings.Receivables ?? throw new InvalidOperationException("売掛残の接続設定を確認してください。");
-            var schema = SqlIdentifier(settings.Schema);
             using var connection = CreateConnection(settings.Dsn!, signIn);
             connection.Open();
-            using var countCommand = CreateReceivableQuery(connection, schema, config, start, end, [], countOnly: true);
+            using var countCommand = CreateArchiveQuery(kind, connection, settings, start, end, countOnly: true);
             var count = long.Parse(Convert.ToString(countCommand.ExecuteScalar(), CultureInfo.InvariantCulture)!, CultureInfo.InvariantCulture);
-            using var sample = CreateReceivableQuery(connection, schema, config, start, end, []);
+            using var sample = CreateArchiveQuery(kind, connection, settings, start, end);
             sample.CommandText += " FETCH FIRST 100 ROWS ONLY";
-            var sizes = ReadReceivableRows(sample).Select(row => JsonSerializer.SerializeToUtf8Bytes(row.Cells).Length).ToList();
+            var sizes = ReadArchiveRows(kind, sample).Select(row => JsonSerializer.SerializeToUtf8Bytes(row.Cells).Length).ToList();
             // Allow for database pages, indexes and the saved customer names.
             var bytes = (long)Math.Ceiling(65536 + count * ((sizes.Count == 0 ? 256 : sizes.Average()) * 1.25 + 128));
             return new ReceivableArchiveEstimate(count, bytes, ArchiveDate(start), ArchiveDate(end));
@@ -72,24 +83,25 @@ internal sealed partial class Viewer
         Send(result is null ? new { error = "サインオンをキャンセルしました。" } : (object)new { archiveEstimate = result });
     }
 
-    private async Task SaveReceivableArchiveAsync()
+    private async Task SaveReceivableArchiveAsync(string kind)
     {
         var result = await WithSignInAsync(signIn =>
         {
             var (start, end) = ArchivePeriod();
             var settings = ReadSettings();
-            var config = settings.Receivables ?? throw new InvalidOperationException("売掛残の接続設定を確認してください。");
             using var source = CreateConnection(settings.Dsn!, signIn);
             source.Open();
             var schema = SqlIdentifier(settings.Schema);
-            var customers = ReadCustomerMaster(source, schema, config);
-            using var sales = CreateReceivableQuery(source, schema, config, start, end, []);
+            var customers = kind is "payables" or "purchases"
+                ? settings.Masters?.SupplierColumns is null ? [] : ReadSupplierDirectory(source, settings)
+                : settings.Receivables is { } customerConfig ? ReadCustomerMaster(source, schema, customerConfig) : [];
+            using var sales = CreateArchiveQuery(kind, source, settings, start, end);
             Directory.CreateDirectory(LedgerDirectory);
             var temp = Path.Combine(LedgerDirectory, Guid.NewGuid().ToString("N") + ".sqlite3");
             try
             {
-                WriteReceivableArchive(temp, ReadReceivableRows(sales), customers, start, end);
-                File.Move(temp, ReceivableArchivePath, overwrite: true);
+                WriteReceivableArchive(temp, ReadArchiveRows(kind, sales), customers, start, end);
+                File.Move(temp, ArchivePath(kind), overwrite: true);
             }
             finally
             {
@@ -98,10 +110,10 @@ internal sealed partial class Viewer
             return new object();
         });
         if (result is null) Send(new { error = "サインオンをキャンセルしました。" });
-        else ShowArchiveInfo("売掛残の控えを保存しました。");
+        else ShowArchiveInfo(kind, $"{ArchiveLabel(kind)}の控えを保存しました。");
     }
 
-    private static void WriteReceivableArchive(string path, IEnumerable<SaleCandidate> sales, List<string[]> customers,
+    private static void WriteReceivableArchive(string path, IEnumerable<ArchiveRow> sales, List<string[]> customers,
         DateOnly start, DateOnly end)
     {
         using var database = OpenReceivableArchive(path, SqliteOpenMode.ReadWriteCreate);
@@ -134,8 +146,8 @@ internal sealed partial class Viewer
         foreach (var row in sales)
         {
             code.Value = row.Code;
-            date.Value = row.Cells[7];
-            var rawQn = row.Cells[0].Trim();
+            date.Value = row.Date;
+            var rawQn = row.Qn.Trim();
             qn.Value = int.TryParse(rawQn, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
                 ? number.ToString(CultureInfo.InvariantCulture) : rawQn;
             cells.Value = JsonSerializer.Serialize(row.Cells);
@@ -161,7 +173,9 @@ internal sealed partial class Viewer
     private async Task SearchReceivableArchiveAsync(JsonElement request)
     {
         string Read(string key) => request.GetProperty(key).GetString()?.Trim() ?? "";
+        var kind = ArchiveKind(request);
         var query = Read("archiveCustomer");
+        var number = Read("archiveNumber");
         var qn = Read("qn");
         var start = Read("start");
         var end = Read("end");
@@ -172,20 +186,24 @@ internal sealed partial class Viewer
         if (qn.Length > 0 && (qn.Length > 6 || !qn.All(char.IsAsciiDigit)))
             throw new ArgumentException("QNは6桁以内の数字で指定してください。");
 
-        var result = await Task.Run(() => ReadReceivableArchive(query, qn, start, end));
+        var result = await Task.Run(() => ReadReceivableArchive(kind, query, qn, number, start, end));
         rows = result.Rows;
-        exportHeaders = [.. ReceivableHeaders, "得意先コード", "得意先名"];
-        exportName = "売掛残の控え";
-        Send(new { headers = exportHeaders, rows, sales = true, truncated = result.Truncated });
+        var party = kind is "payables" or "purchases" ? "仕入先" : "得意先";
+        exportHeaders = kind == "receivables"
+            ? [.. ArchiveHeaders(kind), party + "コード", party + "名"]
+            : [.. ArchiveHeaders(kind), party + "名"];
+        exportName = ArchiveLabel(kind) + "の控え";
+        Send(new { headers = exportHeaders, rows, sales = kind == "receivables", truncated = result.Truncated });
     }
 
-    private static (List<string[]> Rows, bool Truncated) ReadReceivableArchive(string query, string qn, string start, string end)
+    private static (List<string[]> Rows, bool Truncated) ReadReceivableArchive(string kind, string query, string qn, string number, string start, string end)
     {
         const int maxRows = 10000;
-        if (!File.Exists(ReceivableArchivePath))
-            throw new InvalidOperationException("保存済みの売掛残がありません。AS400に接続できるときに控えを保存してください。");
+        var path = ArchivePath(kind);
+        if (!File.Exists(path))
+            throw new InvalidOperationException("保存済みの控えがありません。AS400に接続できるときに控えを保存してください。");
 
-        using var connection = OpenReceivableArchive(ReceivableArchivePath, SqliteOpenMode.ReadOnly);
+        using var connection = OpenReceivableArchive(path, SqliteOpenMode.ReadOnly);
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT code, name FROM customers";
         var customers = new List<string[]>();
@@ -205,6 +223,12 @@ internal sealed partial class Viewer
             // AS400 supplies a numeric QN, usually without the input's leading zeroes.
             filters.Add("qn=$qn");
             command.Parameters.AddWithValue("$qn", int.Parse(qn, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture));
+        }
+        if (number.Length > 0)
+        {
+            var index = kind switch { "receivables" => 1, "payables" => 1, "orders" => 4, _ => 0 };
+            filters.Add($"INSTR(UPPER(json_extract(cells, '$[{index}]')), UPPER($number)) > 0");
+            command.Parameters.AddWithValue("$number", number);
         }
         if (start.Length > 0)
         {
@@ -227,7 +251,8 @@ internal sealed partial class Viewer
             var code = sales.GetString(0);
             var cells = JsonSerializer.Deserialize<string[]>(sales.GetString(1))
                 ?? throw new IOException("控えの明細を読み込めませんでした。");
-            rows.Add([.. cells, code, string.Join(" / ", names[code])]);
+            var name = string.Join(" / ", names[code]);
+            rows.Add(kind == "receivables" ? [.. cells, code, name] : [.. cells, name]);
         }
 
         return (rows, false);

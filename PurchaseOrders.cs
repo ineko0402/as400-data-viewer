@@ -4,6 +4,8 @@ using System.Text.Json;
 
 internal sealed partial class Viewer
 {
+    private const string PurchaseBalanceAmount = "((HTJUQT - COALESCE(HTUKQT, 0)) * HTTANC)";
+
     private static readonly (string Field, string Label, bool Date)[] PurchaseColumns =
     [
         ("HTNO", "発注番号", false), ("HTQNNO", "QN", false), ("HTHNBN", "品目番号", false),
@@ -98,8 +100,7 @@ internal sealed partial class Viewer
             }
         }
 
-        const string amount = "((HTJUQT - COALESCE(HTUKQT, 0)) * HTTANC)";
-        command.CommandText = $"SELECT {string.Join(", ", PurchaseColumns.Select(column => column.Field))}, {OrderSummaryFields(amount)} " +
+        command.CommandText = $"SELECT {string.Join(", ", PurchaseColumns.Select(column => column.Field))}, {OrderSummaryFields(PurchaseBalanceAmount)} " +
             $"FROM {table} WHERE {string.Join(" AND ", filters)} " +
             $"ORDER BY MOD(HTDAY, 100) DESC, INT(HTDAY / 100) DESC, HTNO, HTBUN " +
             $"FETCH FIRST {Limit} ROWS ONLY";
@@ -109,18 +110,23 @@ internal sealed partial class Viewer
         var total = "0";
         while (reader.Read())
         {
-            var row = new string[PurchaseColumns.Length + 1];
-            for (var i = 0; i < PurchaseColumns.Length; i++)
-            {
-                var value = CellText(reader, i);
-                row[i] = PurchaseColumns[i].Date ? FormatBizDate(value)
-                    : PurchaseColumns[i].Field == "HTQNNO" && value == "0" ? "" : value;
-            }
-            row[^1] = CellText(reader, PurchaseColumns.Length);
+            var row = ReadPurchaseCells(reader);
             if (results.Count == 0)
                 (count, total) = ReadOrderSummary(reader, PurchaseColumns.Length + 1);
             results.Add(row);
         }
         return new OrderSearchResult(results, count, total);
+    }
+    private static string[] ReadPurchaseCells(OdbcDataReader reader)
+    {
+        var row = new string[PurchaseColumns.Length + 1];
+        for (var i = 0; i < PurchaseColumns.Length; i++)
+        {
+            var value = CellText(reader, i);
+            row[i] = PurchaseColumns[i].Date ? FormatBizDate(value)
+                : PurchaseColumns[i].Field == "HTQNNO" && value == "0" ? "" : value;
+        }
+        row[^1] = CellText(reader, PurchaseColumns.Length);
+        return row;
     }
 }

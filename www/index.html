@@ -29,7 +29,7 @@
     #ledger-tools, #receivable-archive-tools, #receipt-result, .payment-select, .ledger-edit-select, .ledger-edit-tools, .table-message { display: none; }
     form, nav, #status, #ledger-import, .invoice-select { display: none; }
     body { margin: 0; font-size: 9pt; }
-    .topbar, .sidebar, #drawer-overlay, #lookup-tabs, #supplier-tabs, #ledger-tabs, #ledger-cards, #filter-chips { display: none; }
+    .topbar, .sidebar, #drawer-overlay, #lookup-tabs, #supplier-tabs, #archive-tabs, #ledger-tabs, #ledger-cards, #filter-chips { display: none; }
     .workspace { display: block; }
     #page-title { position: static; width: auto; height: auto; clip-path: none; }
     .monthly-report #page-title { display: block; }
@@ -66,11 +66,11 @@
     <button type="button" data-view="orders">受注残</button>
     <button type="button" data-view="purchaseOrders">発注残</button>
     <button type="button" data-view="receivables">売掛残</button>
-    <button type="button" data-view="receivableArchive">売掛残の控え</button>
     <button type="button" data-view="payables">買掛残</button>
     <button type="button" data-view="ledger">未入金台帳</button>
     <button type="button" data-view="customers">得意先マスター</button>
     <button type="button" data-view="suppliers">仕入先マスター</button>
+    <button type="button" data-view="receivableArchive" class="emergency-nav">緊急時用の控え</button>
   </nav>
 </aside>
 <main class="workspace">
@@ -89,6 +89,12 @@
   <button type="button" role="tab" id="tab-invoice" aria-controls="result-panel" aria-selected="false" data-tab="invoice" tabindex="-1">インボイス登録</button>
   <button type="button" role="tab" id="tab-settle" aria-controls="result-panel" aria-selected="false" data-tab="settle" tabindex="-1">入金消込</button>
   <button type="button" role="tab" id="tab-report" aria-controls="result-panel" aria-selected="false" data-tab="report" tabindex="-1">月別集計</button>
+</div>
+<div id="archive-tabs" class="tabs" role="tablist" aria-label="保存済みデータ" hidden>
+  <button type="button" role="tab" id="archive-receivables" aria-controls="result-panel" aria-selected="true" data-tab="receivables">売掛残</button>
+  <button type="button" role="tab" id="archive-payables" aria-controls="result-panel" aria-selected="false" data-tab="payables" tabindex="-1">買掛残</button>
+  <button type="button" role="tab" id="archive-orders" aria-controls="result-panel" aria-selected="false" data-tab="orders" tabindex="-1">受注残</button>
+  <button type="button" role="tab" id="archive-purchases" aria-controls="result-panel" aria-selected="false" data-tab="purchases" tabindex="-1">発注残</button>
 </div>
 <section id="result-panel" class="result-panel" role="tabpanel" aria-labelledby="tab-lookup-sales">
 <section id="ledger-cards" class="metrics" aria-label="台帳の概要" hidden>
@@ -137,8 +143,9 @@
   <button type="button" id="save-receivable-archive">3カ月分を保存する</button>
 </section>
 <form id="receivable-archive-search" hidden>
-  <label>コード・客先名 <input name="archiveCustomer" type="search" maxlength="64"></label>
+  <label><span id="archive-party-label">得意先コード・客先名</span> <input name="archiveCustomer" type="search" maxlength="64"></label>
   <label>QN <input name="qn" inputmode="numeric" maxlength="6"></label>
+  <label><span id="archive-number-label">注文番号</span> <input name="archiveNumber" type="search" maxlength="64"></label>
   <label>開始日 <input name="start" type="date" min="1950-01-01" max="2049-12-31"></label>
   <label>終了日 <input name="end" type="date" min="1950-01-01" max="2049-12-31"></label>
   <button>控えを検索</button>

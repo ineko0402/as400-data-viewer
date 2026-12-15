@@ -61,6 +61,7 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
   .sidebar nav { display: grid; gap: 5px; }
   .sidebar button { border: 0; color: #e0eaf3; background: transparent; text-align: left; padding: 9px 12px; font-weight: 650; }
   .sidebar button[aria-current] { background: #245054; box-shadow: inset 3px 0 #63cdbb; color: #fff; }
+  .sidebar .emergency-nav { margin-top: 10px; border-top: 1px solid #365065; color: #c0cfdd; font-size: 13px; }
   .sidebar button:hover { background: #244459; }
   #drawer-toggle { display: none; }
   #drawer-overlay { position: fixed; inset: var(--header) 0 0; z-index: 3; border: 0; border-radius: 0; background: #14283a80; width: 100%; }

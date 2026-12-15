@@ -60,26 +60,30 @@ internal sealed partial class Viewer
             " ORDER BY KENO, KEBUN, KENDAY, KEHEN";
         using var reader = command.ExecuteReader();
         var results = new List<string[]>();
-        var quantityIndex = Array.FindIndex(PayableColumns, column => column.Field == "KESRQT");
-        var priceIndex = Array.FindIndex(PayableColumns, column => column.Field == "KETANC");
-        var dateIndex = Array.FindIndex(PayableColumns, column => column.Field == "KENDAY");
         while (results.Count <= maxRows && reader.Read())
         {
-            var row = new string[PayableColumns.Length + 1];
-            for (var i = 0; i < PayableColumns.Length; i++)
-                row[i] = PayableColumns[i].Field is "KENDAY" or "KEKDAY"
-                    ? FormatPayableDate(CellText(reader, i)) : CellText(reader, i);
-            if (row[dateIndex].Length == 0) continue;
-            if (!reader.IsDBNull(quantityIndex) && !reader.IsDBNull(priceIndex))
-            {
-                var quantity = Convert.ToDecimal(reader.GetValue(quantityIndex), CultureInfo.InvariantCulture);
-                var unitPrice = Convert.ToDecimal(reader.GetValue(priceIndex), CultureInfo.InvariantCulture);
-                row[^1] = CalculatePayableAmount(quantity, unitPrice).ToString(CultureInfo.InvariantCulture);
-            }
-            else row[^1] = "";
-            results.Add(row);
+            var row = ReadPayableCells(reader);
+            if (row[4].Length > 0) results.Add(row);
         }
         return results;
+    }
+
+    private static string[] ReadPayableCells(OdbcDataReader reader)
+    {
+        const int quantityIndex = 6;
+        const int priceIndex = 8;
+        var row = new string[PayableColumns.Length + 1];
+        for (var i = 0; i < PayableColumns.Length; i++)
+            row[i] = PayableColumns[i].Field is "KENDAY" or "KEKDAY"
+                ? FormatPayableDate(CellText(reader, i)) : CellText(reader, i);
+        if (!reader.IsDBNull(quantityIndex) && !reader.IsDBNull(priceIndex))
+        {
+            var quantity = Convert.ToDecimal(reader.GetValue(quantityIndex), CultureInfo.InvariantCulture);
+            var unitPrice = Convert.ToDecimal(reader.GetValue(priceIndex), CultureInfo.InvariantCulture);
+            row[^1] = CalculatePayableAmount(quantity, unitPrice).ToString(CultureInfo.InvariantCulture);
+        }
+        else row[^1] = "";
+        return row;
     }
 
     private static string FormatPayableDate(string value)
