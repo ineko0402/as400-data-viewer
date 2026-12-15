@@ -312,6 +312,7 @@ function renderFilterChips() {
       for (const name of Object.keys(displayedQuery)) {
         if (form.elements.namedItem(name)) form.elements[name].value = displayedQuery[name];
       }
+      updatePeriodMinimum(form);
       const partyInput = form.querySelector('[data-party-suggest]');
       const partyTerm = partyInput ? partyInput.name + 'Term' : '';
       if (partyInput) {
@@ -341,6 +342,7 @@ function renderFilterChips() {
         supplier.dataset.selectedCode = displayedQuery.supplier;
         start.value = '';
         end.value = '';
+        updatePeriodMinimum(form);
         if (purchaseNumber.value || supplier.value) form.requestSubmit();
         else {
           resetResults();
@@ -359,18 +361,22 @@ function dateText(date) {
     .map(value => String(value).padStart(2, '0')).join('-');
 }
 
-function shiftYear(date, years) {
-  const year = date.getFullYear() + years;
-  const month = date.getMonth();
-  const lastDay = new Date(year, month + 1, 0).getDate();
-  return new Date(year, month, Math.min(date.getDate(), lastDay));
+function updatePeriodMinimum(form) {
+  const { start, end } = form.elements;
+  if (start && end) end.min = start.value > start.min ? start.value : start.min;
 }
 
 const today = new Date();
 settlement.elements.date.value = dateText(today);
 ledgerReport.elements.month.value = dateText(new Date(today.getFullYear(), today.getMonth() - 1, 1)).slice(0, 7);
-payableForm.elements.start.value = dateText(new Date(today.getFullYear(), today.getMonth(), 1));
-payableForm.elements.end.value = dateText(new Date(today.getFullYear(), today.getMonth() + 1, 0));
+const monthStart = dateText(new Date(today.getFullYear(), today.getMonth(), 1));
+const monthEnd = dateText(new Date(today.getFullYear(), today.getMonth() + 1, 0));
+for (const form of [purchaseOrderForm, receivableForm, invoiceSearchForm, payableForm]) {
+  form.elements.start.value = monthStart;
+  form.elements.end.value = monthEnd;
+  updatePeriodMinimum(form);
+  form.elements.start.addEventListener('input', () => updatePeriodMinimum(form));
+}
 
 function setDrawer(open) {
   sidebar.classList.toggle('open', open);
@@ -691,13 +697,9 @@ for (const [form, action] of [[orderForm, 'search'], [lookupForm, 'order-lookup'
 
 for (const [form, action] of [[receivableForm, 'receivables'], [invoiceSearchForm, 'invoice-sales-search']]) {
   const { start, end, customer, qn } = form.elements;
-  start.value = dateText(shiftYear(today, -1));
-  end.value = dateText(today);
-  start.addEventListener('change', () => {
-    if (start.value) end.value = dateText(shiftYear(new Date(start.value + 'T00:00:00'), 1));
-  });
   form.querySelector('.clear-sales-search').addEventListener('click', () => {
     for (const field of [start, end, customer, qn]) field.value = '';
+    updatePeriodMinimum(form);
     delete customer.dataset.selectedCode;
     showSuggestions(customer);
     resetResults();
@@ -716,6 +718,7 @@ for (const [form, action] of [[receivableForm, 'receivables'], [invoiceSearchFor
 document.querySelector('#payables-clear-period').addEventListener('click', () => {
   payableForm.elements.start.value = '';
   payableForm.elements.end.value = '';
+  updatePeriodMinimum(payableForm);
   resetResults();
   showTableMessage('納入日の期間を指定してください。');
   setBusy(false);
