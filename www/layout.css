@@ -109,6 +109,22 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 }
 
 
+#detail-table.measure-detail-print {
+  position: absolute;
+  visibility: hidden;
+  width: max-content !important;
+  max-width: none;
+  zoom: 1 !important;
+  font-size: 8pt;
+}
+#detail-table.measure-detail-print :is(th, td) {
+  padding: 2px 4px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+#detail-table.measure-detail-print :is(.invoice-select, .payment-select, .table-message) { display: none; }
+#detail-table.measure-detail-print th button::after { content: none; }
+
 @media print {
   body.master-print-mode .workspace { display: none; }
   body.master-print-mode #master-print[hidden] { display: block !important; }

@@ -1189,12 +1189,31 @@ ledgerText.addEventListener('input', () => {
   setBusy(false);
 });
 
+function fitDetailPrintWidth() {
+  if (document.body.matches('.monthly-report, .master-print-mode') || !head.rows.length) return;
+  const table = head.closest('table');
+  table.classList.add('measure-detail-print');
+  const width = Math.ceil(table.getBoundingClientRect().width);
+  table.classList.remove('measure-detail-print');
+  if (width <= 0) return;
+
+  // A4 landscape, with 10 mm margins on both sides.
+  const availableWidth = Math.floor((297 - 20) * 96 / 25.4);
+  table.style.setProperty('--detail-print-width', width + 'px');
+  table.style.setProperty('--detail-print-scale', String(Math.min(1, availableWidth / width)));
+}
+
+window.addEventListener('beforeprint', fitDetailPrintWidth);
+
 for (const button of document.querySelectorAll('[data-action]')) {
   button.addEventListener('click', () => {
     setBusy(true);
     status.textContent = '';
     const action = button.dataset.action;
-    if (ordinaryRows?.master && ['pdf', 'print'].includes(action)) prepareMasterPrint(ordinaryRows);
+    if (['pdf', 'print'].includes(action)) {
+      if (ordinaryRows?.master) prepareMasterPrint(ordinaryRows);
+      else fitDetailPrintWidth();
+    }
     const indexes = ledgerData ? displayedLedgerRows :
       ordinaryRows ? [...body.querySelectorAll('tr[data-index]')].map(row => Number(row.dataset.index)) : null;
     host.postMessage(action === 'csv' && indexes ? { action, indexes } : { action });

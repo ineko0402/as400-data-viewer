@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="layout.css">
 <style>
   @media print {
-    @page { size: landscape; margin: 10mm; }
+    @page { size: A4 landscape; margin: 10mm; }
     @page ledger-report { size: A4 landscape; margin: 8mm; }
     body.monthly-report { page: ledger-report; }
     .monthly-report h1 { font-size: 14pt; margin: 0 0 2mm; }
@@ -34,7 +34,17 @@
     #page-title { position: static; width: auto; height: auto; clip-path: none; }
     .monthly-report #page-title { display: block; }
     .results { overflow: visible; }
-    th, td { padding: 4px; white-space: normal; overflow-wrap: anywhere; }
+    th, td { padding: 4px; }
+    body:not(.monthly-report):not(.master-print-mode) #detail-table {
+      width: var(--detail-print-width, max-content);
+      zoom: var(--detail-print-scale, 1);
+      font-size: 8pt;
+    }
+    body:not(.monthly-report):not(.master-print-mode) #detail-table :is(th, td) {
+      padding: 2px 4px;
+      white-space: nowrap;
+      overflow-wrap: normal;
+    }
     tr { break-inside: avoid; }
     thead { display: table-header-group; }
   }
