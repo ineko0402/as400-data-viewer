@@ -164,7 +164,8 @@ function resetResults() {
   settlement.hidden = true;
   ledgerTools.hidden = true;
   receiptResult.hidden = true;
-  document.body.classList.remove('monthly-report', 'master-print-mode');
+  document.body.classList.remove('monthly-report', 'master-print-mode', 'detail-print-paginated');
+  document.querySelector('#detail-print-pages').replaceChildren();
   masterPaper.textContent = '';
   masterPrintLayoutToggle.hidden = true;
   setMasterSettingsOpen(masterPrintLayoutToggle, masterPrintLayout, false);
@@ -1191,16 +1192,45 @@ ledgerText.addEventListener('input', () => {
 
 function fitDetailPrintWidth() {
   if (document.body.matches('.monthly-report, .master-print-mode') || !head.rows.length) return;
+  document.body.classList.remove('detail-print-paginated');
   const table = head.closest('table');
   table.classList.add('measure-detail-print');
   const width = Math.ceil(table.getBoundingClientRect().width);
+  const headerHeight = head.getBoundingClientRect().height;
+  const rows = [...body.rows].filter(row => !row.classList.contains('table-message'));
+  const heights = rows.map(row => row.getBoundingClientRect().height);
   table.classList.remove('measure-detail-print');
-  if (width <= 0) return;
+  if (width <= 0 || !rows.length) return;
 
-  // A4 landscape, with 10 mm margins on both sides.
+  // A4 landscape with 10 mm margins. Reserve space on the first page for the summary.
   const availableWidth = Math.floor((297 - 20) * 96 / 25.4);
-  table.style.setProperty('--detail-print-width', width + 'px');
-  table.style.setProperty('--detail-print-scale', String(Math.min(1, availableWidth / width)));
+  const pageHeight = Math.floor((210 - 20) * 96 / 25.4);
+  const scale = Math.min(1, availableWidth / width);
+  const pages = document.querySelector('#detail-print-pages');
+  pages.style.setProperty('--detail-print-width', width + 'px');
+  pages.style.setProperty('--detail-print-scale', String(scale));
+  const fragment = document.createDocumentFragment();
+  let remaining = 0;
+  let pageBody;
+  for (const [index, row] of rows.entries()) {
+    const height = Math.ceil(heights[index] * scale);
+    if (!pageBody || height > remaining) {
+      const first = !pageBody;
+      const page = document.createElement('section');
+      page.className = 'detail-print-page';
+      const pageTable = document.createElement('table');
+      pageTable.className = 'detail-print-table';
+      pageTable.append(head.cloneNode(true));
+      pageBody = pageTable.createTBody();
+      page.append(pageTable);
+      fragment.append(page);
+      remaining = pageHeight - Math.ceil(headerHeight * scale) - (first ? 90 : 12);
+    }
+    pageBody.append(row.cloneNode(true));
+    remaining -= height;
+  }
+  pages.replaceChildren(fragment);
+  document.body.classList.add('detail-print-paginated');
 }
 
 window.addEventListener('beforeprint', fitDetailPrintWidth);

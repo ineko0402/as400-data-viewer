@@ -35,12 +35,15 @@
     .monthly-report #page-title { display: block; }
     .results { overflow: visible; }
     th, td { padding: 4px; }
-    body:not(.monthly-report):not(.master-print-mode) #detail-table {
+    #detail-print-pages[hidden] { display: block !important; }
+    body.detail-print-paginated .results { display: none; }
+    .detail-print-page + .detail-print-page { break-before: page; }
+    body:not(.monthly-report):not(.master-print-mode) :is(#detail-table, .detail-print-table) {
       width: var(--detail-print-width, max-content);
       zoom: var(--detail-print-scale, 1);
       font-size: 8pt;
     }
-    body:not(.monthly-report):not(.master-print-mode) #detail-table :is(th, td) {
+    body:not(.monthly-report):not(.master-print-mode) :is(#detail-table, .detail-print-table) :is(th, td) {
       padding: 2px 4px;
       white-space: nowrap;
       overflow-wrap: normal;
@@ -235,6 +238,7 @@
 </section>
 </div>
 <div class="results" role="region" aria-label="明細表" tabindex="0"><table id="detail-table"><thead></thead><tbody><tr class="table-message"><td>QNか注文書番号を入力してください。</td></tr></tbody></table></div>
+<div id="detail-print-pages" hidden></div>
 </section>
 </main>
 <section id="master-print" hidden></section>
