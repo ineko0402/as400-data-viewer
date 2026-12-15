@@ -32,6 +32,11 @@ const masterPrintPages = document.querySelector('#master-print-pages');
 const masterPaper = document.querySelector('#master-paper');
 let masterTerm = '';
 const receivableForm = document.querySelector('#receivables');
+const archiveForm = document.querySelector('#receivable-archive-search');
+const archiveTools = document.querySelector('#receivable-archive-tools');
+const archiveSnapshot = document.querySelector('#receivable-archive-snapshot');
+const archiveEstimate = document.querySelector('#receivable-archive-estimate');
+let existingArchive = false;
 const invoiceSearchForm = document.querySelector('#invoice-sales-search');
 const payableForm = document.querySelector('#payables');
 const navigation = document.querySelector('#view');
@@ -56,6 +61,7 @@ const sortStates = {
   purchaseOrders: { label: '発注日', direction: -1 },
   purchaseLookup: { label: '発注日', direction: -1 },
   receivables: { label: '', direction: 1 },
+  receivableArchive: { label: '売上日', direction: -1 },
   invoiceRegistration: { label: '', direction: 1 },
   payables: { label: '注文書番号', direction: 1 },
   ledger: { label: 'invoice', direction: 1 }
@@ -304,6 +310,7 @@ function renderFilterChips() {
       purchaseOrders: [purchaseOrderForm, ['supplierTerm', 'purchaseNumber']],
       orderLookup: [lookupForm, lookupTab === 'purchases' ? ['purchaseNumber'] : ['qn', 'orderNumber']],
       receivables: [receivableForm, ['qn', 'customerTerm']],
+      receivableArchive: [archiveForm, ['qn', 'archiveCustomer']],
       invoiceRegistration: [invoiceSearchForm, ['qn', 'customerTerm']],
       payables: [payableForm, ['supplierTerm']]
     };
@@ -323,7 +330,7 @@ function renderFilterChips() {
       const field = inputFor(key);
       field.value = '';
       if (key === partyTerm) delete field.dataset.selectedCode;
-      if (![receivableForm, invoiceSearchForm, payableForm].includes(form) &&
+      if (![receivableForm, invoiceSearchForm, payableForm, archiveForm].includes(form) &&
           !displayedQuery.start && !displayedQuery.end && keys.every(name => !inputFor(name).value)) {
         resetResults();
         showTableMessage(orderPrompt());
@@ -402,6 +409,7 @@ for (const button of navigation.querySelectorAll('button')) {
     if (matchMedia('(max-width:720px)').matches) drawer.focus();
 
     const sales = currentView === 'receivables';
+    const archive = currentView === 'receivableArchive';
     const purchases = currentView === 'payables';
     const ledger = currentView === 'ledger';
     const master = ['customers', 'suppliers'].includes(currentView);
@@ -418,6 +426,10 @@ for (const button of navigation.querySelectorAll('button')) {
     purchaseOrderForm.hidden = currentView !== "purchaseOrders";
     lookupForm.hidden = currentView !== "orderLookup";
     receivableForm.hidden = !sales;
+    archiveTools.hidden = !archive;
+    archiveForm.hidden = true;
+    archiveEstimate.textContent = '';
+    archiveSnapshot.textContent = '';
     invoiceSearchForm.hidden = true;
     payableForm.hidden = !purchases;
     lookupTabs.hidden = currentView !== 'orderLookup';
@@ -437,6 +449,12 @@ for (const button of navigation.querySelectorAll('button')) {
       return;
     }
     resetResults();
+    if (archive) {
+      showTableMessage('売掛残の控えを確認しています。');
+      setBusy(true);
+      host.postMessage({ action: 'receivable-archive-info' });
+      return;
+    }
     if (currentView === 'suppliers') {
       selectSupplierTab('list');
       return;
@@ -554,7 +572,7 @@ for (const button of lookupTabs.querySelectorAll('[role=tab]')) {
 
 function search(message) {
   resetResults();
-  if (['search', 'order-lookup', 'purchase-lookup', 'receivables', 'invoice-sales-search', 'payables'].includes(message.action)) displayedQuery = message;
+  if (['search', 'order-lookup', 'purchase-lookup', 'receivables', 'invoice-sales-search', 'payables', 'receivable-archive-search'].includes(message.action)) displayedQuery = message;
   tableRequestPending = true;
   showTableMessage((message.action.startsWith('ledger-') || message.action.endsWith('-master')) ? '読み込み中…' : '検索中…');
   setBusy(true);
@@ -713,6 +731,32 @@ for (const [form, action] of [[receivableForm, 'receivables'], [invoiceSearchFor
     if (busyNow) return;
     search({ action, ...partyQuery(customer), start: start.value, end: end.value, qn: qn.value.trim() });
   });
+}
+
+archiveForm.elements.start.addEventListener('input', () => updatePeriodMinimum(archiveForm));
+archiveForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (!busyNow) search({ action: 'receivable-archive-search', ...Object.fromEntries(new FormData(archiveForm)) });
+});
+
+document.querySelector('#estimate-receivable-archive').addEventListener('click', () => {
+  if (busyNow) return;
+  archiveEstimate.textContent = '';
+  status.textContent = 'AS400で件数と容量を調べています…';
+  setBusy(true);
+  host.postMessage({ action: 'receivable-archive-estimate' });
+});
+
+document.querySelector('#save-receivable-archive').addEventListener('click', () => {
+  if (busyNow) return;
+  if (existingArchive && !window.confirm('保存済みの売掛残の控えを、現在の3カ月分に入れ替えますか？')) return;
+  status.textContent = 'AS400から売掛残を取得しています…';
+  setBusy(true);
+  host.postMessage({ action: 'receivable-archive-save' });
+});
+
+function archiveSize(bytes) {
+  return bytes >= 1024 * 1024 ? (bytes / (1024 * 1024)).toFixed(1) + ' MiB' : Math.ceil(bytes / 1024) + ' KiB';
 }
 
 document.querySelector('#payables-clear-period').addEventListener('click', () => {
@@ -1457,6 +1501,27 @@ host.addEventListener('message', ({ data }) => {
   if (tableError) {
     showTableMessage(data.error, true);
     renderFilterChips();
+  }
+  if (data.archiveInfo) {
+    existingArchive = Boolean(data.snapshot);
+    archiveForm.hidden = !existingArchive;
+    archiveEstimate.textContent = '次の取得期間 ' + data.start + ' ～ ' + data.end;
+    if (data.snapshot) {
+      const { Start, End, SavedAt, Count, Bytes } = data.snapshot;
+      archiveSnapshot.textContent = '保存済み ' + Start + ' ～ ' + End + ' ／ 取得 ' +
+        new Date(SavedAt).toLocaleString('ja-JP') + ' ／ ' + integerFormat.format(Count) + '件 ／ ' + archiveSize(Bytes);
+      archiveForm.elements.start.value = Start;
+      archiveForm.elements.end.value = End;
+      updatePeriodMinimum(archiveForm);
+    } else archiveSnapshot.textContent = '保存済みの控えはありません。';
+    resetResults();
+    status.textContent = data.message ?? '';
+    showTableMessage(existingArchive ? '保存済みの売掛残を検索できます。' : 'AS400に接続できるときに控えを保存してください。');
+  }
+  if (data.archiveEstimate) {
+    const { Start, End, Count, Bytes } = data.archiveEstimate;
+    archiveEstimate.textContent = Start + ' ～ ' + End + ' ／ ' + integerFormat.format(Count) +
+      '件 ／ 概算 ' + archiveSize(Bytes);
   }
   if (data.masterColumns) {
     renderMasterColumns(data);

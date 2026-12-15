@@ -62,62 +62,74 @@ internal sealed partial class Viewer
         var config = settings.Receivables
             ?? throw new InvalidOperationException("appsettings.Local.json に Receivables の設定を追加してください。");
         var schema = SqlIdentifier(settings.Schema);
-        string Sales(string key) => ConfiguredColumn(config.SalesColumns, key);
-        var code = $"SUBSTR({Sales("Specification")}, 1, 2)";
-        var raw = Sales("Date");
-        var year = $"MOD({raw}, 100)";
-        var dateKey = $"((CASE WHEN {year} < 50 THEN 2000 ELSE 1900 END + {year}) * 10000 + INT({raw} / 100))";
-        string[] fields = ["Qn", "OrderNumber", "Quantity", "Price", "Model", "Frequency", "Unit", "Date"];
         using var connection = CreateConnection(settings.Dsn!, signIn);
-        using var command = connection.CreateCommand();
-        command.CommandTimeout = 30;
         connection.Open();
         var codes = ResolveCustomerCodes(connection, settings, customer, term);
-        command.Parameters.Add("start", OdbcType.Int).Value = start.Year * 10000 + start.Month * 100 + start.Day;
-        command.Parameters.Add("end", OdbcType.Int).Value = end.Year * 10000 + end.Month * 100 + end.Day;
-        var customerFilter = CustomerFilter(command, code, codes, term.Length > 0);
-        if (qn.HasValue) command.Parameters.Add("qn", OdbcType.Int).Value = qn.Value;
-        command.CommandText = $"SELECT {string.Join(", ", fields.Select(Sales))}, {Sales("Specification")} " +
-            $"FROM {schema}.{SqlIdentifier(config.SalesTable)} WHERE {dateKey} BETWEEN ? AND ?" +
-            (customerFilter.Length == 0 ? "" : $" AND {customerFilter}") +
-            (qn.HasValue ? $" AND {Sales("Qn")} = ?" : "") +
-            $" ORDER BY {code}, {dateKey}, {Sales("Qn")}";
+        using var command = CreateReceivableQuery(connection, schema, config, start, end, codes, term.Length > 0, qn);
 
         var results = new List<SaleCandidate>();
         bool truncated = false;
-        using (var reader = command.ExecuteReader())
+        foreach (var sale in ReadReceivableRows(command))
         {
-            while (reader.Read())
+            if (results.Count == maxRows)
             {
-                var encoded = Convert.ToInt32(reader.GetValue(7), CultureInfo.InvariantCulture);
-                var yearPart = encoded % 100;
-                var yearNumber = (yearPart < 50 ? 2000 : 1900) + yearPart;
-                var dateText = $"{yearNumber:D4}-{encoded / 10000:D2}-{encoded / 100 % 100:D2}";
-                if (!DateOnly.TryParseExact(dateText, "yyyy-MM-dd", CultureInfo.InvariantCulture,
-                    DateTimeStyles.None, out _)) continue;
-                if (results.Count == maxRows)
-                {
-                    truncated = true;
-                    break;
-                }
-                var row = new string[ReceivableHeaders.Length];
-                for (int i = 0; i < 7; i++)
-                    row[i] = CellText(reader, i);
-                row[7] = dateText;
-                var quantity = Convert.ToDecimal(reader.GetValue(2), CultureInfo.InvariantCulture);
-                var price = Convert.ToDecimal(reader.GetValue(3), CultureInfo.InvariantCulture);
-                row[8] = decimal.Truncate(quantity * price).ToString(CultureInfo.InvariantCulture);
-                var specification = CellText(reader, 8);
-                var customerCode = specification[..Math.Min(2, specification.Length)];
-                results.Add(new SaleCandidate(row, customerCode, specification,
-                    DateOnly.ParseExact(dateText, "yyyy-MM-dd", CultureInfo.InvariantCulture), decimal.Truncate(quantity * price)));
+                truncated = true;
+                break;
             }
+            results.Add(sale);
         }
 
         var customerCodeForBalances = codes.Length == 1 ? codes[0] : "";
         var balances = customerCodeForBalances.Length == 0
             ? null : ReadBalances(connection, schema, config, customerCodeForBalances);
         return new ReceivableResult(results, balances, truncated, customerCodeForBalances);
+    }
+
+    private static OdbcCommand CreateReceivableQuery(OdbcConnection connection, string schema, ReceivableSettings config,
+        DateOnly start, DateOnly end, string[] codes, bool hasTerm = false, int? qn = null, bool countOnly = false)
+    {
+        string Sales(string key) => ConfiguredColumn(config.SalesColumns, key);
+        var code = $"SUBSTR({Sales("Specification")}, 1, 2)";
+        var raw = Sales("Date");
+        var year = $"MOD({raw}, 100)";
+        var dateKey = $"((CASE WHEN {year} < 50 THEN 2000 ELSE 1900 END + {year}) * 10000 + INT({raw} / 100))";
+        string[] fields = ["Qn", "OrderNumber", "Quantity", "Price", "Model", "Frequency", "Unit", "Date"];
+        var command = connection.CreateCommand();
+        command.CommandTimeout = 30;
+        command.Parameters.Add("start", OdbcType.Int).Value = start.Year * 10000 + start.Month * 100 + start.Day;
+        command.Parameters.Add("end", OdbcType.Int).Value = end.Year * 10000 + end.Month * 100 + end.Day;
+        var customerFilter = CustomerFilter(command, code, codes, hasTerm);
+        if (qn.HasValue) command.Parameters.Add("qn", OdbcType.Int).Value = qn.Value;
+        var selection = countOnly ? "CAST(COUNT_BIG(*) AS VARCHAR(24))" : $"{string.Join(", ", fields.Select(Sales))}, {Sales("Specification")}";
+        command.CommandText = $"SELECT {selection} FROM {schema}.{SqlIdentifier(config.SalesTable)} WHERE {dateKey} BETWEEN ? AND ?" +
+            (customerFilter.Length == 0 ? "" : $" AND {customerFilter}") +
+            (qn.HasValue ? $" AND {Sales("Qn")} = ?" : "") +
+            (countOnly ? "" : $" ORDER BY {code}, {dateKey}, {Sales("Qn")}");
+        return command;
+    }
+
+    private static IEnumerable<SaleCandidate> ReadReceivableRows(OdbcCommand command)
+    {
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var encoded = Convert.ToInt32(reader.GetValue(7), CultureInfo.InvariantCulture);
+            var year = encoded % 100;
+            var dateText = $"{(year < 50 ? 2000 : 1900) + year:D4}-{encoded / 10000:D2}-{encoded / 100 % 100:D2}";
+            if (!DateOnly.TryParseExact(dateText, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var date)) continue;
+            var row = new string[ReceivableHeaders.Length];
+            for (int i = 0; i < 7; i++)
+                row[i] = CellText(reader, i);
+            row[7] = dateText;
+            var quantity = Convert.ToDecimal(reader.GetValue(2), CultureInfo.InvariantCulture);
+            var price = Convert.ToDecimal(reader.GetValue(3), CultureInfo.InvariantCulture);
+            var amount = decimal.Truncate(quantity * price);
+            row[8] = amount.ToString(CultureInfo.InvariantCulture);
+            var specification = CellText(reader, 8);
+            var customerCode = specification[..Math.Min(2, specification.Length)];
+            yield return new SaleCandidate(row, customerCode, specification, date, amount);
+        }
     }
 
     private static string[]? ReadBalances(OdbcConnection connection, string schema, ReceivableSettings config,

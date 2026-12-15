@@ -26,7 +26,7 @@
     }
     .monthly-report #detail-table tr > :first-child { width: 17%; }
     .monthly-report #detail-table tr:last-child > td { font-weight: bold; }
-    #ledger-tools, #receipt-result, .payment-select, .ledger-edit-select, .ledger-edit-tools, .table-message { display: none; }
+    #ledger-tools, #receivable-archive-tools, #receipt-result, .payment-select, .ledger-edit-select, .ledger-edit-tools, .table-message { display: none; }
     form, nav, #status, #ledger-import, .invoice-select { display: none; }
     body { margin: 0; font-size: 9pt; }
     .topbar, .sidebar, #drawer-overlay, #lookup-tabs, #supplier-tabs, #ledger-tabs, #ledger-cards, #filter-chips { display: none; }
@@ -66,6 +66,7 @@
     <button type="button" data-view="orders">受注残</button>
     <button type="button" data-view="purchaseOrders">発注残</button>
     <button type="button" data-view="receivables">売掛残</button>
+    <button type="button" data-view="receivableArchive">売掛残の控え</button>
     <button type="button" data-view="payables">買掛残</button>
     <button type="button" data-view="ledger">未入金台帳</button>
     <button type="button" data-view="customers">得意先マスター</button>
@@ -128,6 +129,19 @@
   <label>終了日 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
   <button>検索</button>
   <button type="button" class="clear-sales-search">条件をクリア</button>
+</form>
+<section id="receivable-archive-tools" hidden>
+  <p id="receivable-archive-snapshot" role="status"></p>
+  <p id="receivable-archive-estimate" role="status"></p>
+  <button type="button" id="estimate-receivable-archive">容量を見積もる</button>
+  <button type="button" id="save-receivable-archive">3カ月分を保存する</button>
+</section>
+<form id="receivable-archive-search" hidden>
+  <label>コード・客先名 <input name="archiveCustomer" type="search" maxlength="64"></label>
+  <label>QN <input name="qn" inputmode="numeric" maxlength="6"></label>
+  <label>開始日 <input name="start" type="date" min="1950-01-01" max="2049-12-31"></label>
+  <label>終了日 <input name="end" type="date" min="1950-01-01" max="2049-12-31"></label>
+  <button>控えを検索</button>
 </form>
 <form id="invoice-sales-search" hidden>
   <label>QN <input name="qn" type="text" inputmode="numeric" maxlength="6"></label>

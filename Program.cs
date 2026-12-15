@@ -129,6 +129,19 @@ internal sealed partial class Viewer : Form
                 case "supplier-code-save":
                     SaveManufacturingCodes(request);
                     break;
+                case "receivable-archive-info":
+                    ShowArchiveInfo();
+                    break;
+                case "receivable-archive-estimate":
+                    await EstimateReceivableArchiveAsync();
+                    break;
+                case "receivable-archive-save":
+                    await SaveReceivableArchiveAsync();
+                    break;
+                case "receivable-archive-search":
+                    rows = [];
+                    await SearchReceivableArchiveAsync(request);
+                    break;
                 case "receivables":
                 case "invoice-sales-search":
                     rows = [];
