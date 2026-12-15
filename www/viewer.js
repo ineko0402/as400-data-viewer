@@ -84,6 +84,22 @@ const ledgerImport = document.querySelector('#ledger-import');
 const ledgerText = document.querySelector('#ledger-text');
 const ledgerSave = document.querySelector('#ledger-save');
 const ledgerTools = document.querySelector('#ledger-tools');
+const ledgerEditTools = document.querySelector('#ledger-edit-tools');
+const ledgerEditMode = document.querySelector('#ledger-edit-mode');
+const ledgerEditOpen = document.querySelector('#ledger-edit-open');
+const ledgerSplitOpen = document.querySelector('#ledger-split-open');
+const ledgerEditor = document.querySelector('#ledger-editor');
+const ledgerEditorForm = document.querySelector('#ledger-editor-form');
+const ledgerEditorParts = document.querySelector('#ledger-editor-parts');
+const ledgerEditorError = document.querySelector('#ledger-editor-error');
+const ledgerEditorTotal = document.querySelector('#ledger-editor-total');
+const ledgerEditorSave = document.querySelector('#ledger-editor-save');
+const ledgerEditorAdd = document.querySelector('#ledger-editor-add');
+const ledgerEditorRemainder = document.querySelector('#ledger-editor-remainder');
+let ledgerEditing = false;
+let ledgerEditIndex = null;
+let ledgerSplit = false;
+let ledgerEditPending = false;
 const ledgerReport = document.querySelector('#ledger-report');
 const settlement = document.querySelector('#settlement');
 const settlementTotal = document.querySelector('#settlement-total');
@@ -115,6 +131,10 @@ function setBusy(busy) {
       ? !ordinaryRows.printRows?.length : !hasRows);
     button.disabled = busy || exportDisabled || (button === ledgerSave && !ledgerPreviewReady);
   }
+  for (const input of body.querySelectorAll('.ledger-edit-select input')) input.disabled = busy || !ledgerData?.editable?.[Number(input.value)];
+  for (const input of ledgerEditorParts.querySelectorAll('input, button')) input.disabled = busy;
+  refreshLedgerEditControls();
+  if (ledgerEditor.open) updateLedgerEditorTotal();
   masterColumnsSave.disabled = busy || !masterColumnsLoaded;
   supplierPrintSave.disabled = busy || !supplierPrintDirty;
   masterPrintPreview.disabled = busy || !ordinaryRows?.printRows?.length;
@@ -154,6 +174,8 @@ function resetResults() {
   hasRows = false;
   status.textContent = '';
   ledgerData = null;
+  ledgerEditing = false;
+  ledgerEditIndex = null;
   ordinaryRows = null;
   displayedQuery = null;
   filters.replaceChildren();
@@ -267,6 +289,7 @@ function renderFilterChips() {
   if (ledgerData && !ledgerData.preview) appendChip(ledgerCustomer.value.trim(), () => {
     ledgerCustomer.value = '';
     selectedLedger.clear();
+    ledgerEditIndex = null;
     renderLedgerDetails();
     ledgerCustomer.focus();
   });
@@ -1099,7 +1122,11 @@ function renderLedgerDetails() {
   const headers = makeRow('th', ledgerData.headers);
   alignLedgerAmounts(headers);
   addSortHeaders(headers, ledgerData.headers, renderLedgerDetails);
-  if (settling) headers.prepend(makeRow('th', ['選択']).cells[0]);
+  if (settling || ledgerEditing) {
+    const selection = makeRow('th', ['選択']).cells[0];
+    selection.className = settling ? 'payment-select' : 'ledger-edit-select';
+    headers.prepend(selection);
+  }
   head.replaceChildren(headers);
   const query = ledgerCustomer.value.trim().normalize('NFKC').toLocaleLowerCase('ja-JP');
   const indices = ledgerData.rows.map((_, index) => index).filter(index => {
@@ -1133,6 +1160,22 @@ function renderLedgerDetails() {
       cell.append(checkbox);
       row.prepend(cell);
     }
+    if (ledgerEditing) {
+      const cell = row.insertCell(0);
+      cell.className = 'ledger-edit-select';
+      const choice = document.createElement('input');
+      choice.type = 'radio';
+      choice.name = 'ledger-edit-row';
+      choice.value = index;
+      choice.checked = ledgerEditIndex === index;
+      choice.disabled = !ledgerData.editable[index];
+      choice.setAttribute('aria-label', values[0] + ' ' + (values[4] || 'インボイス不明') + ' ' + values[2]);
+      choice.addEventListener('change', () => {
+        ledgerEditIndex = index;
+        refreshLedgerEditControls();
+      });
+      cell.append(choice);
+    }
     fragment.append(row);
   }
   body.replaceChildren(fragment);
@@ -1140,6 +1183,8 @@ function renderLedgerDetails() {
   if (indices.length === 0) {
     showTableMessage(query ? '該当する明細がありません。' : '保存済みの台帳明細がありません。');
   }
+  ledgerEditTools.hidden = currentTab !== 'list' || ledgerData.preview || !ledgerData.version ||
+    !ledgerData.editable?.some(Boolean);
   settlement.hidden = !settling || !ledgerData.version;
   ledgerCustomer.parentElement.hidden = ledgerData.preview;
   summary.textContent = indices.length.toLocaleString('ja-JP') + '件';
@@ -1148,9 +1193,136 @@ function renderLedgerDetails() {
   else setBusy(busyNow);
 }
 
+function refreshLedgerEditControls() {
+  const selected = ledgerEditIndex !== null && ledgerData?.editable?.[ledgerEditIndex];
+  ledgerEditMode.setAttribute('aria-pressed', String(ledgerEditing));
+  ledgerEditOpen.hidden = !ledgerEditing;
+  ledgerSplitOpen.hidden = !ledgerEditing;
+  ledgerEditOpen.disabled = busyNow || !selected;
+  ledgerSplitOpen.disabled = busyNow || !selected || !ledgerData?.splittable?.[ledgerEditIndex];
+}
+
+function ledgerEditorPart(values = {}) {
+  const part = document.querySelector('#ledger-editor-row').content.firstElementChild.cloneNode(true);
+  for (const input of part.querySelectorAll('input')) input.value = values[input.name] ?? '';
+  part.querySelector('.ledger-editor-remove').hidden = !ledgerSplit;
+  part.querySelector('.ledger-editor-remove').onclick = () => {
+    part.remove();
+    updateLedgerEditorTotal();
+  };
+  ledgerEditorParts.append(part);
+}
+
+function openLedgerEditor(split) {
+  const row = ledgerData.rows[ledgerEditIndex];
+  ledgerSplit = split;
+  document.querySelector('#ledger-editor-title').textContent = split ? '明細を分割' : '明細を編集';
+  document.querySelector('#ledger-editor-target').textContent = [row[0], row[1], row[2]].filter(Boolean).join(' ／ ');
+  ledgerEditorParts.replaceChildren();
+  const values = { invoice: row[4], shipment: row[5], book: row[3], dollars: row[6], freight: row[7], notes: row[11] };
+  if (split) ledgerEditorPart({ notes: row[11] });
+  ledgerEditorPart(split ? { ...values, invoice: 'インボイス不明' } : values);
+  if (!split) ledgerEditorParts.querySelector('[name=book]').readOnly = !ledgerData.editableBook[ledgerEditIndex];
+  ledgerEditorAdd.hidden = !split;
+  ledgerEditorRemainder.hidden = !split;
+  ledgerEditorError.textContent = '';
+  ledgerEditor.showModal();
+  updateLedgerEditorTotal();
+}
+
+function readLedgerEditorParts() {
+  return [...ledgerEditorParts.children].map(part =>
+    Object.fromEntries([...part.querySelectorAll('input')].map(input => [input.name, input.value])));
+}
+
+function ledgerEditCents(value) {
+  const match = /^(-?)([0-9]+)(?:\.([0-9]*))?$/.exec(value);
+  const fraction = match?.[3]?.replace(/0+$/, '') ?? '';
+  if (!match || fraction.length > 2) return null;
+  return BigInt(match[1] + match[2] + fraction.padEnd(2, '0'));
+}
+
+function formatLedgerEditCents(cents) {
+  const text = (cents < 0n ? -cents : cents).toString().padStart(3, '0');
+  return (cents < 0n ? '-' : '') + text.slice(0, -2) + '.' + text.slice(-2);
+}
+
+function updateLedgerEditorTotal() {
+  const split = ledgerSplit;
+  if (!split) {
+    ledgerEditorTotal.textContent = '';
+    ledgerEditorSave.disabled = busyNow;
+    return;
+  }
+  const parts = readLedgerEditorParts();
+  const amounts = parts.map(part => ledgerEditCents(part.book));
+  const original = ledgerEditCents(ledgerData.rows[ledgerEditIndex][3]);
+  const sum = amounts.reduce((total, amount) => total + (amount ?? 0n), 0n);
+  const unknown = parts.filter(part => !part.invoice.trim() || part.invoice.trim() === 'インボイス不明').length;
+  const matched = original !== null && sum === original && amounts.every(amount =>
+    amount !== null && amount !== 0n && (amount < 0n) === (original < 0n));
+  ledgerEditorTotal.textContent = '元の帳簿額 ' + formatOrderAmount(ledgerData.rows[ledgerEditIndex][3]) +
+    '円 ／ 分割後 ' + formatOrderAmount(formatLedgerEditCents(sum)) + '円';
+  ledgerEditorSave.disabled = busyNow || !matched || parts.length < 2 || unknown > 1 || unknown === parts.length;
+  for (const [index, part] of [...ledgerEditorParts.children].entries()) {
+    part.querySelector('legend').textContent = '明細 ' + (index + 1);
+    part.querySelector('.ledger-editor-remove').disabled = busyNow || parts.length <= 2;
+  }
+}
+
+ledgerEditMode.addEventListener('click', () => {
+  ledgerEditing = !ledgerEditing;
+  ledgerEditIndex = null;
+  renderLedgerDetails();
+});
+ledgerEditOpen.addEventListener('click', () => openLedgerEditor(false));
+ledgerSplitOpen.addEventListener('click', () => openLedgerEditor(true));
+ledgerEditorAdd.addEventListener('click', () => {
+  ledgerEditorPart({ notes: ledgerData.rows[ledgerEditIndex][11] });
+  updateLedgerEditorTotal();
+  ledgerEditorParts.lastElementChild.querySelector('input').focus();
+});
+ledgerEditorRemainder.addEventListener('click', () => {
+  const parts = readLedgerEditorParts();
+  const unknown = parts.map((part, index) => [part, index]).filter(([part]) =>
+    part.invoice.trim() === 'インボイス不明');
+  if (unknown.length !== 1) {
+    ledgerEditorError.textContent = '残りの1行のインボイス番号を「インボイス不明」にしてください。';
+    return;
+  }
+  const index = unknown[0][1];
+  const known = parts.filter((_, row) => row !== index).map(part => ledgerEditCents(part.book));
+  const original = ledgerEditCents(ledgerData.rows[ledgerEditIndex][3]);
+  if (original === null || known.some(amount => amount === null)) {
+    ledgerEditorError.textContent = '判明した行の帳簿額を入力してください。';
+    return;
+  }
+  ledgerEditorError.textContent = '';
+  ledgerEditorParts.children[index].querySelector('[name=book]').value =
+    formatLedgerEditCents(original - known.reduce((total, amount) => total + amount, 0n));
+  updateLedgerEditorTotal();
+});
+ledgerEditorForm.addEventListener('input', () => {
+  ledgerEditorError.textContent = '';
+  updateLedgerEditorTotal();
+});
+document.querySelector('#ledger-editor-cancel').addEventListener('click', () => ledgerEditor.close());
+ledgerEditor.addEventListener('cancel', event => { if (busyNow) event.preventDefault(); });
+ledgerEditorForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (busyNow || ledgerEditorSave.disabled) return;
+  const parts = readLedgerEditorParts();
+  ledgerEditPending = true;
+  ledgerEditorError.textContent = '';
+  setBusy(true);
+  host.postMessage({ action: ledgerSplit ? 'ledger-split' : 'ledger-edit',
+    index: ledgerEditIndex, version: ledgerData.version, parts });
+});
+
 ledgerCustomer.addEventListener('input', () => {
   if (!ledgerData) return;
   selectedLedger.clear();
+  ledgerEditIndex = null;
   renderLedgerDetails();
 });
 settlement.addEventListener('submit', event => {
@@ -1251,6 +1423,16 @@ for (const button of document.querySelectorAll('[data-action]')) {
 }
 
 host.addEventListener('message', ({ data }) => {
+  if (ledgerEditPending) {
+    ledgerEditPending = false;
+    if (data.error) {
+      ledgerEditorError.textContent = data.error;
+      setBusy(false);
+      return;
+    }
+    ledgerEditor.close();
+    ledgerEditIndex = null;
+  }
   if (suggestionRequestPending) {
     const party = suggestionRequestPending;
     suggestionRequestPending = '';

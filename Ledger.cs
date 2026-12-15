@@ -114,7 +114,9 @@ internal sealed partial class Viewer
         Send(new
         {
             headers = LedgerHeaders, rows = details, ledger = true, preview, message,
-            version, receiptMonths, selectable = items.Select(CanSettle), total = items.Sum(row => row.Outstanding).ToString("N0", CultureInfo.InvariantCulture)
+            version, receiptMonths, selectable = items.Select(CanSettle),
+            editable = items.Select(CanEditLedgerRow), editableBook = items.Select(CanEditLedgerBook),
+            splittable = items.Select(CanSplitLedgerRow), total = items.Sum(row => row.Outstanding).ToString("N0", CultureInfo.InvariantCulture)
         });
     }
 }

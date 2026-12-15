@@ -147,6 +147,10 @@ internal sealed partial class Viewer : Form
                 case "ledger-report":
                     ShowLedgerReport(request);
                     break;
+                case "ledger-edit":
+                case "ledger-split":
+                    EditLedgerRow(request, action == "ledger-split");
+                    break;
                 case "ledger-settle":
                     SettleLedger(request);
                     break;

@@ -26,7 +26,7 @@
     }
     .monthly-report #detail-table tr > :first-child { width: 17%; }
     .monthly-report #detail-table tr:last-child > td { font-weight: bold; }
-    #ledger-tools, #receipt-result, .payment-select, .table-message { display: none; }
+    #ledger-tools, #receipt-result, .payment-select, .ledger-edit-select, .ledger-edit-tools, .table-message { display: none; }
     form, nav, #status, #ledger-import, .invoice-select { display: none; }
     body { margin: 0; font-size: 9pt; }
     .topbar, .sidebar, #drawer-overlay, #lookup-tabs, #supplier-tabs, #ledger-tabs, #ledger-cards, #filter-chips { display: none; }
@@ -201,6 +201,11 @@
     <button value="excel">Excel出力（3シート）</button>
   </form>
   <label id="ledger-filter" hidden>客先名またはコード <input id="ledger-customer" type="search"></label>
+  <div class="ledger-edit-tools" id="ledger-edit-tools" hidden>
+    <button type="button" id="ledger-edit-mode" aria-pressed="false">編集モード</button>
+    <button type="button" id="ledger-edit-open" hidden>明細を編集</button>
+    <button type="button" id="ledger-split-open" hidden>明細を分割</button>
+  </div>
   <form id="settlement" hidden>
     <p id="settlement-total" role="status"></p>
     <label>入金日 <input name="date" type="date" min="1950-01-01" max="2049-12-31" required></label>
@@ -242,5 +247,32 @@
 </section>
 </main>
 <section id="master-print" hidden></section>
+<dialog id="ledger-editor" aria-labelledby="ledger-editor-title">
+  <h2 id="ledger-editor-title"></h2>
+  <p id="ledger-editor-target"></p>
+  <form id="ledger-editor-form">
+    <div id="ledger-editor-parts"></div>
+    <div class="ledger-editor-actions">
+      <button type="button" id="ledger-editor-add" hidden>行を追加</button>
+      <button type="button" id="ledger-editor-remainder" hidden>残額を反映</button>
+      <button type="submit" id="ledger-editor-save">保存</button>
+      <button type="button" id="ledger-editor-cancel">キャンセル</button>
+    </div>
+    <p id="ledger-editor-total" aria-live="polite"></p>
+    <p id="ledger-editor-error" role="alert"></p>
+  </form>
+</dialog>
+<template id="ledger-editor-row">
+  <fieldset>
+    <legend></legend>
+    <label>インボイス番号 <input name="invoice" type="text" maxlength="80"></label>
+    <label>出荷日 <input name="shipment" type="date" min="1950-01-01" max="2049-12-31"></label>
+    <label>帳簿額（円） <input name="book" type="number" step="any" required></label>
+    <label>外貨（USD） <input name="dollars" type="number" step="any"></label>
+    <label>運賃（円） <input name="freight" type="number" step="any"></label>
+    <label>備考 <input name="notes" type="text"></label>
+    <button type="button" class="ledger-editor-remove" hidden>この行を削除</button>
+  </fieldset>
+</template>
 <script src="viewer.js"></script>
 </html>

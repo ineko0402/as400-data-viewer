@@ -1,0 +1,88 @@
+using System.Globalization;
+using System.Text.Json;
+
+internal sealed partial class Viewer
+{
+    private static bool CanEditLedgerRow(LedgerRow row) => row.Sales is not { Length: > 0 } && row.ReceiptId is null;
+    private static bool CanEditLedgerBook(LedgerRow row) => row.PaymentDate is null && !row.Advance && row.AppliedAmount == 0;
+    private static bool CanSplitLedgerRow(LedgerRow row) => CanEditLedgerRow(row) && CanEditLedgerBook(row) &&
+        row.BookAmount != 0 && row.Invoice is "" or "インボイス不明";
+
+    private void EditLedgerRow(JsonElement request, bool split)
+    {
+        var index = request.GetProperty("index").GetInt32();
+        var expected = request.GetProperty("version").GetString();
+        using (LockLedger())
+        {
+            var (items, version) = ReadLedger();
+            if (version is null || version != expected)
+                throw new InvalidOperationException("台帳が更新されました。「保存済み台帳を表示」で開き直してください。");
+            if (index < 0 || index >= items.Count || !CanEditLedgerRow(items[index]))
+                throw new InvalidOperationException("編集できる台帳明細を選択してください。");
+
+            var original = items[index];
+            var parts = request.GetProperty("parts");
+            if (!split)
+            {
+                if (parts.GetArrayLength() != 1) throw new ArgumentException("編集する明細は1行です。");
+                var edited = ReadLedgerEditPart(parts[0], original);
+                if (!CanEditLedgerBook(original) && edited.BookAmount != original.BookAmount)
+                    throw new ArgumentException("入金情報がある明細の帳簿額は変更できません。");
+                items[index] = edited;
+            }
+            else
+            {
+                if (!CanSplitLedgerRow(original))
+                    throw new InvalidOperationException("分割できるのは未消込のインボイス不明明細です。");
+                var replacements = parts.EnumerateArray().Select(part => ReadLedgerEditPart(part, original)).ToArray();
+                ValidateLedgerSplit(original, replacements);
+                items.RemoveAt(index);
+                items.InsertRange(index, replacements);
+            }
+
+            WriteLedger(items, version);
+            var (saved, savedVersion) = ReadLedger();
+            ShowLedger(saved, split ? "明細を分割しました。" : "明細を更新しました。", false, savedVersion);
+        }
+    }
+
+    private static void ValidateLedgerSplit(LedgerRow original, LedgerRow[] parts)
+    {
+        if (parts.Length < 2 || parts.All(row => row.Invoice == "インボイス不明"))
+            throw new ArgumentException("判明したインボイスを含めて2行以上指定してください。");
+        if (parts.Count(row => row.Invoice == "インボイス不明") > 1)
+            throw new ArgumentException("インボイス不明の残りは1行にまとめてください。");
+        if (parts.Any(row => row.BookAmount == 0 || Math.Sign(row.BookAmount) != Math.Sign(original.BookAmount)) ||
+            parts.Sum(row => row.BookAmount) != original.BookAmount)
+            throw new ArgumentException("分割後の帳簿額は元の金額と同じ符号で、合計を元の帳簿額と一致させてください。");
+        if (original.Dollars is { } dollars && dollars != 0 && parts.Sum(row => row.Dollars ?? 0) != dollars)
+            throw new ArgumentException("分割後の外貨額の合計を元の外貨額と一致させてください。");
+        if (original.Freight is { } freight && freight != 0 && parts.Sum(row => row.Freight ?? 0) != freight)
+            throw new ArgumentException("分割後の運賃の合計を元の運賃と一致させてください。");
+    }
+
+    private static LedgerRow ReadLedgerEditPart(JsonElement request, LedgerRow original)
+    {
+        string Text(string key) => request.GetProperty(key).GetString()?.Trim() ?? "";
+        decimal? Amount(string key, string label)
+        {
+            var value = Text(key);
+            if (value.Length == 0) return null;
+            if (decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var number)) return number;
+            throw new ArgumentException($"{label}を数値で入力してください。");
+        }
+
+        var invoice = Text("invoice");
+        var shipment = Text("shipment");
+        return original with
+        {
+            Invoice = invoice.Length == 0 ? "インボイス不明" : invoice,
+            ShipmentDate = shipment.Length == 0 ? null : ParseSearchDate(request, "shipment"),
+            BookAmount = Amount("book", "帳簿額") ?? throw new ArgumentException("帳簿額を入力してください。"),
+            Dollars = Amount("dollars", "外貨"),
+            Freight = Amount("freight", "運賃"),
+            Notes = Text("notes")
+        };
+    }
+}
