@@ -3,7 +3,7 @@ using System.Text.Json;
 internal sealed partial class Viewer
 {
     private sealed record CustomerProfile(Guid Id, string Code, Dictionary<string, string> Fields);
-    private sealed record CustomerReference(string Name, string ClosingDay, string PaymentCategory, string PaymentDay);
+    private sealed record CustomerReference(string Name, string FullName, string ClosingDay, string PaymentCategory, string PaymentDay);
     private Dictionary<string, CustomerReference> customerReferences = new(StringComparer.OrdinalIgnoreCase);
     private static string CustomerProfilesPath => Path.Combine(LedgerDirectory, "customer-profiles.json");
     private static readonly string[] CustomerProfileFields = [

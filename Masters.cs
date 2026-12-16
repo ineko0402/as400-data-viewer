@@ -72,6 +72,7 @@ internal sealed partial class Viewer
         }
 
         connection.Open();
+        var fullNames = customer ? ReadCustomerFullNames(connection) : null;
         var manufacturing = customer ? null : ReadManufacturingCodes(settings, connection);
         using var reader = command.ExecuteReader();
         var result = new List<string[]>();
@@ -83,7 +84,8 @@ internal sealed partial class Viewer
             var value = customer ? CellText(reader, 2) : manufacturing!.GetValueOrDefault(code, "");
             if (customer && value == "0") value = "";
             if (customer && code.Length > 0)
-                references[code] = new CustomerReference(name, value, CellText(reader, 3), CellText(reader, 4));
+                references[code] = new CustomerReference(name, fullNames!.GetValueOrDefault(code, ""),
+                    value, CellText(reader, 3), CellText(reader, 4));
             var start = customer ? 5 : 2;
             var values = new string[3 + extras.Length];
             values[0] = code;
@@ -96,6 +98,33 @@ internal sealed partial class Viewer
 
         return new MasterResult(result.OrderBy(row => LedgerMonthlyReport.CodeSortKey(row[0]), StringComparer.Ordinal).ToList(), references);
     }
+    private static Dictionary<string, string> ReadCustomerFullNames(OdbcConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandTimeout = 30;
+        command.CommandText = """
+            SELECT TRIM("TKBAN"), MIN(TRIM("TKNAM1"))
+            FROM "HANDTALIB"."TOKFULL"
+            WHERE TRIM("TKBAN") <> '' AND TRIM("TKNAM1") <> ''
+            GROUP BY TRIM("TKBAN")
+            HAVING COUNT(DISTINCT TRIM("TKNAM1")) = 1
+            """;
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+                names[CellText(reader, 0).Trim()] = CellText(reader, 1).Trim().Replace('\uE0BE', '㈲');
+        }
+        catch (OdbcException ex) when (ex.Errors.Cast<OdbcError>().Any(error =>
+            error.SQLState is "42704" or "42S02" or "42501"))
+        {
+            // Some connections can read TOKMAS but do not have access to TOKFULL.
+            names.Clear();
+        }
+        return names;
+    }
+
     private static string MasterDisplayValue(OdbcDataReader reader, int index, string field)
     {
         try

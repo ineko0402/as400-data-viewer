@@ -1814,9 +1814,9 @@ function renderCustomerProfiles() {
   const query = normalizeCustomerTerm(customerProfileQuery.value);
   const rows = entries.flatMap(profile => {
     const { Code: code, Fields: fields } = profile;
-    const asName = customerReferences[code]?.Name || '';
-    const name = fields.name || asName;
-    if (![code, name, fields.kana, fields.shortName, asName].some(value =>
+    const reference = customerReferences[code];
+    const name = fields.name || reference?.FullName || reference?.Name;
+    if (![code, name, fields.kana, fields.shortName, reference?.Name, reference?.FullName].some(value =>
       normalizeCustomerTerm(value || '').includes(query))) return [];
     const row = document.createElement('li');
     const button = document.createElement('button');
@@ -1848,7 +1848,7 @@ function renderCustomerReference() {
   details.replaceChildren();
   details.hidden = !reference;
   if (!reference) return;
-  for (const [label, value] of [['社名', reference.Name], ['締め日', reference.ClosingDay],
+  for (const [label, value] of [['社名', reference.Name], ['得意先フルネーム', reference.FullName], ['締め日', reference.ClosingDay],
     ['入金予定区分', reference.PaymentCategory], ['入金予定日', reference.PaymentDay]]) {
     const key = document.createElement('dt');
     const item = document.createElement('dd');
@@ -1866,7 +1866,7 @@ function editCustomerProfile(profile) {
   const choices = code ? [code] : ['', ...Object.keys(customerReferences)
     .filter(item => !sharedCustomerCodes.has(item) && !usedCodes.has(item))];
   customerProfileCode.replaceChildren(...choices.map(item =>
-    new Option(item ? [item, customerReferences[item]?.Name].filter(Boolean).join(' / ') : 'コードなし', item)));
+    new Option(item ? [item, customerReferences[item]?.FullName || customerReferences[item]?.Name].filter(Boolean).join(' / ') : 'コードなし', item)));
   customerProfileCode.disabled = Boolean(code);
   for (const field of customerProfileForm.querySelectorAll('input, select:not([name=code]), textarea')) {
     field.value = profile?.Fields[field.name] ?? '';
