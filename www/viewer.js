@@ -84,6 +84,14 @@ const invoiceForm = document.querySelector('#invoice-form');
 const invoicePreview = document.querySelector('#invoice-preview');
 let selectedSales = [];
 const controls = document.querySelectorAll('button');
+const pdfButton = document.querySelector('[data-action=pdf]');
+const pdfLabel = pdfButton.firstChild;
+
+function labelMasterPdf(master) {
+  pdfLabel.textContent = master ? '一覧表出力 ' : 'PDF ';
+  pdfButton.setAttribute('aria-label', master ? '一覧表出力' : 'PDF保存');
+  pdfButton.title = master ? '一覧表出力（PDF）' : 'PDF保存';
+}
 const status = document.querySelector('#status');
 const summary = document.querySelector('#summary');
 const head = document.querySelector('#detail-table thead');
@@ -206,7 +214,8 @@ function resetResults() {
   document.querySelector('#detail-print-pages').replaceChildren();
   masterPaper.textContent = '';
   masterPrintLayoutToggle.hidden = true;
-  setMasterSettingsOpen(masterPrintLayoutToggle, masterPrintLayout, false);
+  masterPrintLayout.close();
+  labelMasterPdf(false);
   pageTitle.textContent = navigation.querySelector('[aria-current]').textContent;
   selectedSales = [];
   invoiceForm.hidden = true;
@@ -985,28 +994,38 @@ masterPrintForm.addEventListener('submit', event => {
   event.preventDefault();
   if (busyNow || !ordinaryRows?.master) return;
   setBusy(true);
+  masterSettingsStatus(masterPrintLayout, '保存中…');
   host.postMessage({ action: 'master-print-layout-save', masterType: currentView, ...draftMasterPrintLayout() });
 });
 
-function setMasterSettingsOpen(button, panel, open) {
-  button.setAttribute('aria-expanded', String(open));
-  panel.hidden = !open;
+function masterSettingsStatus(panel, message) {
+  panel.querySelector('.master-settings-status').textContent = message;
 }
 
-for (const [button, panel, otherButton, otherPanel] of [
-  [masterColumnsToggle, masterColumns, masterPrintLayoutToggle, masterPrintLayout],
-  [masterPrintLayoutToggle, masterPrintLayout, masterColumnsToggle, masterColumns]
-]) {
+for (const [button, panel] of [[masterColumnsToggle, masterColumns], [masterPrintLayoutToggle, masterPrintLayout]]) {
   button.addEventListener('click', () => {
-    const open = panel.hidden;
-    if (open) setMasterSettingsOpen(otherButton, otherPanel, false);
-    setMasterSettingsOpen(button, panel, open);
+    masterSettingsStatus(panel, '');
+    if (panel === masterPrintLayout) loadSavedMasterPrintLayout(ordinaryRows);
+    panel.showModal();
   });
+  const cancel = () => panel === masterColumns ? resetMasterColumns(false) : panel.close();
+  panel.querySelector('.master-settings-cancel').addEventListener('click', cancel);
+  panel.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (!busyNow) cancel();
+  });
+}
+
+function loadSavedMasterPrintLayout(data) {
+  for (const [name, value] of Object.entries(savedMasterPrintLayout(data))) {
+    masterPrintForm.elements[name].value = value;
+  }
+  updateMasterPrintPages();
 }
 
 function resetMasterColumns(hidden) {
   masterColumnsToggle.hidden = hidden;
-  setMasterSettingsOpen(masterColumnsToggle, masterColumns, false);
+  masterColumns.close();
   masterColumnsLoaded = false;
   masterColumnsForm.reset();
   masterColumnsSource.hidden = true;
@@ -1060,7 +1079,7 @@ masterColumnsForm.elements.filter.addEventListener('input', event => {
 
 masterColumnsLoad.addEventListener('click', () => {
   if (busyNow) return;
-  status.textContent = 'AS400の項目を読み込み中…';
+  masterSettingsStatus(masterColumns, 'AS400の項目を読み込み中…');
   setBusy(true);
   host.postMessage({ action: 'master-columns-load', masterType: currentView });
 });
@@ -1071,6 +1090,7 @@ masterColumnsForm.addEventListener('submit', event => {
   const columns = [...masterColumnList.querySelectorAll('input[type=checkbox]:checked:not([data-fixed])')]
     .map(check => ({ field: check.value, label: check.closest('label').nextElementSibling.value.trim() }));
   setBusy(true);
+  masterSettingsStatus(masterColumns, '保存中…');
   host.postMessage({ action: 'master-columns-save', masterType: currentView, columns });
 });
 
@@ -1565,6 +1585,12 @@ host.addEventListener('message', ({ data }) => {
     if (suggestionInputs.includes(focused)) showSuggestions(focused);
     return;
   }
+  const masterDialog = [masterColumns, masterPrintLayout].find(panel => panel.open);
+  if (masterDialog && data.error) {
+    masterSettingsStatus(masterDialog, data.error);
+    setBusy(false);
+    return;
+  }
   if (ledgerImport.open && data.error) {
     ledgerImportError.textContent = data.error;
     setBusy(false);
@@ -1600,6 +1626,7 @@ host.addEventListener('message', ({ data }) => {
       '件 ／ 概算 ' + archiveSize(Bytes);
   }
   if (data.masterColumns) {
+    masterSettingsStatus(masterColumns, '');
     renderMasterColumns(data);
     setBusy(false);
     masterColumnsForm.elements.filter.focus();
@@ -1667,6 +1694,8 @@ host.addEventListener('message', ({ data }) => {
       const excluded = new Set((data.printExcluded ?? []).map(code => code.toUpperCase()));
       data.printRows = printSettings ? [] : data.rows.filter(row => !excluded.has(row[0].toUpperCase()));
       if (data.columnsSaved) resetMasterColumns(false);
+      if (data.printLayoutSaved) masterPrintLayout.close();
+      labelMasterPdf(!printSettings);
       if (data.supplierMaster && data.message && !data.columnsSaved) supplierCodeEdit.hidden = true;
       if (printSettings) {
         printExclusions = new Set(data.rows.filter(row => excluded.has(row[0].toUpperCase())).map(row => row[0]));
@@ -1678,8 +1707,7 @@ host.addEventListener('message', ({ data }) => {
         supplierPrintSettings.hidden = false;
         updateSupplierPrintCount();
       } else {
-        const layout = savedMasterPrintLayout(data);
-        for (const [name, value] of Object.entries(layout)) masterPrintForm.elements[name].value = value;
+        loadSavedMasterPrintLayout(data);
         document.querySelector('#master-print-detail-label').textContent =
           data.supplierMaster ? '生産列の幅（mm）' : '締日列の幅（mm）';
         masterPrintLayoutToggle.hidden = false;
@@ -1687,8 +1715,8 @@ host.addEventListener('message', ({ data }) => {
       }
       renderMasterRows();
       setBusy(false);
-      if (!printSettings) updateMasterPrintPages();
       if (data.columnsSaved) masterColumnsToggle.focus();
+      else if (data.printLayoutSaved) masterPrintLayoutToggle.focus();
       else if (data.supplierMaster && data.message && !data.printLayoutSaved) masterQuery.focus();
       return;
     }

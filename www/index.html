@@ -174,17 +174,20 @@
   <label>コード・名前 <input id="master-query" type="search"></label>
   <button type="submit">検索</button>
 </form>
-<button type="button" id="master-columns-toggle" aria-expanded="false" aria-controls="master-columns" hidden>表示項目の設定</button>
+<button type="button" id="master-columns-toggle" aria-haspopup="dialog" aria-controls="master-columns" hidden>表示項目の設定</button>
 </div>
-<section id="master-columns" class="master-settings-panel" aria-labelledby="master-columns-toggle" hidden>
+<dialog id="master-columns" class="master-settings-panel" aria-labelledby="master-columns-title">
+  <h2 id="master-columns-title">表示項目の設定</h2>
   <form>
     <button type="button" id="master-columns-load">AS400の項目を読み込む</button>
     <label>項目名・説明 <input name="filter" type="search" disabled></label>
-    <button type="submit" id="master-columns-save" disabled>表示項目を保存</button>
+    <button type="submit" id="master-columns-save" disabled>保存して閉じる</button>
+    <button type="button" class="master-settings-cancel">キャンセル</button>
   </form>
   <p id="master-columns-source" hidden></p>
   <div class="master-column-list" hidden></div>
-</section>
+  <p class="master-settings-status" role="status"></p>
+</dialog>
 <form id="supplier-code-edit" hidden>
   <span id="supplier-code-target"></span>
   <label>生産コード <input name="code" maxlength="64" autocomplete="off"></label>
@@ -240,10 +243,11 @@
     <button type="button" data-action="csv" aria-label="CSV保存" title="CSV保存" disabled>CSV <span aria-hidden="true">↓</span></button>
     <button type="button" data-action="pdf" aria-label="PDF保存" title="PDF保存" disabled>PDF <span aria-hidden="true">↓</span></button>
     <button type="button" data-action="print" aria-label="印刷プレビュー" title="印刷プレビュー" disabled><span aria-hidden="true">🖨︎</span></button>
-    <button type="button" id="master-print-layout-toggle" aria-expanded="false" aria-controls="master-print-layout" hidden>印刷レイアウト</button>
+    <button type="button" id="master-print-layout-toggle" aria-haspopup="dialog" aria-controls="master-print-layout" hidden>印刷レイアウト</button>
   </nav>
 </div>
-<section id="master-print-layout" class="master-settings-panel" aria-labelledby="master-print-layout-toggle" hidden>
+<dialog id="master-print-layout" class="master-settings-panel" aria-labelledby="master-print-layout-title">
+  <h2 id="master-print-layout-title">印刷レイアウト</h2>
   <form>
     <label>文字サイズ（pt） <input name="fontSize" type="number" min="6" max="14" step="1" required></label>
     <label>横に並べる組数 <input name="groups" type="number" min="1" max="10" step="1" required></label>
@@ -252,10 +256,12 @@
     <label>名前列の幅（mm） <input name="nameWidth" type="number" min="3" max="281" step="0.1" required></label>
     <label><span id="master-print-detail-label">生産列の幅（mm）</span> <input name="detailWidth" type="number" min="3" max="281" step="0.1" required></label>
     <button type="button" id="master-print-preview">印刷プレビュー</button>
-    <button type="submit">印刷レイアウトを保存</button>
+    <button type="submit">保存して閉じる</button>
+    <button type="button" class="master-settings-cancel">キャンセル</button>
   </form>
   <p id="master-print-pages" aria-live="polite"></p>
-</section>
+  <p class="master-settings-status" role="status"></p>
+</dialog>
 <section id="balances" hidden aria-label="得意先マスターの残高・請求情報">
   <h2>得意先マスターの残高・請求情報</h2>
   <dl></dl>
