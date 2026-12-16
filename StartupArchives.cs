@@ -1,11 +1,31 @@
 using System.Data.Odbc;
+using System.Globalization;
+using Microsoft.Data.Sqlite;
 using System.Text.Json;
 
 internal sealed partial class Viewer
 {
     private bool offlineArchiveMode;
-    private static bool HasStartupArchive() =>
-        new[] { "receivables", "payables", "orders", "purchases" }.Any(kind => File.Exists(ArchivePath(kind)));
+    private static readonly string[] StartupArchiveKinds = ["receivables", "payables", "orders", "purchases"];
+    private static bool HasStartupArchive() => StartupArchiveKinds.Any(kind => File.Exists(ArchivePath(kind)));
+
+    private static bool ArchiveSavedToday(string kind, DateTime today)
+    {
+        var path = ArchivePath(kind);
+        if (!File.Exists(path)) return false;
+        try
+        {
+            using var database = OpenReceivableArchive(path, SqliteOpenMode.ReadOnly);
+            var savedAt = ReadArchiveInfo(database, path).SavedAt;
+            return DateTimeOffset.TryParse(savedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var saved)
+                && saved.LocalDateTime.Date == today;
+        }
+        catch (Exception ex) when (ex is SqliteException or IOException)
+        {
+            // A missing or unreadable snapshot can be rebuilt.
+            return false;
+        }
+    }
 
     private async Task InitializeArchivesAsync(bool reconnect)
     {
@@ -37,17 +57,39 @@ internal sealed partial class Viewer
         connection.Open();
 
         var failures = new List<string>();
+        var today = DateTime.Today;
         var (start, end) = ArchivePeriod();
-        foreach (var kind in new[] { "receivables", "payables", "orders", "purchases" })
+        FileStream updateLock;
+        try
         {
-            try
+            Directory.CreateDirectory(LedgerDirectory);
+            updateLock = File.Open(Path.Combine(LedgerDirectory, "startup-archive.lock"),
+                FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+        }
+        catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33)
+        {
+            // A second app instance is already updating the same snapshots.
+            return failures;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return StartupArchiveKinds.Select(ArchiveLabel).ToList();
+        }
+
+        using (updateLock)
+        {
+            foreach (var kind in StartupArchiveKinds)
             {
-                SaveArchiveSnapshot(connection, settings, kind, start, end);
-            }
-            catch (Exception ex) when (ex is OdbcException or Microsoft.Data.Sqlite.SqliteException or
-                IOException or UnauthorizedAccessException or InvalidOperationException or ArithmeticException)
-            {
-                failures.Add(ArchiveLabel(kind));
+                try
+                {
+                    if (ArchiveSavedToday(kind, today)) continue;
+                    SaveArchiveSnapshot(connection, settings, kind, start, end);
+                }
+                catch (Exception ex) when (ex is OdbcException or SqliteException or
+                    IOException or UnauthorizedAccessException or InvalidOperationException or ArithmeticException)
+                {
+                    failures.Add(ArchiveLabel(kind));
+                }
             }
         }
         return failures;
