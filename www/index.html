@@ -27,7 +27,7 @@
     .monthly-report #detail-table tr > :first-child { width: 17%; }
     .monthly-report #detail-table tr:last-child > td { font-weight: bold; }
     #ledger-tools, #receivable-archive-tools, #receipt-result, .payment-select, .ledger-edit-select, .ledger-edit-tools, .table-message { display: none; }
-    form, nav, #status, #ledger-import, .invoice-select { display: none; }
+    form, nav, #status, #ledger-import, #ledger-import-review, .invoice-select { display: none; }
     body { margin: 0; font-size: 9pt; }
     .topbar, .sidebar, #drawer-overlay, #lookup-tabs, #supplier-tabs, #archive-tabs, #ledger-tabs, #ledger-cards, #filter-chips { display: none; }
     .workspace { display: block; }
@@ -219,6 +219,7 @@
       <button type="button" id="ledger-edit-open" hidden>明細を編集</button>
       <button type="button" id="ledger-split-open" hidden>明細を分割</button>
     </div>
+    <button type="button" id="ledger-import-open" aria-haspopup="dialog" hidden>Excel取り込み</button>
   </div>
   <form id="settlement" hidden>
     <p id="settlement-total" role="status"></p>
@@ -227,17 +228,10 @@
   </form>
   <p id="receipt-result" hidden></p>
 </section>
-<details id="ledger-import" hidden>
-  <summary>Excel取り込み</summary>
-  <label>Excelの台帳（見出し行を含めて貼り付け）
-    <textarea id="ledger-text" spellcheck="false"></textarea>
-  </label>
-  <nav>
-    <button id="ledger-preview">取り込み内容を確認</button>
-    <button id="ledger-save" disabled>台帳に保存</button>
-    <button type="button" id="ledger-import-cancel" hidden>取り込みをキャンセル</button>
-  </nav>
-</details>
+<nav id="ledger-import-review" aria-label="Excel取り込み内容の確認" hidden>
+  <button type="button" id="ledger-save" disabled>台帳に保存</button>
+  <button type="button" id="ledger-import-cancel">取り込みをキャンセル</button>
+</nav>
 <p id="status" role="status"></p>
 <div class="result-summary">
   <div id="filter-chips"></div>
@@ -272,6 +266,17 @@
 </section>
 </main>
 <section id="master-print" hidden></section>
+<dialog id="ledger-import" aria-labelledby="ledger-import-title">
+  <h2 id="ledger-import-title">Excel取り込み</h2>
+  <label>Excelの台帳（見出し行を含めて貼り付け）
+    <textarea id="ledger-text" spellcheck="false" autofocus></textarea>
+  </label>
+  <p id="ledger-import-error" role="alert"></p>
+  <div class="ledger-editor-actions">
+    <button type="button" id="ledger-preview">取り込み内容を確認</button>
+    <button type="button" id="ledger-import-close">閉じる</button>
+  </div>
+</dialog>
 <dialog id="ledger-editor" aria-labelledby="ledger-editor-title">
   <h2 id="ledger-editor-title"></h2>
   <p id="ledger-editor-target"></p>

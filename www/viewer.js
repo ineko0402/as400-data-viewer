@@ -89,7 +89,9 @@ const summary = document.querySelector('#summary');
 const head = document.querySelector('#detail-table thead');
 const body = document.querySelector('#detail-table tbody');
 const ledgerImport = document.querySelector('#ledger-import');
-const ledgerImportCancel = document.querySelector('#ledger-import-cancel');
+const ledgerImportOpen = document.querySelector('#ledger-import-open');
+const ledgerImportReview = document.querySelector('#ledger-import-review');
+const ledgerImportError = document.querySelector('#ledger-import-error');
 const ledgerText = document.querySelector('#ledger-text');
 const ledgerSave = document.querySelector('#ledger-save');
 const ledgerTools = document.querySelector('#ledger-tools');
@@ -449,7 +451,8 @@ for (const button of navigation.querySelectorAll('button')) {
       return;
     }
     settling = false;
-    ledgerImport.hidden = true;
+    ledgerImportOpen.hidden = true;
+    ledgerImportReview.hidden = true;
     resultPanel.removeAttribute('role');
     resultPanel.setAttribute('aria-labelledby', 'page-title');
     if (currentView === 'orderLookup') {
@@ -478,9 +481,8 @@ for (const button of navigation.querySelectorAll('button')) {
 function selectLedgerTab(tab) {
   currentTab = tab;
   settling = tab === 'settle';
-  ledgerImport.hidden = tab !== 'list';
-  ledgerImport.open = false;
-  ledgerImportCancel.hidden = true;
+  ledgerImportOpen.hidden = tab !== 'list';
+  ledgerImportReview.hidden = true;
   ledgerReport.hidden = tab !== 'report';
   invoiceSearchForm.hidden = tab !== 'invoice';
   resultPanel.setAttribute('role', 'tabpanel');
@@ -1436,9 +1438,18 @@ ledgerReport.addEventListener('submit', event => {
   ledgerCustomer.parentElement.hidden = true;
 });
 
+ledgerImportOpen.addEventListener('click', () => {
+  ledgerImportError.textContent = '';
+  ledgerImport.showModal();
+});
+document.querySelector('#ledger-import-close').addEventListener('click', () => ledgerImport.close());
+ledgerImport.addEventListener('cancel', event => {
+  if (busyNow) event.preventDefault();
+});
 document.querySelector('#ledger-preview').addEventListener('click', () => {
-  settling = false;
-  search({ action: 'ledger-preview', text: ledgerText.value });
+  ledgerImportError.textContent = '';
+  setBusy(true);
+  host.postMessage({ action: 'ledger-preview', text: ledgerText.value });
 });
 document.querySelector('#ledger-import-cancel').addEventListener('click', () => selectLedgerTab('list'));
 ledgerSave.addEventListener('click', () => {
@@ -1554,6 +1565,12 @@ host.addEventListener('message', ({ data }) => {
     if (suggestionInputs.includes(focused)) showSuggestions(focused);
     return;
   }
+  if (ledgerImport.open && data.error) {
+    ledgerImportError.textContent = data.error;
+    setBusy(false);
+    return;
+  }
+  if (data.preview) resetResults();
   const tableError = tableRequestPending && data.error;
   tableRequestPending = false;
   status.textContent = tableError ? '' : data.error ?? data.message ?? '';
@@ -1731,12 +1748,13 @@ host.addEventListener('message', ({ data }) => {
         ? 'AS400転記用（売上月別）：' + data.receiptMonths.map(([month, yen]) => month + ' ' + yen + '円').join(' ／ ')
         : '';
       ledgerPreviewReady = data.preview;
-      ledgerImportCancel.hidden = !data.preview;
-      if (data.message === '保存しました') ledgerImport.open = false;
+      ledgerImportReview.hidden = !data.preview;
+      if (data.preview) ledgerImport.close();
       if (data.message === '保存しました') ledgerText.value = '';
     }
   }
   setBusy(false);
+  if (data.preview) ledgerSave.focus();
 });
 
 status.textContent = 'AS400への接続を確認しています…';
