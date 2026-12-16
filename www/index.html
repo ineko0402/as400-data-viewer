@@ -175,7 +175,59 @@
   <button type="submit">検索</button>
 </form>
 <button type="button" id="master-columns-toggle" aria-haspopup="dialog" aria-controls="master-columns" hidden>表示項目の設定</button>
+<button type="button" id="customer-profiles-open" aria-haspopup="dialog" hidden>得意先情報</button>
+<button type="button" id="customer-master-refresh" hidden>AS400から更新</button>
 </div>
+<dialog id="customer-profiles" class="master-settings-panel" aria-labelledby="customer-profiles-title">
+  <h2 id="customer-profiles-title">得意先情報</h2>
+  <section id="customer-profile-list">
+    <div class="master-search-tools">
+      <label>コード・会社名 <input id="customer-profile-query" type="search"></label>
+      <button type="button" id="customer-profile-new">得意先を追加</button>
+    </div>
+    <ul id="customer-profile-results"></ul>
+    <button type="button" id="customer-profiles-close">閉じる</button>
+  </section>
+  <form id="customer-profile-form" hidden>
+    <fieldset>
+      <legend>AS400の登録情報</legend>
+      <label>得意先コード <select name="code"></select></label>
+      <dl id="customer-as-reference"></dl>
+    </fieldset>
+    <fieldset>
+      <legend>会社情報</legend>
+      <label>正式名称 <input name="name"></label>
+      <label>略称 <input name="shortName"></label>
+      <label>ふりがな <input name="kana"></label>
+      <label>国内・海外 <select name="region"><option value="">未設定</option><option>国内</option><option>海外</option></select></label>
+      <label>法人番号（国内・任意） <input name="corporateNumber" inputmode="numeric"></label>
+    </fieldset>
+    <fieldset>
+      <legend>請求書の送付先</legend>
+      <label>宛名 <input name="recipient"></label>
+      <label>郵便番号 <input name="postalCode"></label>
+      <label>住所 <input name="address"></label>
+      <label>電話番号 <input name="phone" type="tel"></label>
+      <label>FAX番号 <input name="fax" type="tel"></label>
+      <label>メール <input name="email"></label>
+    </fieldset>
+    <fieldset>
+      <legend>請求・支払条件</legend>
+      <label>実際の締め日 <input name="closingDay"></label>
+      <label>実際の入金予定 <input name="paymentDay"></label>
+      <label>支払条件 <input name="paymentTerms"></label>
+      <label>担当 <input name="contact"></label>
+      <label>請求区分 <input name="billingCategory"></label>
+      <label>請求方法 <input name="billingMethod"></label>
+      <label>特記事項 <textarea name="notes"></textarea></label>
+    </fieldset>
+    <div class="ledger-editor-actions">
+      <button type="submit">保存</button>
+      <button type="button" id="customer-profile-back">キャンセル</button>
+    </div>
+  </form>
+  <p id="customer-profile-status" role="status"></p>
+</dialog>
 <dialog id="master-columns" class="master-settings-panel" aria-labelledby="master-columns-title">
   <h2 id="master-columns-title">表示項目の設定</h2>
   <form>

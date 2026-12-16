@@ -150,7 +150,8 @@ internal sealed partial class Viewer
             JsonSerializer.SerializeToNode(extras);
         ReplaceLocalSettings(snapshot, root);
 
-        rows = result;
+        rows = result.Rows;
+        if (customer) customerReferences = result.References;
         SendMaster(customer, extras.Select(column => column.Label), "表示項目を保存しました。", columnsSaved: true);
     }
 

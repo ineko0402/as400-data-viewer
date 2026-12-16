@@ -10,6 +10,7 @@ internal sealed partial class Viewer
 
     private async Task ShowMasterAsync(bool customer)
     {
+        if (customer) customerReferences.Clear();
         var settings = ReadSettings();
         var extras = MasterExtras(settings, customer);
         var result = await WithSignInAsync(credentials => ReadMaster(customer, settings, extras, credentials));
@@ -19,7 +20,8 @@ internal sealed partial class Viewer
             return;
         }
 
-        rows = result;
+        rows = result.Rows;
+        if (customer) customerReferences = result.References;
         SendMaster(customer, extras.Select(column => column.Label));
     }
 
@@ -40,7 +42,9 @@ internal sealed partial class Viewer
             printDetailWidth = layout.DetailWidth });
     }
 
-    private static List<string[]> ReadMaster(bool customer, DatabaseSettings settings, MasterExtraColumn[] extras, SignIn? signIn)
+    private sealed record MasterResult(List<string[]> Rows, Dictionary<string, CustomerReference> References);
+
+    private static MasterResult ReadMaster(bool customer, DatabaseSettings settings, MasterExtraColumn[] extras, SignIn? signIn)
     {
         var config = RequireMasters(settings);
         var selection = string.Concat(extras.Select(column => $", \"{SqlIdentifier(column.Field)}\""));
@@ -56,7 +60,7 @@ internal sealed partial class Viewer
             string Column(string key) => ConfiguredColumn(receivables.CustomerColumns, key);
             var status = Column("Status");
             var unavailable = SqlIdentifier(config.CustomerUnavailable);
-            command.CommandText = $"SELECT {Column("Code")}, {Column("Name")}, {SqlIdentifier(config.CustomerClosingDay)}{selection} " +
+            command.CommandText = $"SELECT {Column("Code")}, {Column("Name")}, {SqlIdentifier(config.CustomerClosingDay)}, \"TKNYU\", \"TKNYHI\"{selection} " +
                 $"FROM {schema}.{SqlIdentifier(receivables.CustomerTable)} WHERE {status} = ' ' AND {unavailable} = ' '";
         }
         else
@@ -71,13 +75,16 @@ internal sealed partial class Viewer
         var manufacturing = customer ? null : ReadManufacturingCodes(settings, connection);
         using var reader = command.ExecuteReader();
         var result = new List<string[]>();
+        var references = new Dictionary<string, CustomerReference>(StringComparer.OrdinalIgnoreCase);
         while (reader.Read())
         {
             var code = CellText(reader, 0).Trim();
             var name = CellText(reader, 1).Trim().Replace('\uE0BE', '㈲');
             var value = customer ? CellText(reader, 2) : manufacturing!.GetValueOrDefault(code, "");
             if (customer && value == "0") value = "";
-            var start = customer ? 3 : 2;
+            if (customer && code.Length > 0)
+                references[code] = new CustomerReference(name, value, CellText(reader, 3), CellText(reader, 4));
+            var start = customer ? 5 : 2;
             var values = new string[3 + extras.Length];
             values[0] = code;
             values[1] = name;
@@ -87,7 +94,7 @@ internal sealed partial class Viewer
             result.Add(values);
         }
 
-        return result.OrderBy(row => LedgerMonthlyReport.CodeSortKey(row[0]), StringComparer.Ordinal).ToList();
+        return new MasterResult(result.OrderBy(row => LedgerMonthlyReport.CodeSortKey(row[0]), StringComparer.Ordinal).ToList(), references);
     }
     private static string MasterDisplayValue(OdbcDataReader reader, int index, string field)
     {

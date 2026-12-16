@@ -434,6 +434,8 @@ for (const button of navigation.querySelectorAll('button')) {
     const master = ['customers', 'suppliers'].includes(currentView);
     supplierTabs.hidden = currentView !== 'suppliers';
     masterSearchTools.hidden = !master;
+    customerProfilesOpen.hidden = currentView !== 'customers';
+    customerMasterRefresh.hidden = currentView !== 'customers';
     resetMasterColumns(!master);
     supplierCodeEdit.hidden = true;
     supplierPrintSettings.hidden = true;
@@ -1585,6 +1587,11 @@ host.addEventListener('message', ({ data }) => {
     if (suggestionInputs.includes(focused)) showSuggestions(focused);
     return;
   }
+  if (customerProfilesDialog.open && (data.customerProfiles || data.error)) {
+    receiveCustomerProfiles(data);
+    setBusy(false);
+    return;
+  }
   const masterDialog = [masterColumns, masterPrintLayout].find(panel => panel.open);
   if (masterDialog && data.error) {
     masterSettingsStatus(masterDialog, data.error);
@@ -1783,6 +1790,134 @@ host.addEventListener('message', ({ data }) => {
   }
   setBusy(false);
   if (data.preview) ledgerSave.focus();
+});
+
+const customerProfilesOpen = document.querySelector('#customer-profiles-open');
+const customerMasterRefresh = document.querySelector('#customer-master-refresh');
+const customerProfilesDialog = document.querySelector('#customer-profiles');
+const customerProfileForm = document.querySelector('#customer-profile-form');
+const customerProfileList = document.querySelector('#customer-profile-list');
+const customerProfileQuery = document.querySelector('#customer-profile-query');
+const customerProfileResults = document.querySelector('#customer-profile-results');
+const customerProfileStatus = document.querySelector('#customer-profile-status');
+const customerProfileCode = customerProfileForm.elements.code;
+const sharedCustomerCodes = new Set(['QA', 'QB', 'QG']);
+let customerProfiles = [];
+let customerReferences = {};
+let activeCustomerProfile = null;
+
+function renderCustomerProfiles() {
+  const registeredCodes = new Set(customerProfiles.map(profile => profile.Code));
+  const entries = [...customerProfiles, ...Object.keys(customerReferences)
+    .filter(code => !sharedCustomerCodes.has(code) && !registeredCodes.has(code))
+    .map(Code => ({ Code, Fields: {} }))];
+  const query = normalizeCustomerTerm(customerProfileQuery.value);
+  const rows = entries.flatMap(profile => {
+    const { Code: code, Fields: fields } = profile;
+    const asName = customerReferences[code]?.Name || '';
+    const name = fields.name || asName;
+    if (![code, name, fields.kana, fields.shortName, asName].some(value =>
+      normalizeCustomerTerm(value || '').includes(query))) return [];
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = [code, name].filter(Boolean).join(' / ');
+    button.addEventListener('click', () => editCustomerProfile(profile));
+    row.append(button);
+    return [row];
+  });
+  if (!rows.length) {
+    const empty = document.createElement('li');
+    empty.textContent = '該当する得意先情報がありません。';
+    rows.push(empty);
+  }
+  customerProfileResults.replaceChildren(...rows);
+}
+
+function showCustomerProfileList(message = '') {
+  customerProfileForm.hidden = true;
+  customerProfileList.hidden = false;
+  customerProfileStatus.textContent = message;
+  renderCustomerProfiles();
+}
+
+function renderCustomerReference() {
+  const reference = Object.hasOwn(customerReferences, customerProfileCode.value)
+    ? customerReferences[customerProfileCode.value] : null;
+  const details = document.querySelector('#customer-as-reference');
+  details.replaceChildren();
+  details.hidden = !reference;
+  if (!reference) return;
+  for (const [label, value] of [['社名', reference.Name], ['締め日', reference.ClosingDay],
+    ['入金予定区分', reference.PaymentCategory], ['入金予定日', reference.PaymentDay]]) {
+    const key = document.createElement('dt');
+    const item = document.createElement('dd');
+    key.textContent = label;
+    item.textContent = value || '—';
+    details.append(key, item);
+  }
+}
+
+function editCustomerProfile(profile) {
+  activeCustomerProfile = profile;
+  customerProfileForm.reset();
+  const code = profile?.Code ?? '';
+  const usedCodes = new Set(customerProfiles.map(item => item.Code));
+  const choices = code ? [code] : ['', ...Object.keys(customerReferences)
+    .filter(item => !sharedCustomerCodes.has(item) && !usedCodes.has(item))];
+  customerProfileCode.replaceChildren(...choices.map(item =>
+    new Option(item ? [item, customerReferences[item]?.Name].filter(Boolean).join(' / ') : 'コードなし', item)));
+  customerProfileCode.disabled = Boolean(code);
+  for (const field of customerProfileForm.querySelectorAll('input, select:not([name=code]), textarea')) {
+    field.value = profile?.Fields[field.name] ?? '';
+    field.maxLength = 2000;
+  }
+  customerProfileList.hidden = true;
+  customerProfileForm.hidden = false;
+  customerProfileStatus.textContent = '';
+  renderCustomerReference();
+  customerProfileForm.elements.namedItem('name').focus();
+}
+
+function receiveCustomerProfiles(data) {
+  if (data.error) {
+    if (customerProfileForm.hidden) customerProfileList.hidden = false;
+    customerProfileStatus.textContent = data.error;
+    return;
+  }
+  customerProfiles = data.customerProfiles;
+  customerReferences = data.customerReferences;
+  showCustomerProfileList(data.customerProfileSaved ? '得意先情報を保存しました。' : '');
+  customerProfileQuery.focus();
+}
+
+customerProfilesOpen.addEventListener('click', () => {
+  customerProfileQuery.value = '';
+  customerProfileForm.hidden = true;
+  customerProfileList.hidden = true;
+  customerProfileStatus.textContent = '読み込み中…';
+  customerProfilesDialog.showModal();
+  setBusy(true);
+  host.postMessage({ action: 'customer-profiles' });
+});
+customerMasterRefresh.addEventListener('click', () => search({ action: 'customer-master' }));
+customerProfileQuery.addEventListener('input', renderCustomerProfiles);
+customerProfileCode.addEventListener('change', renderCustomerReference);
+document.querySelector('#customer-profile-new').addEventListener('click', () => editCustomerProfile(null));
+document.querySelector('#customer-profile-back').addEventListener('click', () => showCustomerProfileList());
+document.querySelector('#customer-profiles-close').addEventListener('click', () => customerProfilesDialog.close());
+customerProfilesDialog.addEventListener('cancel', event => {
+  if (busyNow) event.preventDefault();
+});
+customerProfileForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (busyNow) return;
+  const fields = Object.fromEntries(new FormData(customerProfileForm));
+  delete fields.code;
+  customerProfileStatus.textContent = '保存中…';
+  setBusy(true);
+  host.postMessage({ action: 'customer-profile-save', id: activeCustomerProfile?.Id || '',
+    code: customerProfileCode.value, fields });
 });
 
 status.textContent = 'AS400への接続を確認しています…';

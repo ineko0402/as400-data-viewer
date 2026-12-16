@@ -203,3 +203,12 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #ledger-import textarea { min-height: 120px; }
 #ledger-editor-error, #ledger-import-error { color: #9a2331; }
 @media print { #ledger-editor, #ledger-import, .master-settings-panel { display: none !important; } }
+
+#customer-profile-form { display: grid; gap: 8px; }
+#customer-profile-form fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 8px; min-width: 0; }
+#customer-profile-form :is(input, select) { min-width: 0; width: 100%; }
+#customer-profile-results { max-height: 46dvh; overflow: auto; list-style: none; padding: 0; }
+#customer-profile-results li { margin-block: 4px; }
+#customer-profile-results button { width: 100%; text-align: left; }
+#customer-as-reference { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; margin: 0; }
+#customer-as-reference dd { margin: 0; }
