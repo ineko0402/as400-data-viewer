@@ -206,30 +206,19 @@
   <button>インボイスを登録</button>
   <p id="invoice-preview" role="status"></p>
 </form>
-<details id="ledger-import" hidden>
-  <summary>Excelから台帳を取り込む</summary>
-  <label>Excelの台帳（見出し行を含めて貼り付け）
-    <textarea id="ledger-text" spellcheck="false"></textarea>
-  </label>
-  <nav>
-    <button id="ledger-preview">取り込み内容を確認</button>
-    <button id="ledger-save" disabled>台帳に保存</button>
-  </nav>
-</details>
-<nav class="exports">
-  <button id="ledger-load" type="button" hidden>保存済み台帳を表示</button>
-</nav>
 <section id="ledger-tools" hidden>
   <form id="ledger-report">
     <label>締め月 <input name="month" type="month" min="1950-01" max="2049-12" required></label>
     <button value="report">得意先別・売上月別の表</button>
     <button value="excel">Excel出力（3シート）</button>
   </form>
-  <label id="ledger-filter" hidden>客先名またはコード <input id="ledger-customer" type="search"></label>
-  <div class="ledger-edit-tools" id="ledger-edit-tools" hidden>
-    <button type="button" id="ledger-edit-mode" aria-pressed="false">編集モード</button>
-    <button type="button" id="ledger-edit-open" hidden>明細を編集</button>
-    <button type="button" id="ledger-split-open" hidden>明細を分割</button>
+  <div class="ledger-search-row">
+    <label id="ledger-filter" hidden>客先名またはコード <input id="ledger-customer" type="search"></label>
+    <div class="ledger-edit-tools" id="ledger-edit-tools" hidden>
+      <button type="button" id="ledger-edit-mode" aria-pressed="false">編集モード</button>
+      <button type="button" id="ledger-edit-open" hidden>明細を編集</button>
+      <button type="button" id="ledger-split-open" hidden>明細を分割</button>
+    </div>
   </div>
   <form id="settlement" hidden>
     <p id="settlement-total" role="status"></p>
@@ -238,6 +227,17 @@
   </form>
   <p id="receipt-result" hidden></p>
 </section>
+<details id="ledger-import" hidden>
+  <summary>Excel取り込み</summary>
+  <label>Excelの台帳（見出し行を含めて貼り付け）
+    <textarea id="ledger-text" spellcheck="false"></textarea>
+  </label>
+  <nav>
+    <button id="ledger-preview">取り込み内容を確認</button>
+    <button id="ledger-save" disabled>台帳に保存</button>
+    <button type="button" id="ledger-import-cancel" hidden>取り込みをキャンセル</button>
+  </nav>
+</details>
 <p id="status" role="status"></p>
 <div class="result-summary">
   <div id="filter-chips"></div>

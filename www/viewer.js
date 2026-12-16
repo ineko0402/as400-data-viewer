@@ -53,7 +53,6 @@ const resultPanel = document.querySelector('#result-panel');
 const filters = document.querySelector('#filter-chips');
 const results = document.querySelector('.results');
 const ledgerCustomer = document.querySelector('#ledger-customer');
-const ledgerLoad = document.querySelector('#ledger-load');
 const cards = document.querySelector('#ledger-cards');
 const sortStates = {
   customers: { label: 'コード', direction: 1 },
@@ -90,6 +89,7 @@ const summary = document.querySelector('#summary');
 const head = document.querySelector('#detail-table thead');
 const body = document.querySelector('#detail-table tbody');
 const ledgerImport = document.querySelector('#ledger-import');
+const ledgerImportCancel = document.querySelector('#ledger-import-cancel');
 const ledgerText = document.querySelector('#ledger-text');
 const ledgerSave = document.querySelector('#ledger-save');
 const ledgerTools = document.querySelector('#ledger-tools');
@@ -443,7 +443,6 @@ for (const button of navigation.querySelectorAll('button')) {
     payableForm.hidden = !purchases;
     lookupTabs.hidden = currentView !== 'orderLookup';
     document.querySelector('#ledger-tabs').hidden = !ledger;
-    ledgerLoad.hidden = !ledger;
     ledgerCustomer.value = '';
     if (ledger) {
       selectLedgerTab('list');
@@ -481,9 +480,9 @@ function selectLedgerTab(tab) {
   settling = tab === 'settle';
   ledgerImport.hidden = tab !== 'list';
   ledgerImport.open = false;
+  ledgerImportCancel.hidden = true;
   ledgerReport.hidden = tab !== 'report';
   invoiceSearchForm.hidden = tab !== 'invoice';
-  ledgerLoad.hidden = tab === 'invoice';
   resultPanel.setAttribute('role', 'tabpanel');
   for (const button of tabs) {
     const active = button.dataset.tab === tab;
@@ -1441,7 +1440,7 @@ document.querySelector('#ledger-preview').addEventListener('click', () => {
   settling = false;
   search({ action: 'ledger-preview', text: ledgerText.value });
 });
-ledgerLoad.addEventListener('click', () => selectLedgerTab('list'));
+document.querySelector('#ledger-import-cancel').addEventListener('click', () => selectLedgerTab('list'));
 ledgerSave.addEventListener('click', () => {
   setBusy(true);
   host.postMessage({ action: 'ledger-save' });
@@ -1732,6 +1731,8 @@ host.addEventListener('message', ({ data }) => {
         ? 'AS400転記用（売上月別）：' + data.receiptMonths.map(([month, yen]) => month + ' ' + yen + '円').join(' ／ ')
         : '';
       ledgerPreviewReady = data.preview;
+      ledgerImportCancel.hidden = !data.preview;
+      if (data.message === '保存しました') ledgerImport.open = false;
       if (data.message === '保存しました') ledgerText.value = '';
     }
   }

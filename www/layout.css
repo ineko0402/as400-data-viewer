@@ -39,7 +39,7 @@ button[aria-controls="master-print-layout"][aria-expanded=true] { background: #e
 .result-summary { display: flex; justify-content: end; align-items: center; gap: 8px; flex-wrap: wrap; }
 #filter-chips { display: flex; gap: 5px; flex-wrap: wrap; }
 #filter-chips button { padding: 2px 8px; border-radius: 999px; background: #eaf5f3; border-color: #a6d2c7; color: var(--accent); max-width: 36vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#status:empty, .exports:empty, .exports:has(> #ledger-load[hidden]) { display: none; }
+#status:empty, .exports:empty { display: none; }
 .result-summary .exports { gap: 5px; }
 .result-summary .exports button { min-width: 34px; min-height: 32px; }
 .result-summary .exports button:not(:disabled):hover { background: #edf3f8; }
@@ -188,6 +188,10 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 .master-column-list label { display: flex; align-items: center; gap: 5px; }
 .master-column-list input[type=text] { max-width: min(18em, 80vw); }
 
+.ledger-search-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+#ledger-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+#ledger-import { justify-self: end; }
+#ledger-import[open] { justify-self: stretch; }
 .ledger-edit-tools, .ledger-editor-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 #ledger-edit-mode[aria-pressed=true] { background: #eaf5f3; color: var(--accent); }
 #ledger-editor { max-width: min(720px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }

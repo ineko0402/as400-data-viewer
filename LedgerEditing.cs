@@ -16,7 +16,7 @@ internal sealed partial class Viewer
         {
             var (items, version) = ReadLedger();
             if (version is null || version != expected)
-                throw new InvalidOperationException("台帳が更新されました。「保存済み台帳を表示」で開き直してください。");
+                throw new InvalidOperationException("台帳が更新されました。「台帳一覧」を開き直してください。");
             if (index < 0 || index >= items.Count || !CanEditLedgerRow(items[index]))
                 throw new InvalidOperationException("編集できる台帳明細を選択してください。");
 

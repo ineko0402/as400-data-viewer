@@ -18,7 +18,7 @@ internal sealed partial class Viewer
         {
             var (items, version) = ReadLedger();
             if (version is null || expected != version)
-                throw new InvalidOperationException("台帳が更新されました。「保存済みを表示」で開き直してください。");
+                throw new InvalidOperationException("台帳が更新されました。未入金台帳を開き直してください。");
             if (selected.Any(index => index < 0 || index >= items.Count || !CanSettle(items[index])))
                 throw new InvalidOperationException("消し込めるのは入金未登録のインボイス行です。");
             var candidates = selected.Select(index => items[index]).ToArray();
