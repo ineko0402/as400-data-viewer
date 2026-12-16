@@ -56,6 +56,11 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
   th button[data-sort-arrow]::after { content: " " attr(data-sort-arrow); }
   body { background: var(--page); }
   .topbar { position: fixed; inset: 0 0 auto; z-index: 5; height: var(--header); background: white; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; padding: 0 22px; font-size: 17px; }
+  .app-heading { min-width: 0; }
+  #offline-archive-notice { color: #8a4818; font-size: 12px; line-height: 1.25; }
+  #archive-reconnect { font-size: 12px; }
+  body.using-offline-archive #forget-sign-in { display: none; }
+  body.using-offline-archive { --header: 84px; }
   .brand-mark { background: var(--accent); color: white; padding: 3px 6px; border-radius: 5px; }
   .sidebar { position: fixed; inset: var(--header) auto 0 0; z-index: 4; width: var(--rail); background: var(--nav); padding: 18px 12px; }
   .sidebar nav { display: grid; gap: 5px; }

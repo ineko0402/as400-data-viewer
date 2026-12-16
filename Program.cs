@@ -81,8 +81,13 @@ internal sealed partial class Viewer : Form
             var request = message.RootElement;
             action = request.GetProperty("action").GetString();
             if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "supplier-suggestions" or "forget-sign-in" or "supplier-code-save" or "supplier-print-save" or "master-print-layout-save" or "master-columns-load" or "master-columns-save")) a4LandscapeReport = false;
+            if (offlineArchiveMode && await TrySearchStartupArchiveAsync(action, request)) return;
             switch (action)
             {
+                case "startup-archive-refresh":
+                case "archive-reconnect":
+                    await InitializeArchivesAsync(action == "archive-reconnect");
+                    break;
                 case "forget-sign-in":
                     SavedSignIn.Delete(ReadSettings().Dsn!);
                     signIn = null;
@@ -248,24 +253,7 @@ internal sealed partial class Viewer : Form
     private async Task<T?> WithSignInAsync<T>(Func<SignIn?, T> search) where T : class
     {
         var dsn = ReadSettings().Dsn!;
-        if (!string.Equals(signInDsn, dsn, StringComparison.OrdinalIgnoreCase))
-        {
-            signInDsn = dsn;
-            signIn = null;
-            signInFromStore = false;
-            try
-            {
-                if (SavedSignIn.Read(dsn) is { } saved)
-                {
-                    signIn = new SignIn(saved.UserId, saved.Password);
-                    signInFromStore = true;
-                }
-            }
-            catch (System.ComponentModel.Win32Exception)
-            {
-                // Windowsの保存領域が使えなくても、通常のサインオンは続ける。
-            }
-        }
+        ReadSavedSignIn(dsn);
         var previous = signIn;
         var previousWasSaved = signInFromStore;
         try
@@ -302,6 +290,28 @@ internal sealed partial class Viewer : Form
             }
         }
         return result;
+    }
+
+    private void ReadSavedSignIn(string dsn)
+    {
+        if (!string.Equals(signInDsn, dsn, StringComparison.OrdinalIgnoreCase))
+        {
+            signInDsn = dsn;
+            signIn = null;
+            signInFromStore = false;
+            try
+            {
+                if (SavedSignIn.Read(dsn) is { } saved)
+                {
+                    signIn = new SignIn(saved.UserId, saved.Password);
+                    signInFromStore = true;
+                }
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                // Windowsの保存領域が使えなくても、通常のサインオンは続ける。
+            }
+        }
     }
 
     private SignIn? PromptForSignIn(string? previousUserId)

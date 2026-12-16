@@ -91,26 +91,32 @@ internal sealed partial class Viewer
             var settings = ReadSettings();
             using var source = CreateConnection(settings.Dsn!, signIn);
             source.Open();
-            var schema = SqlIdentifier(settings.Schema);
-            var customers = kind is "payables" or "purchases"
-                ? settings.Masters?.SupplierColumns is null ? [] : ReadSupplierDirectory(source, settings)
-                : settings.Receivables is { } customerConfig ? ReadCustomerMaster(source, schema, customerConfig) : [];
-            using var sales = CreateArchiveQuery(kind, source, settings, start, end);
-            Directory.CreateDirectory(LedgerDirectory);
-            var temp = Path.Combine(LedgerDirectory, Guid.NewGuid().ToString("N") + ".sqlite3");
-            try
-            {
-                WriteReceivableArchive(temp, ReadArchiveRows(kind, sales), customers, start, end);
-                File.Move(temp, ArchivePath(kind), overwrite: true);
-            }
-            finally
-            {
-                File.Delete(temp);
-            }
+            SaveArchiveSnapshot(source, settings, kind, start, end);
             return new object();
         });
         if (result is null) Send(new { error = "サインオンをキャンセルしました。" });
         else ShowArchiveInfo(kind, $"{ArchiveLabel(kind)}の控えを保存しました。");
+    }
+
+    private static void SaveArchiveSnapshot(System.Data.Odbc.OdbcConnection source, DatabaseSettings settings,
+        string kind, DateOnly start, DateOnly end)
+    {
+        var schema = SqlIdentifier(settings.Schema);
+        var customers = kind is "payables" or "purchases"
+            ? settings.Masters?.SupplierColumns is null ? [] : ReadSupplierDirectory(source, settings)
+            : settings.Receivables is { } customerConfig ? ReadCustomerMaster(source, schema, customerConfig) : [];
+        using var sales = CreateArchiveQuery(kind, source, settings, start, end);
+        Directory.CreateDirectory(LedgerDirectory);
+        var temp = Path.Combine(LedgerDirectory, Guid.NewGuid().ToString("N") + ".sqlite3");
+        try
+        {
+            WriteReceivableArchive(temp, ReadArchiveRows(kind, sales), customers, start, end);
+            File.Move(temp, ArchivePath(kind), overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
     }
 
     private static void WriteReceivableArchive(string path, IEnumerable<ArchiveRow> sales, List<string[]> customers,
@@ -186,7 +192,13 @@ internal sealed partial class Viewer
         if (qn.Length > 0 && (qn.Length > 6 || !qn.All(char.IsAsciiDigit)))
             throw new ArgumentException("QNは6桁以内の数字で指定してください。");
 
-        var result = await Task.Run(() => ReadReceivableArchive(kind, query, qn, number, start, end));
+        await ShowArchivedRowsAsync(kind, query, qn, number, start, end);
+    }
+
+    private async Task ShowArchivedRowsAsync(string kind, string query, string qn, string number, string start, string end,
+        bool exactNumber = false)
+    {
+        var result = await Task.Run(() => ReadReceivableArchive(kind, query, qn, number, start, end, exactNumber));
         rows = result.Rows;
         var party = kind is "payables" or "purchases" ? "仕入先" : "得意先";
         exportHeaders = kind == "receivables"
@@ -196,7 +208,7 @@ internal sealed partial class Viewer
         Send(new { headers = exportHeaders, rows, sales = kind == "receivables", truncated = result.Truncated });
     }
 
-    private static (List<string[]> Rows, bool Truncated) ReadReceivableArchive(string kind, string query, string qn, string number, string start, string end)
+    private static (List<string[]> Rows, bool Truncated) ReadReceivableArchive(string kind, string query, string qn, string number, string start, string end, bool exactNumber = false)
     {
         const int maxRows = 10000;
         var path = ArchivePath(kind);
@@ -227,7 +239,8 @@ internal sealed partial class Viewer
         if (number.Length > 0)
         {
             var index = kind switch { "receivables" => 1, "payables" => 1, "orders" => 4, _ => 0 };
-            filters.Add($"INSTR(UPPER(json_extract(cells, '$[{index}]')), UPPER($number)) > 0");
+            var field = $"json_extract(cells, '$[{index}]')";
+            filters.Add(exactNumber ? $"TRIM({field}) = $number" : $"INSTR(UPPER({field}), UPPER($number)) > 0");
             command.Parameters.AddWithValue("$number", number);
         }
         if (start.Length > 0)

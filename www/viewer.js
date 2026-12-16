@@ -121,6 +121,11 @@ let settling = false;
 const selectedLedger = new Set();
 let ledgerPreviewReady = false;
 const host = window.chrome.webview;
+const offlineArchiveNotice = document.querySelector('#offline-archive-notice');
+const archiveReconnect = document.querySelector('#archive-reconnect');
+let offlineArchiveMode = false;
+const purchaseDateField = purchaseOrderForm.elements.dateField;
+let onlinePurchaseDateField = purchaseDateField.value;
 let hasRows = false;
 
 function setBusy(busy) {
@@ -650,7 +655,7 @@ for (const [index, input] of suggestionInputs.entries()) {
   function scheduleSuggestions() {
     clearTimeout(suggestionTimer);
     showSuggestions(input);
-    if (partySuggestions[input.name] || !input.value.trim()) return;
+    if (offlineArchiveMode || partySuggestions[input.name] || !input.value.trim()) return;
     suggestionTimer = setTimeout(() => {
       if (busyNow || document.activeElement !== input || !input.value.trim()) return;
       suggestionRequestPending = input.name;
@@ -1506,7 +1511,30 @@ for (const button of document.querySelectorAll('[data-action]')) {
   });
 }
 
+archiveReconnect.addEventListener('click', () => {
+  if (busyNow) return;
+  status.textContent = 'AS400に接続しています…';
+  setBusy(true);
+  host.postMessage({ action: 'archive-reconnect' });
+});
+
 host.addEventListener('message', ({ data }) => {
+  if (data.archiveConnection) {
+    if (data.offline && !offlineArchiveMode) onlinePurchaseDateField = purchaseDateField.value;
+    if (!data.offline && offlineArchiveMode) purchaseDateField.value = onlinePurchaseDateField;
+    offlineArchiveMode = data.offline;
+    document.body.classList.toggle('using-offline-archive', offlineArchiveMode);
+    offlineArchiveNotice.hidden = !offlineArchiveMode;
+    offlineArchiveNotice.textContent = data.available
+      ? '※3カ月分のバックアップから取得しています。最新情報ではないことに留意してください。'
+      : '※AS400に接続できません。保存済みのバックアップがありません。';
+    archiveReconnect.hidden = !offlineArchiveMode;
+    for (const option of purchaseDateField.options) option.disabled = offlineArchiveMode && option.value !== 'HTNOKI';
+    if (offlineArchiveMode) purchaseDateField.value = 'HTNOKI';
+    status.textContent = data.message ?? '';
+    setBusy(false);
+    return;
+  }
   if (ledgerEditPending) {
     ledgerEditPending = false;
     if (data.error) {
@@ -1709,3 +1737,7 @@ host.addEventListener('message', ({ data }) => {
   }
   setBusy(false);
 });
+
+status.textContent = 'AS400への接続を確認しています…';
+setBusy(true);
+host.postMessage({ action: 'startup-archive-refresh' });
