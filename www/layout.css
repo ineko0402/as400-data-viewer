@@ -218,3 +218,5 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #address-book-preview-results summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
 #address-book-preview-results article { margin: 6px 0; padding: 8px; background: #f1f5f8; overflow-wrap: anywhere; }
 #address-book-preview-results article p { white-space: pre-line; }
+
+#address-book-preview-status { white-space: pre-line; }

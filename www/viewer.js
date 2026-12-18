@@ -1591,8 +1591,14 @@ host.addEventListener('message', ({ data }) => {
   if (addressBookPreviewDialog.open && (data.addressBookPreview || data.addressBookPreviewCancelled || data.error)) {
     addressBookPreview = data.addressBookPreview ?? null;
     renderAddressBookPreview();
-    addressBookPreviewStatus.textContent = data.error ?? (data.addressBookPreviewCancelled ? 'JSONを選択してください。' :
-      `取引先 ${addressBookPreview.companies.length}件 ／ 送付先 ${addressBookPreview.destinationCount}件 ／ 未分類 ${addressBookPreview.unclassified.length}件 ／ 社名変更履歴 ${addressBookPreview.historyCount}件`);
+    const totals = addressBookPreview
+      ? `取引先 ${addressBookPreview.companies.length}件 ／ 送付先 ${addressBookPreview.destinationCount}件 ／ 未分類 ${addressBookPreview.unclassified.length}件 ／ 社名変更履歴 ${addressBookPreview.historyCount}件`
+      : '';
+    const changes = addressBookPreview?.isPreview
+      ? `追加予定　取引先 ${addressBookPreview.newCompanies}件 ／ 送付先 ${addressBookPreview.newDestinations}件 ／ 履歴 ${addressBookPreview.newHistory}件 ／ 要確認 ${addressBookPreview.reviewCount}件`
+      : '';
+    addressBookPreviewStatus.textContent = data.error ?? (data.addressBookPreviewCancelled ? '移行JSONを選択してください。' :
+      [addressBookPreview?.message, totals, changes].filter(Boolean).join('\n'));
     setBusy(false);
     if (addressBookPreview) addressBookPreviewQuery.focus();
     return;
@@ -1807,6 +1813,9 @@ const addressBookPreviewDialog = document.querySelector('#address-book-preview')
 const addressBookPreviewStatus = document.querySelector('#address-book-preview-status');
 const addressBookPreviewQuery = document.querySelector('#address-book-preview-query');
 const addressBookPreviewResults = document.querySelector('#address-book-preview-results');
+const addressBookAdd = document.querySelector('#address-book-preview-add');
+const addressBookSaved = document.querySelector('#address-book-preview-saved');
+const addressBookStates = { New: '新規', Unchanged: '変更なし', Review: '要確認' };
 let addressBookPreview = null;
 
 function previewText(tag, value) {
@@ -1815,9 +1824,11 @@ function previewText(tag, value) {
   return element;
 }
 
-function renderPreviewDestination({ item, number }) {
+function renderPreviewDestination({ item, number, state }) {
   const article = document.createElement('article');
   article.append(previewText('strong', [number, item.Label].filter(Boolean).join(' ／ ') || '未分類の送付先'));
+  const uses = [item.Use & 1 ? '請求書送付先' : '', item.Use & 2 ? '出荷先' : ''].filter(Boolean);
+  article.append(previewText('p', [...uses, addressBookStates[state]].filter(Boolean).join(' ／ ')));
   const name = [item.CompanyName, item.DepartmentName, item.ContactName].filter(Boolean);
   if (name.length && item.Honorific) name[name.length - 1] += ' ' + item.Honorific;
   const lines = [item.PostalCode, item.Address1, item.Address2, ...name,
@@ -1829,17 +1840,19 @@ function renderPreviewDestination({ item, number }) {
 function renderAddressBookPreview() {
   addressBookPreviewResults.replaceChildren();
   addressBookPreviewQuery.disabled = !addressBookPreview;
+  addressBookAdd.hidden = !addressBookPreview?.canAdd;
+  addressBookSaved.hidden = addressBookPreview !== null && !addressBookPreview.isPreview;
   if (!addressBookPreview) return;
   const term = normalizeCustomerTerm(addressBookPreviewQuery.value);
   const matches = values => values.some(value => typeof value === 'string' && normalizeCustomerTerm(value).includes(term));
   const matchesDestination = ({ item, number }) => matches([number, item.Label, item.PostalCode,
     item.Address1, item.Address2, item.CompanyName, item.DepartmentName, item.ContactName]);
   const entries = [];
-  for (const { customer, matchLabel, existingName, existingCode, as400Name, destinations, history } of addressBookPreview.companies) {
+  for (const { customer, matchLabel, state, existingName, existingCode, as400Name, destinations, history } of addressBookPreview.companies) {
     const { DisplayCode: code, Name: name } = customer;
     if (term && !matches([code, customer.As400Code, name, existingName, as400Name]) && !destinations.some(matchesDestination)) continue;
     const details = document.createElement('details');
-    details.append(previewText('summary', `${code} ／ ${name} ／ 送付先 ${destinations.length}件`));
+    details.append(previewText('summary', [code, name, `送付先 ${destinations.length}件`, addressBookStates[state]].filter(Boolean).join(' ／ ')));
     if (matchLabel) details.append(previewText('p', [matchLabel, existingCode, existingName].filter(Boolean).join(' ／ ')));
     if (as400Name) details.append(previewText('p', 'AS400の登録名　' + as400Name));
     for (const destination of destinations) details.append(renderPreviewDestination(destination));
@@ -1848,7 +1861,7 @@ function renderAddressBookPreview() {
     }
     entries.push(details);
   }
-  const unclassified = addressBookPreview.unclassified.map(item => ({ item })).filter(item => !term || matchesDestination(item));
+  const unclassified = addressBookPreview.unclassified.filter(item => !term || matchesDestination(item));
   if (unclassified.length) {
     const details = document.createElement('details');
     details.append(previewText('summary', `未分類 ／ ${unclassified.length}件`), ...unclassified.map(renderPreviewDestination));
@@ -1857,17 +1870,21 @@ function renderAddressBookPreview() {
   addressBookPreviewResults.append(...(entries.length ? entries : [previewText('p', '該当する住所録データがありません。')]));
 }
 
-function chooseAddressBookPreview() {
-  addressBookPreviewStatus.textContent = 'JSONを選択してください。';
+function requestAddressBook(action, message) {
+  addressBookPreviewQuery.value = '';
+  addressBookPreviewStatus.textContent = message;
   setBusy(true);
-  host.postMessage({ action: 'address-book-preview' });
+  host.postMessage({ action });
 }
 
 addressBookPreviewOpen.addEventListener('click', () => {
   addressBookPreviewDialog.showModal();
-  chooseAddressBookPreview();
+  requestAddressBook('address-book-saved', '送付先を読み込み中…');
 });
-document.querySelector('#address-book-preview-file').addEventListener('click', chooseAddressBookPreview);
+document.querySelector('#address-book-preview-file').addEventListener('click', () =>
+  requestAddressBook('address-book-preview', '移行JSONを選択してください。'));
+addressBookSaved.addEventListener('click', () => requestAddressBook('address-book-saved', '送付先を読み込み中…'));
+addressBookAdd.addEventListener('click', () => requestAddressBook('address-book-add-new', '新規データを保存中…'));
 document.querySelector('#address-book-preview-close').addEventListener('click', () => addressBookPreviewDialog.close());
 addressBookPreviewDialog.addEventListener('cancel', event => {
   if (busyNow) event.preventDefault();

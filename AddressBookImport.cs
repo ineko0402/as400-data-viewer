@@ -13,10 +13,14 @@ internal static class AddressBookImport
         public string DisplayCode => SharedCode ? $"{As400Code}{Branch:D4}" : As400Code;
     }
 
+    [Flags]
+    internal enum DestinationUse { Invoice = 1, Shipping = 2 }
+
     internal sealed record Destination(Guid DestinationUuid, long? DestinationNo, Guid? CustomerUuid,
         string? Label, string? PostalCode, string? Address1, string? Address2, string? CompanyName,
         string? DepartmentName, string? ContactName, string? Honorific, string? Notes)
     {
+        public DestinationUse Use { get; init; } = DestinationUse.Invoice;
         public string DisplayNumber(Customer customer) => customer.SharedCode
             ? $"{customer.DisplayCode}-{DestinationNo:D2}" : $"{customer.DisplayCode}{DestinationNo:D4}";
     }
@@ -70,6 +74,6 @@ internal static class AddressBookImport
             string.IsNullOrWhiteSpace(item.ChangedAt)))
             throw new InvalidDataException("社名変更履歴の取引先・社名・日時を確認してください。");
 
-        return snapshot;
+        return snapshot with { Destinations = snapshot.Destinations.Select(item => item with { Use = DestinationUse.Invoice }).ToArray() };
     }
 }

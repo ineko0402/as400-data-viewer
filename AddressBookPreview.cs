@@ -1,7 +1,28 @@
+using System.Text.Json;
+using static AddressBookImport;
+
 internal sealed partial class Viewer
 {
+    private static string AddressBookPath => Path.Combine(LedgerDirectory, "invoice-address-book.json");
+    private Snapshot? pendingAddressBook;
+    private AddressBookMerge.Plan? pendingAddressBookPlan;
+
+    private static Snapshot ReadSavedAddressBook() => File.Exists(AddressBookPath)
+        ? JsonSerializer.Deserialize<Snapshot>(File.ReadAllBytes(AddressBookPath))
+            ?? throw new IOException("保存済み住所録を読み込めませんでした。")
+        : new Snapshot(2, [], [], []);
+
+    private void ShowSavedAddressBook()
+    {
+        pendingAddressBook = null;
+        pendingAddressBookPlan = null;
+        SendAddressBook(ReadSavedAddressBook(), ReadCustomerProfiles(), null);
+    }
+
     private void PreviewAddressBook()
     {
+        pendingAddressBook = null;
+        pendingAddressBookPlan = null;
         using var dialog = new OpenFileDialog { Filter = "住所録の移行JSON (*.json)|*.json", Title = "住所録の移行用JSONを選択" };
         if (dialog.ShowDialog(this) != DialogResult.OK)
         {
@@ -10,32 +31,90 @@ internal sealed partial class Viewer
         }
 
         using var source = dialog.OpenFile();
-        var snapshot = AddressBookImport.Read(source);
-        var existing = ReadCustomerProfiles();
+        var incoming = AddressBookImport.Read(source);
+        var profiles = ReadCustomerProfiles();
+        var plan = MakeAddressBookPlan(ReadSavedAddressBook(), incoming, profiles);
+        pendingAddressBook = incoming;
+        pendingAddressBookPlan = plan;
+        SendAddressBook(incoming, profiles, plan);
+    }
+
+    private static AddressBookMerge.Plan MakeAddressBookPlan(Snapshot saved, Snapshot incoming, List<CustomerProfile> profiles) =>
+        AddressBookMerge.Compare(saved, incoming, customer => FindAddressBookProfile(customer, profiles) is not null);
+
+    private static CustomerProfile? FindAddressBookProfile(Customer customer, List<CustomerProfile> profiles) =>
+        profiles.FirstOrDefault(profile => profile.Id == customer.CustomerUuid) ??
+        (customer.SharedCode ? null : profiles.FirstOrDefault(profile =>
+            string.Equals(profile.Code, customer.As400Code, StringComparison.OrdinalIgnoreCase)));
+
+    private void CommitAddressBook()
+    {
+        var incoming = pendingAddressBook ?? throw new InvalidOperationException("先に住所録JSONを確認してください。");
+        var reviewed = pendingAddressBookPlan!.Additions;
+        Directory.CreateDirectory(LedgerDirectory);
+        using var profileLock = new FileStream(CustomerProfilesPath + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+        using var addressLock = new FileStream(AddressBookPath + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+
+        var saved = ReadSavedAddressBook();
+        var profiles = ReadCustomerProfiles();
+        var plan = MakeAddressBookPlan(saved, incoming, profiles);
+        var additions = plan.Additions;
+        if (!reviewed.Customers.SequenceEqual(additions.Customers) ||
+            !reviewed.Destinations.SequenceEqual(additions.Destinations) ||
+            !reviewed.History.SequenceEqual(additions.History))
+        {
+            pendingAddressBookPlan = plan;
+            SendAddressBook(incoming, profiles, plan, "保存状況が変わりました。最新の結果を確認してください。");
+            return;
+        }
+        if (!plan.HasAdditions) throw new InvalidOperationException("追加できる新規データがありません。");
+
+        var merged = new Snapshot(2, [..saved.Customers, ..additions.Customers],
+            [..saved.Destinations, ..additions.Destinations], [..saved.History, ..additions.History]);
+        var temp = AddressBookPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(merged));
+            if (File.Exists(AddressBookPath)) File.Replace(temp, AddressBookPath, AddressBookPath + ".bak");
+            else File.Move(temp, AddressBookPath);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+
+        pendingAddressBook = null;
+        pendingAddressBookPlan = null;
+        SendAddressBook(merged, profiles, null,
+            $"追加しました。取引先 {additions.Customers.Length}件、送付先 {additions.Destinations.Length}件、履歴 {additions.History.Length}件");
+    }
+
+    private void SendAddressBook(Snapshot snapshot, List<CustomerProfile> profiles, AddressBookMerge.Plan? plan, string? message = null)
+    {
         var byCustomer = snapshot.Destinations.ToLookup(item => item.CustomerUuid);
         var history = snapshot.History.ToLookup(item => item.CustomerUuid);
         var companies = snapshot.Customers.Select(customer =>
         {
-            var uuidMatch = existing.FirstOrDefault(profile => profile.Id == customer.CustomerUuid);
-            var codeMatch = customer.SharedCode ? null : existing.FirstOrDefault(profile =>
-                string.Equals(profile.Code, customer.As400Code, StringComparison.OrdinalIgnoreCase));
-            var match = uuidMatch ?? codeMatch;
-            string? matchLabel = uuidMatch is not null ? "UUID一致・要確認" : codeMatch is not null ? "専用コード一致・要確認" : null;
+            var profile = FindAddressBookProfile(customer, profiles);
+            string? matchLabel = profile is null ? null : profile.Id == customer.CustomerUuid ? "UUID一致" : "専用コード一致";
             return new
             {
-                customer,
-                matchLabel,
-                existingName = match?.Fields.GetValueOrDefault("name"),
-                existingCode = match?.Code,
+                customer, matchLabel,
+                state = plan?.Companies[customer.CustomerUuid].ToString(),
+                existingName = profile?.Fields.GetValueOrDefault("name"),
+                existingCode = profile?.Code,
                 as400Name = customer.SharedCode ? null : customerReferences.GetValueOrDefault(customer.As400Code)?.Name,
-                destinations = byCustomer[customer.CustomerUuid].Select(item => new { item, number = item.DisplayNumber(customer) }),
+                destinations = byCustomer[customer.CustomerUuid].Select(item => new {
+                    item, number = item.DisplayNumber(customer), state = plan?.Destinations[item.DestinationUuid].ToString()
+                }),
                 history = history[customer.CustomerUuid]
             };
         });
 
         Send(new { addressBookPreview = new {
-            companies, unclassified = byCustomer[null], destinationCount = snapshot.Destinations.Length,
-            historyCount = snapshot.History.Length
+            companies, unclassified = byCustomer[null].Select(item => new { item, state = plan?.Destinations[item.DestinationUuid].ToString() }),
+            destinationCount = snapshot.Destinations.Length, historyCount = snapshot.History.Length, message,
+            isPreview = plan is not null, canAdd = plan?.HasAdditions ?? false,
+            newCompanies = plan?.Additions.Customers.Length ?? 0, newDestinations = plan?.Additions.Destinations.Length ?? 0,
+            newHistory = plan?.Additions.History.Length ?? 0,
+            reviewCount = plan is null ? 0 : plan.Companies.Values.Concat(plan.Destinations.Values).Count(state => state == AddressBookMerge.Result.Review)
         } });
     }
 }

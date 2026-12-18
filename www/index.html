@@ -176,15 +176,17 @@
 </form>
 <button type="button" id="master-columns-toggle" aria-haspopup="dialog" aria-controls="master-columns" hidden>表示項目の設定</button>
 <button type="button" id="customer-profiles-open" aria-haspopup="dialog" hidden>得意先情報</button>
-<button type="button" id="address-book-preview-open" aria-haspopup="dialog" hidden>住所録の取込プレビュー</button>
+<button type="button" id="address-book-preview-open" aria-haspopup="dialog" hidden>送付先住所録</button>
 <button type="button" id="customer-master-refresh" hidden>AS400から更新</button>
 </div>
 <dialog id="address-book-preview" class="master-settings-panel" aria-labelledby="address-book-preview-title">
-  <h2 id="address-book-preview-title">住所録の取込プレビュー</h2>
+  <h2 id="address-book-preview-title">送付先住所録</h2>
   <p id="address-book-preview-status" role="status"></p>
   <div class="master-search-tools">
     <label>コード・会社名・送付先 <input id="address-book-preview-query" type="search" disabled></label>
-    <button type="button" id="address-book-preview-file">JSONを選択</button>
+    <button type="button" id="address-book-preview-file">移行JSONを確認</button>
+    <button type="button" id="address-book-preview-add" hidden>新規だけ追加</button>
+    <button type="button" id="address-book-preview-saved" hidden>保存済みを表示</button>
     <button type="button" id="address-book-preview-close">閉じる</button>
   </div>
   <div id="address-book-preview-results"></div>
