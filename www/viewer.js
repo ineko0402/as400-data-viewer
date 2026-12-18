@@ -435,6 +435,7 @@ for (const button of navigation.querySelectorAll('button')) {
     supplierTabs.hidden = currentView !== 'suppliers';
     masterSearchTools.hidden = !master;
     customerProfilesOpen.hidden = currentView !== 'customers';
+    addressBookPreviewOpen.hidden = currentView !== 'customers';
     customerMasterRefresh.hidden = currentView !== 'customers';
     resetMasterColumns(!master);
     supplierCodeEdit.hidden = true;
@@ -1587,6 +1588,15 @@ host.addEventListener('message', ({ data }) => {
     if (suggestionInputs.includes(focused)) showSuggestions(focused);
     return;
   }
+  if (addressBookPreviewDialog.open && (data.addressBookPreview || data.addressBookPreviewCancelled || data.error)) {
+    addressBookPreview = data.addressBookPreview ?? null;
+    renderAddressBookPreview();
+    addressBookPreviewStatus.textContent = data.error ?? (data.addressBookPreviewCancelled ? 'JSONを選択してください。' :
+      `取引先 ${addressBookPreview.companies.length}件 ／ 送付先 ${addressBookPreview.destinationCount}件 ／ 未分類 ${addressBookPreview.unclassified.length}件 ／ 社名変更履歴 ${addressBookPreview.historyCount}件`);
+    setBusy(false);
+    if (addressBookPreview) addressBookPreviewQuery.focus();
+    return;
+  }
   if (customerProfilesDialog.open && (data.customerProfiles || data.error)) {
     receiveCustomerProfiles(data);
     setBusy(false);
@@ -1791,6 +1801,83 @@ host.addEventListener('message', ({ data }) => {
   setBusy(false);
   if (data.preview) ledgerSave.focus();
 });
+
+const addressBookPreviewOpen = document.querySelector('#address-book-preview-open');
+const addressBookPreviewDialog = document.querySelector('#address-book-preview');
+const addressBookPreviewStatus = document.querySelector('#address-book-preview-status');
+const addressBookPreviewQuery = document.querySelector('#address-book-preview-query');
+const addressBookPreviewResults = document.querySelector('#address-book-preview-results');
+let addressBookPreview = null;
+
+function previewText(tag, value) {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  return element;
+}
+
+function renderPreviewDestination({ item, number }) {
+  const article = document.createElement('article');
+  article.append(previewText('strong', [number, item.Label].filter(Boolean).join(' ／ ') || '未分類の送付先'));
+  const name = [item.CompanyName, item.DepartmentName, item.ContactName].filter(Boolean);
+  if (name.length && item.Honorific) name[name.length - 1] += ' ' + item.Honorific;
+  const lines = [item.PostalCode, item.Address1, item.Address2, ...name,
+    item.Notes ? '備考　' + item.Notes : ''].filter(Boolean);
+  article.append(previewText('p', lines.join('\n')));
+  return article;
+}
+
+function renderAddressBookPreview() {
+  addressBookPreviewResults.replaceChildren();
+  addressBookPreviewQuery.disabled = !addressBookPreview;
+  if (!addressBookPreview) return;
+  const term = normalizeCustomerTerm(addressBookPreviewQuery.value);
+  const matches = values => values.some(value => typeof value === 'string' && normalizeCustomerTerm(value).includes(term));
+  const matchesDestination = ({ item, number }) => matches([number, item.Label, item.PostalCode,
+    item.Address1, item.Address2, item.CompanyName, item.DepartmentName, item.ContactName]);
+  const entries = [];
+  for (const { customer, matchLabel, existingName, existingCode, as400Name, destinations, history } of addressBookPreview.companies) {
+    const { DisplayCode: code, Name: name } = customer;
+    if (term && !matches([code, customer.As400Code, name, existingName, as400Name]) && !destinations.some(matchesDestination)) continue;
+    const details = document.createElement('details');
+    details.append(previewText('summary', `${code} ／ ${name} ／ 送付先 ${destinations.length}件`));
+    if (matchLabel) details.append(previewText('p', [matchLabel, existingCode, existingName].filter(Boolean).join(' ／ ')));
+    if (as400Name) details.append(previewText('p', 'AS400の登録名　' + as400Name));
+    for (const destination of destinations) details.append(renderPreviewDestination(destination));
+    for (const entry of history) {
+      details.append(previewText('p', `社名変更　${entry.ChangedAt}　${entry.OldName} → ${entry.NewName}`));
+    }
+    entries.push(details);
+  }
+  const unclassified = addressBookPreview.unclassified.map(item => ({ item })).filter(item => !term || matchesDestination(item));
+  if (unclassified.length) {
+    const details = document.createElement('details');
+    details.append(previewText('summary', `未分類 ／ ${unclassified.length}件`), ...unclassified.map(renderPreviewDestination));
+    entries.push(details);
+  }
+  addressBookPreviewResults.append(...(entries.length ? entries : [previewText('p', '該当する住所録データがありません。')]));
+}
+
+function chooseAddressBookPreview() {
+  addressBookPreviewStatus.textContent = 'JSONを選択してください。';
+  setBusy(true);
+  host.postMessage({ action: 'address-book-preview' });
+}
+
+addressBookPreviewOpen.addEventListener('click', () => {
+  addressBookPreviewDialog.showModal();
+  chooseAddressBookPreview();
+});
+document.querySelector('#address-book-preview-file').addEventListener('click', chooseAddressBookPreview);
+document.querySelector('#address-book-preview-close').addEventListener('click', () => addressBookPreviewDialog.close());
+addressBookPreviewDialog.addEventListener('cancel', event => {
+  if (busyNow) event.preventDefault();
+});
+addressBookPreviewDialog.addEventListener('close', () => {
+  addressBookPreview = null;
+  addressBookPreviewQuery.value = '';
+  renderAddressBookPreview();
+});
+addressBookPreviewQuery.addEventListener('input', renderAddressBookPreview);
 
 const customerProfilesOpen = document.querySelector('#customer-profiles-open');
 const customerMasterRefresh = document.querySelector('#customer-master-refresh');
