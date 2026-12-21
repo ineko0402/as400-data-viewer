@@ -17,6 +17,26 @@ flowchart LR
     Destination --> Backup
 ```
 
+## 開発時に見る場所
+
+画面表示とイベントは [HTML](../www/index.html)・[JavaScript](../www/viewer.js)・[CSS](../www/layout.css) を使います。JavaScriptが送る `action` を [Program.cs](../Program.cs) の `HandleMessage` で検索すると、C#の処理をたどれます。
+
+| 画面・操作 | 主な `action` | C#の入口 | 読み書きするデータ |
+|---|---|---|---|
+| QN検索・受注残・発注残 | `order-lookup`、`search`、`purchase-lookup` | [受注検索](../Search/Orders.cs)、[発注検索](../Search/PurchaseOrders.cs) | AS400の受注残・発注残 |
+| 売掛残・買掛残 | `receivables`、`payables` | [売掛検索](../Search/Receivables.cs)、[買掛検索](../Search/Payables.cs) | AS400の売上・仕入明細と得意先の請求情報 |
+| 得意先・仕入先マスター | `customer-master`、`supplier-master` | [マスター取得](../Masters/Masters.cs) | AS400のマスターとローカル設定 |
+| マスターの表示項目・印刷レイアウト | `master-columns-load`、`master-columns-save`、`master-print-layout-save` | [表示列](../Masters/MasterColumns.cs)、[印刷レイアウト](../Masters/MasterPrintLayout.cs) | AS400の列定義、`appsettings.Local.json` |
+| 仕入先の生産コード | `supplier-code-save`、`supplier-production-audit` | [生産コード](../Masters/SupplierManufacturingCodes.cs)、[未登録コードの確認](../Masters/ProductionCodeAudit.cs) | AS400の生産コードとローカルの上書き設定 |
+| 得意先情報・請求条件一覧 | `customer-profiles`、`customer-profile-save` | [得意先情報](../Customers/CustomerProfiles.cs) | `customer-profiles.json`、AS400の参照値 |
+| 送付先住所録の取込・編集 | `address-book-preview`、`address-book-add-new`、`address-book-edit` | [住所録の操作](../Customers/AddressBookPreview.cs)、[JSONの検証](../Customers/AddressBookImport.cs)、[差分判定](../Customers/AddressBookMerge.cs) | 住所録JSON v2、`invoice-address-book.json` |
+| Excel移行の確認・保存 | `excel-migration-preview`、`excel-migration-save` | [Excel移行プレビュー](../Customers/ExcelMigrationPreview.cs)、[保存処理](../Customers/ExcelMigrationSave.cs) | Excel移行JSON v1、`customer-profiles.json` |
+| 得意先・送付先のバックアップ | `customer-backup` | [ZIP出力](../Customers/CustomerDataBackup.cs) | 得意先情報と送付先住所録、出力先ZIP |
+| 未入金台帳・インボイス登録・消込 | `ledger-load`、`ledger-save`、`invoice-register`、`ledger-settle` | [台帳](../Ledger/Ledger.cs)、[インボイス登録](../Ledger/InvoiceRegistration.cs)、[入金消込](../Ledger/LedgerPayments.cs) | 売上明細の参照、`receivables-ledger.json` |
+| 未入金の月別集計・Excel出力 | `ledger-report`、`ledger-excel` | [月別集計](../Ledger/LedgerMonthlyReport.cs)、[Excel出力の受付](../Ledger/LedgerWorkbookActions.cs) | `receivables-ledger.json`、出力先Excel |
+| 緊急時用の控え | `startup-archive-refresh`、`receivable-archive-save`、`receivable-archive-search` | [起動時とオフライン切替](../Archives/StartupArchives.cs)、[控えの保存と検索](../Archives/ReceivableArchive.cs) | AS400、種類別のSQLite |
+| サインオンの保存解除 | `forget-sign-in` | [資格情報の保存と解除](../Connection/SavedSignIn.cs) | Windows資格情報マネージャー |
+
 ## 項目の出典と更新場所
 
 | 確認したい情報 | 画面の入口 | 取得・更新する場所 |
