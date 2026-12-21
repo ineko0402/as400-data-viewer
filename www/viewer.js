@@ -1485,7 +1485,7 @@ ledgerText.addEventListener('input', () => {
 });
 
 function fitDetailPrintWidth() {
-  if (document.body.matches('.monthly-report, .master-print-mode') || !head.rows.length) return;
+  if (document.body.matches('.monthly-report, .master-print-mode, .envelope-print-mode') || !head.rows.length) return;
   document.body.classList.remove('detail-print-paginated');
   const table = head.closest('table');
   table.classList.add('measure-detail-print');
@@ -1588,6 +1588,7 @@ host.addEventListener('message', ({ data }) => {
     if (suggestionInputs.includes(focused)) showSuggestions(focused);
     return;
   }
+  if (typeof handleEnvelopePrintResponse === 'function' && handleEnvelopePrintResponse(data)) return;
   if (addressBookEditor.open && data.error) {
     addressBookEditorError.textContent = data.error;
     setBusy(false);
@@ -1900,6 +1901,12 @@ function renderPreviewDestination({ item, number, state }) {
     button.type = 'button';
     button.addEventListener('click', () => editAddressBookDestination(item, number));
     article.append(button);
+    if (item.Use & 1) {
+      const print = previewText('button', '封筒プレビュー');
+      print.type = 'button';
+      print.addEventListener('click', () => { if (!busyNow) openEnvelopePreview(item, number); });
+      article.append(print);
+    }
   }
   return article;
 }

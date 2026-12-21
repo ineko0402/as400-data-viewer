@@ -1,0 +1,26 @@
+#envelope-preview { width: min(760px, calc(100vw - 24px)); max-width: calc(100vw - 24px); }
+#envelope-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 8px; padding: 8px 0; }
+#envelope-settings .envelope-mark-option { display: flex; align-items: center; }
+#envelope-status { min-height: 1.5em; }
+#envelope-status[data-error] { color: #9a2331; }
+.envelope-preview-scroll { max-height: 55dvh; overflow: auto; background: #e8eef4; padding: 12px; }
+.envelope-sheet { position: relative; width: 120mm; height: 235mm; background: white; color: black; font-family: "Yu Gothic UI", sans-serif; }
+.envelope-preview-scroll .envelope-sheet { outline: 1px solid #9daebd; }
+.envelope-guide { position: absolute; width: 100%; background: #edf4fd; color: #40566a; text-align: center; padding: 5mm; }
+.envelope-guide-top { top: 0; height: 40mm; }
+.envelope-guide-bottom { top: 150mm; height: 85mm; }
+.envelope-content { position: absolute; top: var(--dy); left: calc(15mm + var(--dx)); width: 90mm; line-height: 1.22; }
+.envelope-content > div { position: absolute; top: 0; left: 0; width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.envelope-postal, .envelope-address { font-size: var(--address-font); }
+.envelope-name { font-size: var(--name-font); }
+.envelope-content > .envelope-invoice { width: max-content; border: 1px solid black; padding: 0.35mm 1.5mm; font-size: 12pt; }
+#envelope-paper { display: none; }
+
+@media print {
+  @page envelope { size: 120mm 235mm; margin: 0; }
+  body.envelope-print-mode { page: envelope; display: block; margin: 0; padding: 0; min-height: 0; background: white; }
+  body.envelope-print-mode > :not(#envelope-paper) { display: none !important; }
+  body.envelope-print-mode #envelope-paper { display: block; }
+  #envelope-paper .envelope-guide { display: none; }
+  #envelope-paper .envelope-sheet { height: 150mm; } /* The bottom of the envelope is reserved for the sender. */
+}

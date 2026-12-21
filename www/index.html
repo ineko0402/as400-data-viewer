@@ -53,6 +53,7 @@
   }
 </style>
 <style id="master-paper"></style>
+<link rel="stylesheet" href="envelope.css">
 <header class="topbar">
   <button type="button" id="drawer-toggle" aria-expanded="false" aria-controls="sidebar" aria-label="メニューを開く">☰</button>
   <span class="brand-mark" aria-hidden="true">▥</span>
@@ -413,5 +414,43 @@
     <button type="button" class="ledger-editor-remove" hidden>この行を削除</button>
   </fieldset>
 </template>
+<dialog id="envelope-preview" class="master-settings-panel" aria-labelledby="envelope-title">
+  <h2 id="envelope-title">長3封筒プレビュー</h2>
+  <p id="envelope-destination"></p>
+  <details>
+    <summary>印刷レイアウト</summary>
+    <form id="envelope-settings">
+      <label>郵便番号の上位置 (mm) <input name="postalTop" type="number" min="45" max="95" step="0.5" value="55" required></label>
+      <label>住所の上位置 (mm) <input name="addressTop" type="number" min="50" max="110" step="0.5" value="64" required></label>
+      <label>宛名の上位置 (mm) <input name="nameTop" type="number" min="55" max="130" step="0.5" value="89" required></label>
+      <label>「請求書在中」の上位置 (mm) <input name="markTop" type="number" min="65" max="140" step="0.5" value="126" required></label>
+      <label>郵便番号・住所の文字 (pt) <input name="addressFont" type="number" min="9" max="18" step="0.5" value="13.5" required></label>
+      <label>宛名の文字 (pt) <input name="nameFont" type="number" min="10" max="20" step="0.5" value="16.5" required></label>
+      <label>横補正 (mm) <input name="dx" type="number" min="-5" max="5" step="0.5" value="0" required></label>
+      <label>縦補正 (mm) <input name="dy" type="number" min="-5" max="5" step="0.5" value="0" required></label>
+      <label class="envelope-mark-option"><input name="invoice" type="checkbox" checked> 請求書在中を印刷</label>
+      <button type="button" id="envelope-save-settings">印刷設定を保存</button>
+      <button type="reset">初期値に戻す</button>
+    </form>
+  </details>
+  <p id="envelope-status" role="status"></p>
+  <div class="ledger-editor-actions">
+    <button type="button" id="envelope-print">印刷画面を開く</button>
+    <button type="button" id="envelope-close">閉じる</button>
+  </div>
+  <p>印刷画面では長形3号（120 × 235 mm）・縦・倍率100%を選び、ヘッダーとフッターはオフにしてください。</p>
+  <div class="envelope-preview-scroll">
+    <div id="envelope-sheet" class="envelope-sheet" aria-label="封筒の印刷イメージ">
+      <div class="envelope-guide envelope-guide-top">郵便番号の赤枠を避ける範囲</div>
+      <div class="envelope-guide envelope-guide-bottom">差出人欄を避ける範囲</div>
+      <div class="envelope-content">
+        <div class="envelope-postal"></div><div class="envelope-address"></div><div class="envelope-name"></div>
+        <div class="envelope-invoice">請求書在中</div>
+      </div>
+    </div>
+  </div>
+</dialog>
+<div id="envelope-paper" aria-hidden="true"></div>
 <script src="viewer.js"></script>
+<script src="envelope.js"></script>
 </html>

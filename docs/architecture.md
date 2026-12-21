@@ -31,6 +31,7 @@ flowchart LR
 | 得意先情報・請求条件一覧 | `customer-profiles`、`customer-profile-save` | [得意先情報](../Customers/CustomerProfiles.cs) | `customer-profiles.json`、AS400の参照値 |
 | 送付先住所録の取込・編集 | `address-book-preview`、`address-book-add-new`、`address-book-edit` | [住所録の操作](../Customers/AddressBookPreview.cs)、[JSONの検証](../Customers/AddressBookImport.cs)、[差分判定](../Customers/AddressBookMerge.cs) | 住所録JSON v2、`invoice-address-book.json` |
 | Excel移行の確認・保存 | `excel-migration-preview`、`excel-migration-save` | [Excel移行プレビュー](../Customers/ExcelMigrationPreview.cs)、[保存処理](../Customers/ExcelMigrationSave.cs) | Excel移行JSON v1、`customer-profiles.json` |
+| 長3封筒の1件プレビュー・印刷 | `envelope-print` | [封筒プレビュー](../www/envelope.js)、[印刷画面の起動](../Program.cs) | 保存済みの請求書送付先とWebView2のローカル印刷設定 |
 | 得意先・送付先のバックアップ | `customer-backup` | [ZIP出力](../Customers/CustomerDataBackup.cs) | 得意先情報と送付先住所録、出力先ZIP |
 | 未入金台帳・インボイス登録・消込 | `ledger-load`、`ledger-save`、`invoice-register`、`ledger-settle` | [台帳](../Ledger/Ledger.cs)、[インボイス登録](../Ledger/InvoiceRegistration.cs)、[入金消込](../Ledger/LedgerPayments.cs) | 売上明細の参照、`receivables-ledger.json` |
 | 未入金の月別集計・Excel出力 | `ledger-report`、`ledger-excel` | [月別集計](../Ledger/LedgerMonthlyReport.cs)、[Excel出力の受付](../Ledger/LedgerWorkbookActions.cs) | `receivables-ledger.json`、出力先Excel |
@@ -69,7 +70,7 @@ AS400の登録値とExcel由来の支払条件が異なるときは、詳細で�
 
 ## 今後の業務フロー
 
-封筒の一括印刷は、**締め日と売上期間を指定 → 売上のある得意先を確認 → 注文ごとに送付先を選択 → 選択した宛先をプレビューして印刷**する流れを想定します。締め日の出典を画面に表示し、共通コードや複数の工場がある得意先では送付先の選択を求めます。住所や宛名は、その場から該当する住所録を開いて修正できるようにします。この業務フローは未実装です。
+封筒の一括印刷は、**締め日と売上期間を指定 → 売上のある得意先を確認 → 注文ごとに送付先を選択 → 選択した宛先をプレビューして印刷**する流れを想定します。締め日の出典を画面に表示し、共通コードや複数の工場がある得意先では送付先の選択を求めます。住所や宛名は、その場から該当する住所録を開いて修正できるようにします。送付先を1件ずつ選ぶ長3封筒のプレビュー・印刷は現行機能です。売上による候補出しと一括印刷は未実装です。
 
 ## 文書の更新
 
