@@ -54,6 +54,7 @@
 </style>
 <style id="master-paper"></style>
 <link rel="stylesheet" href="envelope.css">
+<link rel="stylesheet" href="fax.css">
 <header class="topbar">
   <button type="button" id="drawer-toggle" aria-expanded="false" aria-controls="sidebar" aria-label="メニューを開く">☰</button>
   <span class="brand-mark" aria-hidden="true">▥</span>
@@ -275,6 +276,7 @@
     <fieldset id="customer-profile-invoice-mail" hidden><legend>請求書メール設定</legend><div></div></fieldset>
     <div class="ledger-editor-actions">
       <button type="submit">保存</button>
+      <button type="button" id="customer-fax-open">先行FAX</button>
       <button type="button" id="customer-profile-back">キャンセル</button>
     </div>
   </form>
@@ -470,7 +472,34 @@
   </div>
 </dialog>
 <div id="envelope-paper" aria-hidden="true"></div>
+<dialog id="fax-dialog" class="master-settings-panel" aria-labelledby="fax-title">
+  <h2 id="fax-title">請求書の先行FAX</h2>
+  <form id="fax-form">
+    <label>送付先の宛名 <input name="recipient" maxlength="140" required></label>
+    <label>FAX番号 <input name="fax" type="tel" maxlength="40" required></label>
+    <label>送信日 <input name="date" type="date" required></label>
+    <label>送信元 <input name="sender" maxlength="140" required></label>
+    <label>件名 <input name="subject" maxlength="140" value="請求書送付の件" required></label>
+    <label>本文 <textarea name="message" maxlength="800">請求書をお送りします。原本は別途郵送いたします。</textarea></label>
+    <div class="fax-source">
+      <button type="button" id="fax-pick">請求書PDFを選択</button>
+      <span id="fax-file">原稿未選択</span>
+    </div>
+    <label>送る原稿ページ（例 1-3,5） <input name="pages" placeholder="1-3,5" required></label>
+    <div class="ledger-editor-actions">
+      <button type="submit" id="fax-preview">FAX用PDFをプレビュー</button>
+      <button type="button" id="fax-save" disabled>FAX用PDFを保存</button>
+      <button type="button" id="fax-close">閉じる</button>
+    </div>
+  </form>
+  <p id="fax-status" role="status"></p>
+  <div class="fax-cover-preview">
+    <p id="fax-cover-summary"></p>
+  </div>
+</dialog>
+<div id="fax-paper" aria-hidden="true"></div>
 <script src="viewer.js"></script>
 <script src="envelope.js"></script>
 <script src="envelope-batch.js"></script>
+<script src="fax.js"></script>
 </html>

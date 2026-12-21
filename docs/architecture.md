@@ -32,6 +32,7 @@ flowchart LR
 | 送付先住所録の取込・編集 | `address-book-preview`、`address-book-add-new`、`address-book-edit` | [住所録の操作](../Customers/AddressBookPreview.cs)、[JSONの検証](../Customers/AddressBookImport.cs)、[差分判定](../Customers/AddressBookMerge.cs) | 住所録JSON v2、`invoice-address-book.json` |
 | Excel移行の確認・保存 | `excel-migration-preview`、`excel-migration-save` | [Excel移行プレビュー](../Customers/ExcelMigrationPreview.cs)、[保存処理](../Customers/ExcelMigrationSave.cs) | Excel移行JSON v1、`customer-profiles.json` |
 | 長3封筒のプレビュー・印刷 | `envelope-closing-days`、`envelope-candidates`、`envelope-print` | [締め日と売上候補](../Customers/InvoiceEnvelopeCandidates.cs)、[封筒プレビュー](../www/envelope.js)、[印刷画面の起動](../Program.cs) | AS400売上、得意先の締め日、請求書送付先、WebView2の印刷設定 |
+| 請求書の先行FAX用PDF | `fax-pick`、`fax-preview`、`fax-save` | [FAX送付状の画面](../www/fax.js)、[PDF結合と保存](../Customers/InvoiceFaxPdf.cs) | 得意先情報の宛先・FAX番号、選んだスキャンPDF、出力先PDF |
 | 得意先・送付先のバックアップ | `customer-backup` | [ZIP出力](../Customers/CustomerDataBackup.cs) | 得意先情報と送付先住所録、出力先ZIP |
 | 未入金台帳・インボイス登録・消込 | `ledger-load`、`ledger-save`、`invoice-register`、`ledger-settle` | [台帳](../Ledger/Ledger.cs)、[インボイス登録](../Ledger/InvoiceRegistration.cs)、[入金消込](../Ledger/LedgerPayments.cs) | 売上明細の参照、`receivables-ledger.json` |
 | 未入金の月別集計・Excel出力 | `ledger-report`、`ledger-excel` | [月別集計](../Ledger/LedgerMonthlyReport.cs)、[Excel出力の受付](../Ledger/LedgerWorkbookActions.cs) | `receivables-ledger.json`、出力先Excel |

@@ -50,6 +50,7 @@ internal sealed partial class Viewer : Form
         Width = 1200;
         Height = 750;
         Controls.Add(web);
+        FormClosed += (_, _) => ClearFaxDocuments();
         Shown += async (_, _) =>
         {
             try
@@ -80,7 +81,7 @@ internal sealed partial class Viewer : Form
             using var message = JsonDocument.Parse(e.WebMessageAsJson);
             var request = message.RootElement;
             action = request.GetProperty("action").GetString();
-            if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "supplier-suggestions" or "forget-sign-in" or "supplier-code-save" or "supplier-print-save" or "master-print-layout-save" or "master-columns-load" or "master-columns-save" or "customer-profiles" or "customer-profile-save" or "address-book-preview" or "address-book-saved" or "address-book-add-new" or "excel-migration-preview" or "excel-migration-save" or "address-book-edit" or "customer-backup" or "envelope-print" or "envelope-closing-days" or "envelope-candidates")) a4LandscapeReport = false;
+            if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "supplier-suggestions" or "forget-sign-in" or "supplier-code-save" or "supplier-print-save" or "master-print-layout-save" or "master-columns-load" or "master-columns-save" or "customer-profiles" or "customer-profile-save" or "address-book-preview" or "address-book-saved" or "address-book-add-new" or "excel-migration-preview" or "excel-migration-save" or "address-book-edit" or "customer-backup" or "envelope-print" or "envelope-closing-days" or "envelope-candidates" or "fax-pick" or "fax-preview" or "fax-save" or "fax-clear")) a4LandscapeReport = false;
             if (offlineArchiveMode && await TrySearchStartupArchiveAsync(action, request)) return;
             switch (action)
             {
@@ -227,6 +228,18 @@ internal sealed partial class Viewer : Form
                     break;
                 case "envelope-candidates":
                     await ShowEnvelopeCandidatesAsync(request);
+                    break;
+                case "fax-pick":
+                    PickFaxInvoice();
+                    break;
+                case "fax-preview":
+                    await PreviewFaxAsync(request);
+                    break;
+                case "fax-save":
+                    SaveFaxPdf();
+                    break;
+                case "fax-clear":
+                    ClearFaxDocuments();
                     break;
                 case "envelope-print":
                     web.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);

@@ -1589,6 +1589,7 @@ host.addEventListener('message', ({ data }) => {
     if (suggestionInputs.includes(focused)) showSuggestions(focused);
     return;
   }
+  if (typeof handleFaxResponse === 'function' && handleFaxResponse(data)) return;
   if (typeof handleEnvelopeBatchResponse === 'function' && handleEnvelopeBatchResponse(data)) return;
   if (typeof handleEnvelopePrintResponse === 'function' && handleEnvelopePrintResponse(data)) return;
   if (addressBookEditor.open && data.error) {
