@@ -14,6 +14,7 @@ internal sealed partial class Viewer
 
     private void ShowSavedAddressBook()
     {
+        pendingExcelMigration = null;
         pendingAddressBook = null;
         pendingAddressBookPlan = null;
         SendAddressBook(ReadSavedAddressBook(), ReadCustomerProfiles(), null);
@@ -21,6 +22,7 @@ internal sealed partial class Viewer
 
     private void PreviewAddressBook()
     {
+        pendingExcelMigration = null;
         pendingAddressBook = null;
         pendingAddressBookPlan = null;
         using var dialog = new OpenFileDialog { Filter = "住所録の移行JSON (*.json)|*.json", Title = "住所録の移行用JSONを選択" };

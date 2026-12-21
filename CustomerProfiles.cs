@@ -2,14 +2,20 @@ using System.Text.Json;
 
 internal sealed partial class Viewer
 {
-    private sealed record CustomerProfile(Guid Id, string Code, Dictionary<string, string> Fields);
+    private sealed record CustomerProfile(Guid Id, string Code, Dictionary<string, string> Fields)
+    {
+        public InvoiceMailTemplate[] InvoiceMail { get; init; } = [];
+    }
+
+    private sealed record InvoiceMailTemplate(string Target, string Addressee, string To, string Cc, string Subject,
+        string Body, string Notes, string LastSent, string FormalName);
     private sealed record CustomerReference(string Name, string FullName, string ClosingDay, string PaymentCategory, string PaymentDay);
     private Dictionary<string, CustomerReference> customerReferences = new(StringComparer.OrdinalIgnoreCase);
     private static string CustomerProfilesPath => Path.Combine(LedgerDirectory, "customer-profiles.json");
     private static readonly string[] CustomerProfileFields = [
         "name", "shortName", "kana", "region", "corporateNumber", "recipient", "postalCode", "address",
         "phone", "fax", "email", "closingDay", "paymentDay", "paymentTerms", "contact",
-        "billingCategory", "billingMethod", "notes"
+        "billingCategory", "billingMethod", "notes", "billingNotes", "reconciliationDocument", "address2", "department", "honorific"
     ];
 
     private static List<CustomerProfile> ReadCustomerProfiles() => File.Exists(CustomerProfilesPath)
@@ -48,9 +54,15 @@ internal sealed partial class Viewer
         if (fields.Values.Any(value => value.Length > 2000))
             throw new ArgumentException("入力項目は2,000文字以内にしてください。");
 
-        var saved = new CustomerProfile(existing?.Id ?? Guid.NewGuid(), code, fields);
+        var saved = new CustomerProfile(existing?.Id ?? Guid.NewGuid(), code, fields) { InvoiceMail = existing?.InvoiceMail ?? [] };
         if (existing is null) profiles.Add(saved);
         else profiles[profiles.IndexOf(existing)] = saved;
+        WriteCustomerProfiles(profiles);
+        Send(new { customerProfiles = profiles, customerReferences, customerProfileSaved = true });
+    }
+
+    private static void WriteCustomerProfiles(List<CustomerProfile> profiles)
+    {
         var temp = CustomerProfilesPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -64,6 +76,5 @@ internal sealed partial class Viewer
         {
             if (File.Exists(temp)) File.Delete(temp);
         }
-        Send(new { customerProfiles = profiles, customerReferences, customerProfileSaved = true });
     }
 }

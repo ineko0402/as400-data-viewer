@@ -220,3 +220,4 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #address-book-preview-results article p { white-space: pre-line; }
 
 #address-book-preview-status { white-space: pre-line; }
+#customer-profile-invoice-mail p { white-space: pre-wrap; overflow-wrap: anywhere; }

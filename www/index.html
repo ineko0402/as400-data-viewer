@@ -186,6 +186,7 @@
     <label>コード・会社名・送付先 <input id="address-book-preview-query" type="search" disabled></label>
     <button type="button" id="address-book-preview-file">移行JSONを確認</button>
     <button type="button" id="excel-migration-preview-file">Excel移行JSONを確認</button>
+    <button type="button" id="excel-migration-save" hidden>得意先情報に保存</button>
     <button type="button" id="address-book-preview-add" hidden>新規だけ追加</button>
     <button type="button" id="address-book-preview-saved" hidden>保存済みを表示</button>
     <button type="button" id="address-book-preview-close">閉じる</button>
@@ -219,8 +220,11 @@
     <fieldset>
       <legend>請求書の送付先</legend>
       <label>宛名 <input name="recipient"></label>
+      <label>部署名 <input name="department"></label>
+      <label>敬称 <input name="honorific"></label>
       <label>郵便番号 <input name="postalCode"></label>
-      <label>住所 <input name="address"></label>
+      <label>住所1 <input name="address"></label>
+      <label>住所2 <input name="address2"></label>
       <label>電話番号 <input name="phone" type="tel"></label>
       <label>FAX番号 <input name="fax" type="tel"></label>
       <label>メール <input name="email"></label>
@@ -233,8 +237,11 @@
       <label>担当 <input name="contact"></label>
       <label>請求区分 <input name="billingCategory"></label>
       <label>請求方法 <input name="billingMethod"></label>
-      <label>特記事項 <textarea name="notes"></textarea></label>
+      <label>特記事項 <textarea name="billingNotes"></textarea></label>
+      <label>照合資料 <input name="reconciliationDocument"></label>
+      <label>備考 <textarea name="notes"></textarea></label>
     </fieldset>
+    <fieldset id="customer-profile-invoice-mail" hidden><legend>請求書メール設定</legend><div></div></fieldset>
     <div class="ledger-editor-actions">
       <button type="submit">保存</button>
       <button type="button" id="customer-profile-back">キャンセル</button>

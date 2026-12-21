@@ -47,6 +47,7 @@ internal sealed partial class Viewer
 
     private void PreviewExcelMigration()
     {
+        pendingExcelMigration = null;
         pendingAddressBook = null;
         pendingAddressBookPlan = null;
         using var dialog = new OpenFileDialog { Filter = "Excel移行JSON (*.json)|*.json", Title = "Excel移行JSONを選択" };
@@ -63,6 +64,15 @@ internal sealed partial class Viewer
 
         var profiles = ReadCustomerProfiles();
         var saved = ReadSavedAddressBook();
+        var plan = PlanExcelMigration(groups, profiles, saved);
+        pendingExcelMigration = new PendingExcelMigration(groups, plan,
+            JsonSerializer.Serialize(profiles), JsonSerializer.Serialize(saved));
+        SendExcelMigration(groups, profiles, saved, plan);
+    }
+
+    private void SendExcelMigration(Dictionary<string, Dictionary<string, JsonElement>[]> groups,
+        List<CustomerProfile> profiles, AddressBookImport.Snapshot saved, ExcelMigrationPlan plan, string? message = null)
+    {
         var groupsWithMatches = groups.ToDictionary(group => group.Key, group => group.Value.Select(fields =>
         {
             var code = fields.TryGetValue("as400_code", out var codeField) ? codeField.GetString()?.Trim() ?? "" : "";
@@ -76,8 +86,9 @@ internal sealed partial class Viewer
                 : local.Length + addressMatches.Length > 1 ? "複数の照合候補・要確認"
                 : local.Length + addressMatches.Length == 1 ? "コード一致"
                 : customerReferences.ContainsKey(code) ? "AS400のコード一致" : "ローカルの照合候補なし";
-            return new { fields, review, local, addressMatches, as400 = customerReferences.GetValueOrDefault(code) };
+            return new { fields, review = plan.Status.GetValueOrDefault(fields, review), local, addressMatches, as400 = customerReferences.GetValueOrDefault(code) };
         }));
-        Send(new { excelMigrationPreview = groupsWithMatches });
+        Send(new { excelMigrationPreview = groupsWithMatches, excelMigrationCanSave = plan.Changed > 0,
+            excelMigrationChanged = plan.Changed, excelMigrationMessage = message });
     }
 }

@@ -1591,6 +1591,7 @@ host.addEventListener('message', ({ data }) => {
   if (addressBookPreviewDialog.open && (data.addressBookPreview || data.excelMigrationPreview || data.addressBookPreviewCancelled || data.error)) {
     addressBookPreview = data.addressBookPreview ?? null;
     excelMigrationPreview = data.excelMigrationPreview ?? null;
+    excelMigrationSave.hidden = !data.excelMigrationCanSave;
     renderAddressBookPreview();
     const totals = excelMigrationPreview ? Object.entries(excelMigrationGroups).map(([key, label]) =>
       `${label} ${excelMigrationPreview[key].length}件`).join(' ／ ') : addressBookPreview
@@ -1600,7 +1601,8 @@ host.addEventListener('message', ({ data }) => {
       ? `追加予定　取引先 ${addressBookPreview.newCompanies}件 ／ 送付先 ${addressBookPreview.newDestinations}件 ／ 履歴 ${addressBookPreview.newHistory}件 ／ 要確認 ${addressBookPreview.reviewCount}件`
       : '';
     addressBookPreviewStatus.textContent = data.error ?? (data.addressBookPreviewCancelled ? '移行JSONを選択してください。' :
-      [addressBookPreview?.message, totals, changes].filter(Boolean).join('\n'));
+      [data.excelMigrationMessage || addressBookPreview?.message, totals, changes,
+        data.excelMigrationCanSave ? `保存対象 ${data.excelMigrationChanged}件。既存の入力値は保持します。` : ''].filter(Boolean).join('\n'));
     setBusy(false);
     if (addressBookPreview || excelMigrationPreview) addressBookPreviewQuery.focus();
     return;
@@ -1816,6 +1818,7 @@ const addressBookPreviewStatus = document.querySelector('#address-book-preview-s
 const addressBookPreviewQuery = document.querySelector('#address-book-preview-query');
 const addressBookPreviewResults = document.querySelector('#address-book-preview-results');
 const addressBookAdd = document.querySelector('#address-book-preview-add');
+const excelMigrationSave = document.querySelector('#excel-migration-save');
 const addressBookSaved = document.querySelector('#address-book-preview-saved');
 const addressBookStates = { New: '新規', Unchanged: '変更なし', Review: '要確認' };
 let addressBookPreview = null;
@@ -1933,6 +1936,7 @@ document.querySelector('#address-book-preview-file').addEventListener('click', (
   requestAddressBook('address-book-preview', '移行JSONを選択してください。'));
 document.querySelector('#excel-migration-preview-file').addEventListener('click', () =>
   requestAddressBook('excel-migration-preview', 'Excel移行JSONを選択してください。'));
+excelMigrationSave.addEventListener('click', () => requestAddressBook('excel-migration-save', '得意先情報を保存中…'));
 addressBookSaved.addEventListener('click', () => requestAddressBook('address-book-saved', '送付先を読み込み中…'));
 addressBookAdd.addEventListener('click', () => requestAddressBook('address-book-add-new', '新規データを保存中…'));
 document.querySelector('#address-book-preview-close').addEventListener('click', () => addressBookPreviewDialog.close());
@@ -1942,6 +1946,7 @@ addressBookPreviewDialog.addEventListener('cancel', event => {
 addressBookPreviewDialog.addEventListener('close', () => {
   addressBookPreview = null;
   excelMigrationPreview = null;
+  excelMigrationSave.hidden = true;
   addressBookPreviewQuery.value = '';
   renderAddressBookPreview();
 });
@@ -2027,6 +2032,18 @@ function editCustomerProfile(profile) {
     field.value = profile?.Fields[field.name] ?? '';
     field.maxLength = 2000;
   }
+  const mailSection = document.querySelector('#customer-profile-invoice-mail');
+  const templates = profile?.InvoiceMail ?? [];
+  mailSection.hidden = !templates.length;
+  mailSection.querySelector('div').replaceChildren(...templates.map(mail => {
+    const details = previewText('details', '');
+    details.append(previewText('summary', [mail.Target, mail.Addressee, mail.To].filter(Boolean).join(' ／ ') || '請求書メール'));
+    for (const [label, value] of [['正式客先名', mail.FormalName], ['To', mail.To], ['CC', mail.Cc],
+      ['件名', mail.Subject], ['本文', mail.Body], ['特記事項', mail.Notes], ['最終送付日', mail.LastSent]]) {
+      if (value) details.append(previewText('p', label + '　' + value));
+    }
+    return details;
+  }));
   customerProfileList.hidden = true;
   customerProfileForm.hidden = false;
   customerProfileStatus.textContent = '';
