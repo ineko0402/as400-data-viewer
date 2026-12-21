@@ -178,6 +178,7 @@
 <button type="button" id="master-columns-toggle" aria-haspopup="dialog" aria-controls="master-columns" hidden>表示項目の設定</button>
 <button type="button" id="customer-profiles-open" aria-haspopup="dialog" hidden>得意先情報</button>
 <button type="button" id="address-book-preview-open" aria-haspopup="dialog" hidden>送付先住所録</button>
+<button type="button" id="envelope-batch-open" aria-haspopup="dialog" hidden>請求書の封筒印刷</button>
 <button type="button" id="customer-master-refresh" hidden>AS400から更新</button>
 </div>
 <dialog id="address-book-preview" class="master-settings-panel" aria-labelledby="address-book-preview-title">
@@ -414,9 +415,27 @@
     <button type="button" class="ledger-editor-remove" hidden>この行を削除</button>
   </fieldset>
 </template>
+<dialog id="envelope-batch" class="master-settings-panel" aria-labelledby="envelope-batch-title">
+  <h2 id="envelope-batch-title">請求書の封筒印刷</h2>
+  <form id="envelope-batch-form">
+    <label>締め日の参照先 <select name="source"><option value="as400">AS400の締め日</option><option value="actual">実際の締め日</option></select></label>
+    <label>締め日 <select name="closing" required></select></label>
+    <label>締め月 <input name="month" type="month" min="1950-02" max="2049-12" required></label>
+    <label>売上期間の開始日 <input name="start" type="date" min="1950-01-01" max="2049-12-31" required></label>
+    <label>売上期間の終了日 <input name="end" type="date" min="1950-01-01" max="2049-12-31" required></label>
+    <button type="submit">売上候補を検索</button>
+  </form>
+  <p id="envelope-batch-status" role="status"></p>
+  <div class="ledger-editor-actions">
+    <button type="button" id="envelope-batch-preview" disabled>選んだ送付先をプレビュー</button>
+    <button type="button" id="envelope-batch-close">閉じる</button>
+  </div>
+  <div id="envelope-batch-results"></div>
+</dialog>
 <dialog id="envelope-preview" class="master-settings-panel" aria-labelledby="envelope-title">
   <h2 id="envelope-title">長3封筒プレビュー</h2>
   <p id="envelope-destination"></p>
+  <label id="envelope-page-label" hidden>プレビューする封筒 <select id="envelope-page"></select></label>
   <details>
     <summary>印刷レイアウト</summary>
     <form id="envelope-settings">
@@ -453,4 +472,5 @@
 <div id="envelope-paper" aria-hidden="true"></div>
 <script src="viewer.js"></script>
 <script src="envelope.js"></script>
+<script src="envelope-batch.js"></script>
 </html>

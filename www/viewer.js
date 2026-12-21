@@ -436,6 +436,7 @@ for (const button of navigation.querySelectorAll('button')) {
     masterSearchTools.hidden = !master;
     customerProfilesOpen.hidden = currentView !== 'customers';
     addressBookPreviewOpen.hidden = currentView !== 'customers';
+    document.querySelector('#envelope-batch-open').hidden = currentView !== 'customers';
     customerMasterRefresh.hidden = currentView !== 'customers';
     resetMasterColumns(!master);
     supplierCodeEdit.hidden = true;
@@ -1588,6 +1589,7 @@ host.addEventListener('message', ({ data }) => {
     if (suggestionInputs.includes(focused)) showSuggestions(focused);
     return;
   }
+  if (typeof handleEnvelopeBatchResponse === 'function' && handleEnvelopeBatchResponse(data)) return;
   if (typeof handleEnvelopePrintResponse === 'function' && handleEnvelopePrintResponse(data)) return;
   if (addressBookEditor.open && data.error) {
     addressBookEditorError.textContent = data.error;

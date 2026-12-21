@@ -4,12 +4,12 @@
 #envelope-status { min-height: 1.5em; }
 #envelope-status[data-error] { color: #9a2331; }
 .envelope-preview-scroll { max-height: 55dvh; overflow: auto; background: #e8eef4; padding: 12px; }
-.envelope-sheet { position: relative; width: 120mm; height: 235mm; background: white; color: black; font-family: "Yu Gothic UI", sans-serif; }
+.envelope-sheet { position: relative; width: var(--paper-width); height: var(--paper-height); background: white; color: black; font-family: "Yu Gothic UI", sans-serif; }
 .envelope-preview-scroll .envelope-sheet { outline: 1px solid #9daebd; }
 .envelope-guide { position: absolute; width: 100%; background: #edf4fd; color: #40566a; text-align: center; padding: 5mm; }
-.envelope-guide-top { top: 0; height: 40mm; }
-.envelope-guide-bottom { top: 150mm; height: 85mm; }
-.envelope-content { position: absolute; top: var(--dy); left: calc(15mm + var(--dx)); width: 90mm; line-height: 1.22; }
+.envelope-guide-top { top: 0; height: var(--paper-top); }
+.envelope-guide-bottom { top: var(--paper-bottom); height: calc(var(--paper-height) - var(--paper-bottom)); }
+.envelope-content { position: absolute; top: var(--dy); left: calc(var(--paper-left) + var(--dx)); width: var(--paper-contentWidth); line-height: 1.22; }
 .envelope-content > div { position: absolute; top: 0; left: 0; width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
 .envelope-postal, .envelope-address { font-size: var(--address-font); }
 .envelope-name { font-size: var(--name-font); }
@@ -17,10 +17,21 @@
 #envelope-paper { display: none; }
 
 @media print {
-  @page envelope { size: 120mm 235mm; margin: 0; }
   body.envelope-print-mode { page: envelope; display: block; margin: 0; padding: 0; min-height: 0; background: white; }
   body.envelope-print-mode > :not(#envelope-paper) { display: none !important; }
   body.envelope-print-mode #envelope-paper { display: block; }
   #envelope-paper .envelope-guide { display: none; }
-  #envelope-paper .envelope-sheet { height: 150mm; } /* The bottom of the envelope is reserved for the sender. */
+  #envelope-paper .envelope-sheet { height: var(--paper-bottom); } /* The bottom of the envelope is reserved for the sender. */
+}
+
+#envelope-batch { width: min(1120px, calc(100vw - 24px)); max-width: calc(100vw - 24px); }
+#envelope-batch-results { overflow: auto; max-height: 55dvh; }
+#envelope-batch-results details { padding: 6px 0; }
+#envelope-batch-results select { max-width: 290px; }
+#envelope-batch-status { margin-block: 8px; }
+#envelope-status { white-space: pre-line; }
+.envelope-measure { position: fixed; left: -10000px; top: 0; visibility: hidden; }
+
+@media print {
+  #envelope-paper .envelope-sheet + .envelope-sheet { break-before: page; }
 }
