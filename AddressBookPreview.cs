@@ -73,14 +73,7 @@ internal sealed partial class Viewer
 
         var merged = new Snapshot(2, [..saved.Customers, ..additions.Customers],
             [..saved.Destinations, ..additions.Destinations], [..saved.History, ..additions.History]);
-        var temp = AddressBookPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(merged));
-            if (File.Exists(AddressBookPath)) File.Replace(temp, AddressBookPath, AddressBookPath + ".bak");
-            else File.Move(temp, AddressBookPath);
-        }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
+        WriteAddressBook(merged);
 
         pendingAddressBook = null;
         pendingAddressBookPlan = null;
@@ -88,7 +81,54 @@ internal sealed partial class Viewer
             $"追加しました。取引先 {additions.Customers.Length}件、送付先 {additions.Destinations.Length}件、履歴 {additions.History.Length}件");
     }
 
-    private void SendAddressBook(Snapshot snapshot, List<CustomerProfile> profiles, AddressBookMerge.Plan? plan, string? message = null)
+    private static void WriteAddressBook(Snapshot snapshot)
+    {
+        var temp = AddressBookPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(snapshot));
+            if (File.Exists(AddressBookPath)) File.Replace(temp, AddressBookPath, AddressBookPath + ".bak");
+            else File.Move(temp, AddressBookPath);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+
+    }
+
+    private void EditAddressBookDestination(JsonElement request)
+    {
+        var original = request.GetProperty("original").Deserialize<Destination>()
+            ?? throw new InvalidOperationException("送付先を選び直してください。");
+        var submitted = request.GetProperty("fields");
+        string Field(string key)
+        {
+            var value = submitted.GetProperty(key).GetString()?.Trim() ?? "";
+            if (value.Length > 2000) throw new ArgumentException("入力項目は2,000文字以内にしてください。");
+            return value;
+        }
+
+        Directory.CreateDirectory(LedgerDirectory);
+        using var writeLock = new FileStream(AddressBookPath + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+        var saved = ReadSavedAddressBook();
+        int index = Array.FindIndex(saved.Destinations, item => item.DestinationUuid == original.DestinationUuid);
+        if (index < 0 || saved.Destinations[index] != original)
+            throw new InvalidOperationException("送付先が変更されています。住所録を開き直してください。");
+
+        var updated = original with {
+            Label = Field("Label"), PostalCode = Field("PostalCode"), Address1 = Field("Address1"), Address2 = Field("Address2"),
+            CompanyName = Field("CompanyName"), DepartmentName = Field("DepartmentName"), ContactName = Field("ContactName"),
+            Honorific = Field("Honorific"), Notes = Field("Notes")
+        };
+        if (string.IsNullOrWhiteSpace(updated.Address1) && string.IsNullOrWhiteSpace(updated.CompanyName) &&
+            string.IsNullOrWhiteSpace(updated.ContactName))
+            throw new ArgumentException("住所または宛名を入力してください。");
+
+        var profiles = ReadCustomerProfiles();
+        saved.Destinations[index] = updated;
+        WriteAddressBook(saved);
+        SendAddressBook(saved, profiles, null, "送付先を保存しました。", destinationSaved: true);
+    }
+
+    private void SendAddressBook(Snapshot snapshot, List<CustomerProfile> profiles, AddressBookMerge.Plan? plan, string? message = null, bool destinationSaved = false)
     {
         var byCustomer = snapshot.Destinations.ToLookup(item => item.CustomerUuid);
         var history = snapshot.History.ToLookup(item => item.CustomerUuid);
@@ -112,7 +152,7 @@ internal sealed partial class Viewer
 
         Send(new { addressBookPreview = new {
             companies, unclassified = byCustomer[null].Select(item => new { item, state = plan?.Destinations[item.DestinationUuid].ToString() }),
-            destinationCount = snapshot.Destinations.Length, historyCount = snapshot.History.Length, message,
+            destinationCount = snapshot.Destinations.Length, historyCount = snapshot.History.Length, message, destinationSaved,
             isPreview = plan is not null, canAdd = plan?.HasAdditions ?? false,
             newCompanies = plan?.Additions.Customers.Length ?? 0, newDestinations = plan?.Additions.Destinations.Length ?? 0,
             newHistory = plan?.Additions.History.Length ?? 0,

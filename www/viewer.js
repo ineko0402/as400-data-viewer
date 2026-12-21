@@ -1588,7 +1588,13 @@ host.addEventListener('message', ({ data }) => {
     if (suggestionInputs.includes(focused)) showSuggestions(focused);
     return;
   }
+  if (addressBookEditor.open && data.error) {
+    addressBookEditorError.textContent = data.error;
+    setBusy(false);
+    return;
+  }
   if (addressBookPreviewDialog.open && (data.addressBookPreview || data.excelMigrationPreview || data.addressBookPreviewCancelled || data.error)) {
+    if (data.addressBookPreview?.destinationSaved && addressBookEditor.open) addressBookEditor.close();
     addressBookPreview = data.addressBookPreview ?? null;
     excelMigrationPreview = data.excelMigrationPreview ?? null;
     excelMigrationSave.hidden = !data.excelMigrationCanSave;
@@ -1843,6 +1849,34 @@ function previewText(tag, value) {
   return element;
 }
 
+const addressBookEditor = document.querySelector('#address-book-editor');
+const addressBookEditorForm = document.querySelector('#address-book-editor-form');
+const addressBookEditorError = document.querySelector('#address-book-editor-error');
+let editedDestination = null;
+
+function editAddressBookDestination(item, number) {
+  if (busyNow) return;
+  editedDestination = item;
+  for (const control of addressBookEditorForm.querySelectorAll('input, textarea')) control.value = item[control.name] ?? '';
+  document.querySelector('#address-book-editor-number').textContent = number || '未分類の送付先';
+  addressBookEditorError.textContent = '';
+  addressBookEditor.showModal();
+}
+
+addressBookEditorForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (busyNow || !editedDestination) return;
+  addressBookEditorError.textContent = '';
+  setBusy(true);
+  host.postMessage({ action: 'address-book-edit', original: editedDestination,
+    fields: Object.fromEntries(new FormData(addressBookEditorForm)) });
+});
+document.querySelector('#address-book-editor-cancel').addEventListener('click', () => addressBookEditor.close());
+addressBookEditor.addEventListener('cancel', event => {
+  if (busyNow) event.preventDefault();
+});
+addressBookEditor.addEventListener('close', () => { editedDestination = null; });
+
 function renderPreviewDestination({ item, number, state }) {
   const article = document.createElement('article');
   article.append(previewText('strong', [number, item.Label].filter(Boolean).join(' ／ ') || '未分類の送付先'));
@@ -1853,6 +1887,12 @@ function renderPreviewDestination({ item, number, state }) {
   const lines = [item.PostalCode, item.Address1, item.Address2, ...name,
     item.Notes ? '備考　' + item.Notes : ''].filter(Boolean);
   article.append(previewText('p', lines.join('\n')));
+  if (!addressBookPreview.isPreview && item.DestinationUuid) {
+    const button = previewText('button', 'この送付先を編集');
+    button.type = 'button';
+    button.addEventListener('click', () => editAddressBookDestination(item, number));
+    article.append(button);
+  }
   return article;
 }
 
@@ -1966,32 +2006,74 @@ let customerProfiles = [];
 let customerReferences = {};
 let activeCustomerProfile = null;
 
+const customerClosingSource = document.querySelector('#customer-closing-source');
+const customerClosingFilter = document.querySelector('#customer-closing-filter');
+const customerDeliveryFilter = document.querySelector('#customer-delivery-filter');
+const customerProfileCount = document.querySelector('#customer-profile-count');
+
+function closingDayLabel(value) {
+  const raw = (value ?? '').trim().normalize('NFKC');
+  if (!raw || raw === '0') return '';
+  if (/^(31日?|月末(日)?)$/.test(raw)) return '月末';
+  const day = /^(0?[1-9]|[12][0-9]|30)日?$/.exec(raw);
+  return day ? Number(day[1]) + '日' : value;
+}
+
+function paymentLabel(reference) {
+  const category = reference?.PaymentCategory?.trim() ?? '';
+  const month = { V: '翌月', W: '翌々月', X: '翌々々月', Y: '4カ月後', Z: '5カ月後' }[category] ?? category;
+  const day = closingDayLabel(reference?.PaymentDay);
+  return month + (month && day === '月末' ? '末' : day);
+}
+
+function updateCustomerFilter(select, values) {
+  const previous = select.value;
+  select.replaceChildren(new Option('すべて', ''), new Option('未設定', '__unset__'),
+    ...[...new Set(values.filter(Boolean))].sort(new Intl.Collator('ja-JP', { numeric: true }).compare)
+      .map(value => new Option(value, value)));
+  if ([...select.options].some(option => option.value === previous)) select.value = previous;
+}
+
 function renderCustomerProfiles() {
-  const registeredCodes = new Set(customerProfiles.map(profile => profile.Code));
+  const registeredCodes = new Set(customerProfiles.map(profile => profile.Code.toUpperCase()));
   const entries = [...customerProfiles, ...Object.keys(customerReferences)
-    .filter(code => !sharedCustomerCodes.has(code) && !registeredCodes.has(code))
-    .map(Code => ({ Code, Fields: {} }))];
-  const query = normalizeCustomerTerm(customerProfileQuery.value);
-  const rows = entries.flatMap(profile => {
+    .filter(code => !sharedCustomerCodes.has(code) && !registeredCodes.has(code.toUpperCase()))
+    .map(Code => ({ Code, Fields: {} }))].map(profile => {
     const { Code: code, Fields: fields } = profile;
     const reference = customerReferences[code];
-    const name = fields.name || reference?.FullName || reference?.Name;
-    if (![code, name, fields.kana, fields.shortName, reference?.Name, reference?.FullName].some(value =>
-      normalizeCustomerTerm(value || '').includes(query))) return [];
-    const row = document.createElement('li');
-    const button = document.createElement('button');
+    return { profile, code, fields, reference, name: fields.name || reference?.FullName || reference?.Name,
+      asClosing: closingDayLabel(reference?.ClosingDay), actualClosing: closingDayLabel(fields.closingDay),
+      delivery: fields.billingMethod?.trim() ?? '' };
+  });
+  const closingKey = customerClosingSource.value === 'as400' ? 'asClosing' : 'actualClosing';
+  updateCustomerFilter(customerClosingFilter, entries.map(entry => entry[closingKey]));
+  updateCustomerFilter(customerDeliveryFilter, entries.map(entry => entry.delivery));
+  const query = normalizeCustomerTerm(customerProfileQuery.value);
+  const matches = (filter, value) => !filter || (filter === '__unset__' ? !value : filter === value);
+  const rows = entries.flatMap(entry => {
+    const { profile, code, fields, reference, name, asClosing, actualClosing, delivery } = entry;
+    if (!matches(customerClosingFilter.value, entry[closingKey]) || !matches(customerDeliveryFilter.value, delivery) ||
+      ![code, name, fields.kana, fields.shortName, reference?.Name, reference?.FullName].some(value =>
+        normalizeCustomerTerm(value || '').includes(query))) return [];
+    const row = makeRow('td', [code || 'コードなし', name || '—', asClosing || '—', actualClosing || '—',
+      paymentLabel(reference) || '—', fields.paymentDay || '—', fields.paymentTerms || '—', fields.billingCategory || '—', delivery || '—']);
+    const button = previewText('button', [code, name].filter(Boolean).join(' / '));
     button.type = 'button';
-    button.textContent = [code, name].filter(Boolean).join(' / ');
-    button.addEventListener('click', () => editCustomerProfile(profile));
-    row.append(button);
+    button.addEventListener('click', () => { if (!busyNow) editCustomerProfile(profile); });
+    row.cells[1].replaceChildren(button);
     return [row];
   });
-  if (!rows.length) {
-    const empty = document.createElement('li');
-    empty.textContent = '該当する得意先情報がありません。';
-    rows.push(empty);
-  }
-  customerProfileResults.replaceChildren(...rows);
+  customerProfileCount.textContent = `${rows.length}件`;
+  const empty = makeRow('td', ['該当する得意先情報がありません。']);
+  empty.cells[0].colSpan = 9;
+  customerProfileResults.querySelector('tbody').replaceChildren(...(rows.length ? rows : [empty]));
+}
+
+for (const filter of [customerClosingSource, customerClosingFilter, customerDeliveryFilter]) {
+  filter.addEventListener('change', () => {
+    if (filter === customerClosingSource) customerClosingFilter.value = '';
+    renderCustomerProfiles();
+  });
 }
 
 function showCustomerProfileList(message = '') {
@@ -2065,6 +2147,8 @@ function receiveCustomerProfiles(data) {
 
 customerProfilesOpen.addEventListener('click', () => {
   customerProfileQuery.value = '';
+  customerClosingFilter.value = '';
+  customerDeliveryFilter.value = '';
   customerProfileForm.hidden = true;
   customerProfileList.hidden = true;
   customerProfileStatus.textContent = '読み込み中…';

@@ -193,6 +193,23 @@
   </div>
   <div id="address-book-preview-results"></div>
 </dialog>
+<dialog id="address-book-editor" class="master-settings-panel" aria-labelledby="address-book-editor-title">
+  <h2 id="address-book-editor-title">送付先の編集</h2>
+  <p id="address-book-editor-number"></p>
+  <form id="address-book-editor-form">
+    <label>送付先名 <input name="Label" maxlength="2000"></label>
+    <label>郵便番号 <input name="PostalCode" maxlength="2000"></label>
+    <label>住所1 <input name="Address1" maxlength="2000"></label>
+    <label>住所2 <input name="Address2" maxlength="2000"></label>
+    <label>会社名 <input name="CompanyName" maxlength="2000"></label>
+    <label>部署名 <input name="DepartmentName" maxlength="2000"></label>
+    <label>宛先担当者名 <input name="ContactName" maxlength="2000"></label>
+    <label>敬称 <input name="Honorific" maxlength="2000"></label>
+    <label>備考 <textarea name="Notes" maxlength="2000"></textarea></label>
+    <div class="ledger-editor-actions"><button type="submit">保存</button><button type="button" id="address-book-editor-cancel">キャンセル</button></div>
+  </form>
+  <p id="address-book-editor-error" role="alert"></p>
+</dialog>
 <dialog id="customer-profiles" class="master-settings-panel" aria-labelledby="customer-profiles-title">
   <h2 id="customer-profiles-title">得意先情報</h2>
   <section id="customer-profile-list">
@@ -200,7 +217,18 @@
       <label>コード・会社名 <input id="customer-profile-query" type="search"></label>
       <button type="button" id="customer-profile-new">得意先を追加</button>
     </div>
-    <ul id="customer-profile-results"></ul>
+    <div class="master-search-tools">
+      <label>締め日の参照先 <select id="customer-closing-source" aria-label="締め日の参照先"><option value="as400">AS400の締め日</option><option value="actual">実際の締め日</option></select></label>
+      <label>締め日 <select id="customer-closing-filter" aria-label="締め日"><option value="">すべて</option></select></label>
+      <label>送付方法 <select id="customer-delivery-filter" aria-label="送付方法"><option value="">すべて</option></select></label>
+    </div>
+    <p id="customer-profile-count" aria-live="polite"></p>
+    <div id="customer-profile-results">
+      <table><thead><tr>
+        <th scope="col">コード</th><th scope="col">得意先名</th><th scope="col">AS400締め日</th><th scope="col">実際の締め日</th>
+        <th scope="col">AS400入金予定</th><th scope="col">実際の入金予定</th><th scope="col">支払条件</th><th scope="col">請求区分</th><th scope="col">送付方法</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
     <button type="button" id="customer-profiles-close">閉じる</button>
   </section>
   <form id="customer-profile-form" hidden>

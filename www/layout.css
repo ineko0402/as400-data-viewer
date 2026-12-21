@@ -207,9 +207,14 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #customer-profile-form { display: grid; gap: 8px; }
 #customer-profile-form fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 8px; min-width: 0; }
 #customer-profile-form :is(input, select) { min-width: 0; width: 100%; }
-#customer-profile-results { max-height: 46dvh; overflow: auto; list-style: none; padding: 0; }
-#customer-profile-results li { margin-block: 4px; }
-#customer-profile-results button { width: 100%; text-align: left; }
+#customer-profiles { width: min(1140px, calc(100vw - 24px)); max-width: calc(100vw - 24px); }
+#customer-profile-results { max-height: 46dvh; overflow: auto; }
+#customer-profile-results table { width: 100%; min-width: 780px; }
+#customer-profile-results th { position: sticky; top: 0; white-space: nowrap; }
+#customer-profile-results button { text-align: left; }
+#address-book-editor-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 8px; }
+#address-book-editor-form label { min-width: 0; }
+#address-book-editor-error { color: #9a2331; }
 #customer-as-reference { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; margin: 0; }
 #customer-as-reference dd { margin: 0; }
 

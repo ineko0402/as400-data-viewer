@@ -80,7 +80,7 @@ internal sealed partial class Viewer : Form
             using var message = JsonDocument.Parse(e.WebMessageAsJson);
             var request = message.RootElement;
             action = request.GetProperty("action").GetString();
-            if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "supplier-suggestions" or "forget-sign-in" or "supplier-code-save" or "supplier-print-save" or "master-print-layout-save" or "master-columns-load" or "master-columns-save" or "customer-profiles" or "customer-profile-save" or "address-book-preview" or "address-book-saved" or "address-book-add-new" or "excel-migration-preview" or "excel-migration-save")) a4LandscapeReport = false;
+            if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "supplier-suggestions" or "forget-sign-in" or "supplier-code-save" or "supplier-print-save" or "master-print-layout-save" or "master-columns-load" or "master-columns-save" or "customer-profiles" or "customer-profile-save" or "address-book-preview" or "address-book-saved" or "address-book-add-new" or "excel-migration-preview" or "excel-migration-save" or "address-book-edit")) a4LandscapeReport = false;
             if (offlineArchiveMode && await TrySearchStartupArchiveAsync(action, request)) return;
             switch (action)
             {
@@ -108,6 +108,9 @@ internal sealed partial class Viewer : Form
                 case "purchase-lookup":
                     rows = [];
                     await ShowPurchaseOrdersAsync(request);
+                    break;
+                case "address-book-edit":
+                    EditAddressBookDestination(request);
                     break;
                 case "address-book-saved":
                     ShowSavedAddressBook();
