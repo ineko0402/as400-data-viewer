@@ -1588,10 +1588,12 @@ host.addEventListener('message', ({ data }) => {
     if (suggestionInputs.includes(focused)) showSuggestions(focused);
     return;
   }
-  if (addressBookPreviewDialog.open && (data.addressBookPreview || data.addressBookPreviewCancelled || data.error)) {
+  if (addressBookPreviewDialog.open && (data.addressBookPreview || data.excelMigrationPreview || data.addressBookPreviewCancelled || data.error)) {
     addressBookPreview = data.addressBookPreview ?? null;
+    excelMigrationPreview = data.excelMigrationPreview ?? null;
     renderAddressBookPreview();
-    const totals = addressBookPreview
+    const totals = excelMigrationPreview ? Object.entries(excelMigrationGroups).map(([key, label]) =>
+      `${label} ${excelMigrationPreview[key].length}件`).join(' ／ ') : addressBookPreview
       ? `取引先 ${addressBookPreview.companies.length}件 ／ 送付先 ${addressBookPreview.destinationCount}件 ／ 未分類 ${addressBookPreview.unclassified.length}件 ／ 社名変更履歴 ${addressBookPreview.historyCount}件`
       : '';
     const changes = addressBookPreview?.isPreview
@@ -1600,7 +1602,7 @@ host.addEventListener('message', ({ data }) => {
     addressBookPreviewStatus.textContent = data.error ?? (data.addressBookPreviewCancelled ? '移行JSONを選択してください。' :
       [addressBookPreview?.message, totals, changes].filter(Boolean).join('\n'));
     setBusy(false);
-    if (addressBookPreview) addressBookPreviewQuery.focus();
+    if (addressBookPreview || excelMigrationPreview) addressBookPreviewQuery.focus();
     return;
   }
   if (customerProfilesDialog.open && (data.customerProfiles || data.error)) {
@@ -1817,6 +1819,20 @@ const addressBookAdd = document.querySelector('#address-book-preview-add');
 const addressBookSaved = document.querySelector('#address-book-preview-saved');
 const addressBookStates = { New: '新規', Unchanged: '変更なし', Review: '要確認' };
 let addressBookPreview = null;
+let excelMigrationPreview = null;
+const excelMigrationGroups = {
+  customers: '表', invoice_mail: '請求書メール', billing_reference: '請求一覧', invoice_issue_reference: '請求書発行一覧'
+};
+const excelMigrationLabels = {
+  as400_code: '得意先コード', name: '社名', kana: '社名カナ', updated_date: '更新日',
+  legacy_payment_note: 'Excelの入金日メモ', excel_payment_day: 'Excelの入金予定日', excel_closing_day: 'Excelの締め日',
+  payment_terms: '支払い条件', account_contact: '担当', excel_billing_method: 'Excelの請求方法',
+  billing_notes: '特記事項', reconciliation_document: '照合資料', corporate_number: '法人番号',
+  postal_code: '郵便番号', address1: '住所1', address2: '住所2', company_name: '宛名1', department_name: '宛名2',
+  honorific: '敬称', phone: '電話', fax: 'FAX', notes: '備考・特記事項', mail_target: '送付対象',
+  to: 'To', cc: 'CC', subject: '件名', body: '本文', last_sent_date: '最終送付日',
+  formal_name: '正式客先名', addressee: '宛名', billing_category: '請求区分', delivery_method: '送付方法（照合用）'
+};
 
 function previewText(tag, value) {
   const element = document.createElement(tag);
@@ -1839,9 +1855,13 @@ function renderPreviewDestination({ item, number, state }) {
 
 function renderAddressBookPreview() {
   addressBookPreviewResults.replaceChildren();
-  addressBookPreviewQuery.disabled = !addressBookPreview;
+  addressBookPreviewQuery.disabled = !addressBookPreview && !excelMigrationPreview;
   addressBookAdd.hidden = !addressBookPreview?.canAdd;
   addressBookSaved.hidden = addressBookPreview !== null && !addressBookPreview.isPreview;
+  if (excelMigrationPreview) {
+    renderExcelMigrationPreview();
+    return;
+  }
   if (!addressBookPreview) return;
   const term = normalizeCustomerTerm(addressBookPreviewQuery.value);
   const matches = values => values.some(value => typeof value === 'string' && normalizeCustomerTerm(value).includes(term));
@@ -1870,6 +1890,34 @@ function renderAddressBookPreview() {
   addressBookPreviewResults.append(...(entries.length ? entries : [previewText('p', '該当する住所録データがありません。')]));
 }
 
+function renderExcelMigrationPreview() {
+  const term = normalizeCustomerTerm(addressBookPreviewQuery.value);
+  const fragment = document.createDocumentFragment();
+  for (const [key, label] of Object.entries(excelMigrationGroups)) {
+    const group = excelMigrationPreview[key].filter(({ fields }) => !term ||
+      [fields.as400_code, fields.name, fields.formal_name, fields.address1, fields.addressee]
+        .some(value => value && normalizeCustomerTerm(value).includes(term)));
+    fragment.append(previewText('h3', `${label} ／ ${group.length}件`));
+    for (const { fields, review, local, addressMatches, as400 } of group) {
+      const details = document.createElement('details');
+      details.append(previewText('summary', [fields.as400_code, fields.name || fields.formal_name,
+        `${fields.source_row}行目`, review].filter(Boolean).join(' ／ ')));
+      const article = document.createElement('article');
+      if (as400) article.append(previewText('p', [`AS400　${as400.FullName || as400.Name}`,
+        as400.ClosingDay && `締め日 ${as400.ClosingDay}`,
+        [as400.PaymentCategory, as400.PaymentDay].filter(Boolean).join(' ')].filter(Boolean).join(' ／ ')));
+      for (const match of local.filter(Boolean)) article.append(previewText('p', '得意先情報の候補　' + match));
+      for (const match of addressMatches) article.append(previewText('p', '送付先住所録の候補　' + match));
+      for (const [field, fieldLabel] of Object.entries(excelMigrationLabels)) {
+        if (fields[field]) article.append(previewText('p', fieldLabel + '　' + fields[field]));
+      }
+      details.append(article);
+      fragment.append(details);
+    }
+  }
+  addressBookPreviewResults.append(fragment);
+}
+
 function requestAddressBook(action, message) {
   addressBookPreviewQuery.value = '';
   addressBookPreviewStatus.textContent = message;
@@ -1883,6 +1931,8 @@ addressBookPreviewOpen.addEventListener('click', () => {
 });
 document.querySelector('#address-book-preview-file').addEventListener('click', () =>
   requestAddressBook('address-book-preview', '移行JSONを選択してください。'));
+document.querySelector('#excel-migration-preview-file').addEventListener('click', () =>
+  requestAddressBook('excel-migration-preview', 'Excel移行JSONを選択してください。'));
 addressBookSaved.addEventListener('click', () => requestAddressBook('address-book-saved', '送付先を読み込み中…'));
 addressBookAdd.addEventListener('click', () => requestAddressBook('address-book-add-new', '新規データを保存中…'));
 document.querySelector('#address-book-preview-close').addEventListener('click', () => addressBookPreviewDialog.close());
@@ -1891,6 +1941,7 @@ addressBookPreviewDialog.addEventListener('cancel', event => {
 });
 addressBookPreviewDialog.addEventListener('close', () => {
   addressBookPreview = null;
+  excelMigrationPreview = null;
   addressBookPreviewQuery.value = '';
   renderAddressBookPreview();
 });
