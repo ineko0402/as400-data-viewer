@@ -1593,6 +1593,13 @@ host.addEventListener('message', ({ data }) => {
     setBusy(false);
     return;
   }
+  if (addressBookPreviewDialog.open && customerBackupPending) {
+    customerBackupPending = false;
+    addressBookPreviewStatus.textContent = data.error ?? data.message ?? 'バックアップの保存をキャンセルしました。';
+    setBusy(false);
+    document.querySelector('#customer-backup').focus();
+    return;
+  }
   if (addressBookPreviewDialog.open && (data.addressBookPreview || data.excelMigrationPreview || data.addressBookPreviewCancelled || data.error)) {
     if (data.addressBookPreview?.destinationSaved && addressBookEditor.open) addressBookEditor.close();
     addressBookPreview = data.addressBookPreview ?? null;
@@ -1827,6 +1834,7 @@ const addressBookAdd = document.querySelector('#address-book-preview-add');
 const excelMigrationSave = document.querySelector('#excel-migration-save');
 const addressBookSaved = document.querySelector('#address-book-preview-saved');
 const addressBookStates = { New: '新規', Unchanged: '変更なし', Review: '要確認' };
+let customerBackupPending = false;
 let addressBookPreview = null;
 let excelMigrationPreview = null;
 const excelMigrationGroups = {
@@ -1977,6 +1985,12 @@ document.querySelector('#address-book-preview-file').addEventListener('click', (
 document.querySelector('#excel-migration-preview-file').addEventListener('click', () =>
   requestAddressBook('excel-migration-preview', 'Excel移行JSONを選択してください。'));
 excelMigrationSave.addEventListener('click', () => requestAddressBook('excel-migration-save', '得意先情報を保存中…'));
+document.querySelector('#customer-backup').addEventListener('click', () => {
+  customerBackupPending = true;
+  addressBookPreviewStatus.textContent = 'バックアップの保存先を選択してください。';
+  setBusy(true);
+  host.postMessage({ action: 'customer-backup' });
+});
 addressBookSaved.addEventListener('click', () => requestAddressBook('address-book-saved', '送付先を読み込み中…'));
 addressBookAdd.addEventListener('click', () => requestAddressBook('address-book-add-new', '新規データを保存中…'));
 document.querySelector('#address-book-preview-close').addEventListener('click', () => addressBookPreviewDialog.close());
