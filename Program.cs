@@ -241,6 +241,16 @@ internal sealed partial class Viewer : Form
                         await RefreshBillingReferencesAsync();
                     ShowEnvelopeClosingDays();
                     break;
+                case "gold-purchases":
+                    await ShowGoldPurchasesAsync(request);
+                    break;
+                case "gold-copy":
+                    var goldText = request.GetProperty("text").GetString();
+                    if (string.IsNullOrWhiteSpace(goldText))
+                        throw new ArgumentException("報告文がありません。");
+                    Clipboard.SetText(goldText);
+                    Send(new { goldCopied = true });
+                    break;
                 case "tax-sales":
                     await ShowTaxSalesAsync(request);
                     break;

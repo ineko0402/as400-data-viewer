@@ -281,3 +281,9 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #tax-sales-results :is(th, td) { white-space: nowrap; }
 #tax-sales-results table:not(.tax-sales-overseas) td:nth-child(n + 3),
 #tax-sales-results .tax-sales-overseas td:nth-child(n + 4):not(:last-child) { text-align: right; }
+
+#gold-results { overflow: auto; max-height: 48dvh; }
+#gold-results table { min-width: 100%; }
+#gold-results td:nth-child(n + 4) { text-align: right; white-space: nowrap; }
+#gold-message-panel { margin-top: 12px; max-width: 680px; }
+#gold-message { display: block; width: 100%; margin: 6px 0; }

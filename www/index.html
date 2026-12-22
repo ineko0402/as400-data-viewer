@@ -106,7 +106,11 @@
   <button type="button" role="tab" id="archive-purchases" aria-controls="result-panel" aria-selected="false" data-tab="purchases" tabindex="-1">発注残</button>
 </div>
 <section id="tax-sales-workspace" aria-label="集計表" hidden>
-  <h2>消費税申告用 売上集計</h2>
+  <div id="report-presets" class="tabs" role="tablist" aria-label="集計の種類">
+    <button type="button" id="tax-sales-preset" role="tab" aria-controls="tax-sales-preset-panel" aria-selected="true">消費税申告用 売上集計</button>
+    <button type="button" id="gold-preset" role="tab" aria-controls="gold-preset-panel" aria-selected="false" tabindex="-1">金（Au）仕入</button>
+  </div>
+  <section id="tax-sales-preset-panel" role="tabpanel" aria-labelledby="tax-sales-preset">
   <form id="tax-sales-form" class="master-search-tools">
     <label>開始日 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
     <label>終了日 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
@@ -122,6 +126,21 @@
   </div>
   <p id="tax-sales-status" role="status"></p>
   <div id="tax-sales-results" role="tabpanel" aria-labelledby="tax-domestic-tab"></div>
+  </section>
+  <section id="gold-preset-panel" role="tabpanel" aria-labelledby="gold-preset" hidden>
+    <form id="gold-purchase-form" class="master-search-tools">
+      <label>対象月 <input type="month" name="month" min="1950-01" max="2049-12" required></label>
+      <label>仕入先コード <input name="suppliers" placeholder="カンマ区切り・空欄は全仕入先"></label>
+      <button type="submit">集計</button>
+    </form>
+    <p id="gold-status" role="status"></p>
+    <div id="gold-results"></div>
+    <div id="gold-message-panel" hidden>
+      <label for="gold-message">報告メール本文</label>
+      <textarea id="gold-message" rows="7"></textarea>
+      <button type="button" id="gold-copy">報告文をコピー</button>
+    </div>
+  </section>
 </section>
 <section id="billing-workspace" aria-label="請求書業務" hidden>
   <div id="billing-tabs" class="tabs" role="tablist" aria-label="請求書業務">
@@ -631,4 +650,5 @@
 <script src="fax.js"></script>
 <script src="kana-print.js"></script>
 <script src="tax-sales.js"></script>
+<script src="gold-purchases.js"></script>
 </html>

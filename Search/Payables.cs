@@ -41,12 +41,14 @@ internal sealed partial class Viewer
         Send(new { headers = exportHeaders, rows, truncated });
     }
 
+    private const string PayableYear = "MOD(KENDAY, 100)";
+    private const string PayableDateKey =
+        $"((CASE WHEN {PayableYear} < 50 THEN 2000 ELSE 1900 END + {PayableYear}) * 10000 + INT(KENDAY / 100))";
+
     private static List<string[]> ReadPayables(string supplier, string term, DateOnly start, DateOnly end, int maxRows, SignIn? signIn)
     {
         var settings = ReadSettings();
         var table = SqlIdentifier(settings.Schema) + "." + SqlIdentifier(settings.PayableTable ?? "KAIKAKE");
-        const string year = "MOD(KENDAY, 100)";
-        const string dateKey = $"((CASE WHEN {year} < 50 THEN 2000 ELSE 1900 END + {year}) * 10000 + INT(KENDAY / 100))";
         using var connection = CreateConnection(settings.Dsn!, signIn);
         using var command = connection.CreateCommand();
         command.CommandTimeout = 30;
@@ -55,7 +57,7 @@ internal sealed partial class Viewer
         connection.Open();
         var supplierFilter = SupplierSearchFilter(command, connection, settings, "KESRNO", supplier, term);
         command.CommandText = $"SELECT {string.Join(", ", PayableColumns.Select(column => column.Field))} " +
-            $"FROM {table} WHERE {dateKey} BETWEEN ? AND ?" +
+            $"FROM {table} WHERE {PayableDateKey} BETWEEN ? AND ?" +
             (supplierFilter.Length > 0 ? $" AND {supplierFilter}" : "") +
             " ORDER BY KENO, KEBUN, KENDAY, KEHEN";
         using var reader = command.ExecuteReader();

@@ -1,0 +1,70 @@
+const reportPresets = document.querySelector('#report-presets');
+const goldForm = document.querySelector('#gold-purchase-form');
+const goldStatus = document.querySelector('#gold-status');
+const goldResults = document.querySelector('#gold-results');
+const goldMessage = document.querySelector('#gold-message');
+const goldMessagePanel = document.querySelector('#gold-message-panel');
+const goldSupplierStorage = 'gold-purchase-supplier-codes';
+const goldQuantityFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 20 });
+let goldPending = false;
+
+for (const tab of reportPresets.querySelectorAll('[role=tab]')) {
+  tab.addEventListener('click', () => {
+    for (const button of reportPresets.querySelectorAll('[role=tab]')) {
+      const active = button === tab;
+      button.setAttribute('aria-selected', String(active));
+      button.tabIndex = active ? 0 : -1;
+      document.getElementById(button.getAttribute('aria-controls')).hidden = !active;
+    }
+  });
+}
+bindTabKeys(reportPresets);
+
+goldForm.elements.month.value = dateText(new Date(today.getFullYear(), today.getMonth() - 1, 1)).slice(0, 7);
+try { goldForm.elements.suppliers.value = localStorage.getItem(goldSupplierStorage) ?? ''; } catch { /* Storage is optional. */ }
+
+function clearGoldPurchases() {
+  goldMessagePanel.hidden = true;
+  goldMessage.value = '';
+  goldResults.replaceChildren();
+  goldStatus.textContent = '';
+}
+
+function handleGoldPurchaseResponse(data) {
+  if (!goldPending || (!data.goldPurchases && !data.goldCopied && !data.error)) return false;
+  goldPending = false;
+  setBusy(false);
+  refreshTaxSalesControls();
+  if (data.error) goldStatus.textContent = data.error;
+  else if (data.goldCopied) goldStatus.textContent = '報告文をコピーしました。';
+  else {
+    const table = closingTable(['仕入先コード', '仕入先名', '区分', '数量（g）', '金額（円）']);
+    const rows = data.goldPurchases;
+    for (const row of rows) table.tBodies[0].append(makeRow('td', [row.Code, row.Name,
+      row.Adjustment ? '返品・マイナス' : '仕入', goldQuantityFormat.format(row.Quantity), integerFormat.format(row.Amount)]));
+    if (rows.length) goldResults.replaceChildren(table);
+    goldStatus.textContent = rows.length ? `${rows.length}行` : '対象月に該当するAu仕入はありません。';
+    goldMessage.value = data.goldReport;
+    goldMessagePanel.hidden = false;
+  }
+  return true;
+}
+
+goldForm.addEventListener('input', clearGoldPurchases);
+goldForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (busyNow) return;
+  clearGoldPurchases();
+  const { month, suppliers } = Object.fromEntries(new FormData(goldForm));
+  try { localStorage.setItem(goldSupplierStorage, suppliers); } catch { /* The filter still works. */ }
+  goldPending = true;
+  setBusy(true);
+  goldStatus.textContent = '集計中…';
+  host.postMessage({ action: 'gold-purchases', month, suppliers });
+});
+document.querySelector('#gold-copy').addEventListener('click', () => {
+  if (busyNow || !goldMessage.value.trim()) return;
+  goldPending = true;
+  setBusy(true);
+  host.postMessage({ action: 'gold-copy', text: goldMessage.value });
+});

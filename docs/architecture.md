@@ -38,6 +38,7 @@ flowchart LR
 | 未入金台帳・インボイス登録・消込 | `ledger-load`、`ledger-save`、`invoice-register`、`ledger-settle` | [台帳](../Ledger/Ledger.cs)、[インボイス登録](../Ledger/InvoiceRegistration.cs)、[入金消込](../Ledger/LedgerPayments.cs) | 売上明細の参照、`receivables-ledger.json` |
 | 未入金の月別集計・Excel出力 | `ledger-report`、`ledger-excel` | [月別集計](../Ledger/LedgerMonthlyReport.cs)、[Excel出力の受付](../Ledger/LedgerWorkbookActions.cs) | `receivables-ledger.json`、出力先Excel |
 | 消費税申告用売上集計 | `tax-sales`、`tax-sales-export` | [期間集計とExcel出力](../Search/TaxSalesReport.cs) | 売掛残の明細と得意先マスターのTKGROP |
+| 金（Au）仕入の月次報告 | `gold-purchases`、`gold-copy` | [月次集計](../Search/GoldPurchaseReport.cs) | 買掛残の納入日・品目番号・数量・単価、仕入先マスター |
 | 環境移行・業務データの自動バックアップ | `environment-export`、`environment-import`、`startup-archive-refresh` | [環境移行](../Archives/EnvironmentTransfer.cs) | 移行用JSON、`business-backups`、既存のローカル保存ファイル |
 | 得意先・仕入先マスターの控え | `startup-archive-refresh` | [マスターの控え](../Archives/StartupMasters.cs) | DSNと対象列の設定で識別するローカルJSON |
 | 緊急時用の控え | `startup-archive-refresh`、`receivable-archive-save`、`receivable-archive-search` | [起動時とオフライン切替](../Archives/StartupArchives.cs)、[控えの保存と検索](../Archives/ReceivableArchive.cs) | AS400、種類別のSQLite |
