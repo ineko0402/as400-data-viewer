@@ -74,6 +74,7 @@
     <button type="button" data-view="purchaseOrders">発注残</button>
     <button type="button" data-view="receivables">売掛残</button>
     <button type="button" data-view="payables">買掛残</button>
+    <button type="button" data-view="taxSales">集計表</button>
     <button type="button" data-view="ledger">未入金台帳</button>
     <button type="button" data-view="billing">請求書業務</button>
     <button type="button" data-view="customers">得意先マスター</button>
@@ -104,6 +105,24 @@
   <button type="button" role="tab" id="archive-orders" aria-controls="result-panel" aria-selected="false" data-tab="orders" tabindex="-1">受注残</button>
   <button type="button" role="tab" id="archive-purchases" aria-controls="result-panel" aria-selected="false" data-tab="purchases" tabindex="-1">発注残</button>
 </div>
+<section id="tax-sales-workspace" aria-label="集計表" hidden>
+  <h2>消費税申告用 売上集計</h2>
+  <form id="tax-sales-form" class="master-search-tools">
+    <label>開始日 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
+    <label>終了日 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
+    <button type="button" id="tax-sales-quarter">3カ月</button>
+    <button type="button" id="tax-sales-year">1年</button>
+    <label>海外の表示 <select name="overseasLimit" aria-label="海外の表示"><option value="10">上位10件</option><option value="0">全件</option></select></label>
+    <button type="submit">集計</button>
+    <button type="button" id="tax-sales-export" disabled>Excel出力</button>
+  </form>
+  <div id="tax-sales-tabs" class="tabs" role="tablist" aria-label="売上区分">
+    <button type="button" id="tax-domestic-tab" role="tab" aria-controls="tax-sales-results" aria-selected="true" data-region="Domestic">国内</button>
+    <button type="button" id="tax-overseas-tab" role="tab" aria-controls="tax-sales-results" aria-selected="false" tabindex="-1" data-region="Overseas">海外</button>
+  </div>
+  <p id="tax-sales-status" role="status"></p>
+  <div id="tax-sales-results" role="tabpanel" aria-labelledby="tax-domestic-tab"></div>
+</section>
 <section id="billing-workspace" aria-label="請求書業務" hidden>
   <div id="billing-tabs" class="tabs" role="tablist" aria-label="請求書業務">
     <button type="button" role="tab" id="billing-targets-tab" aria-controls="billing-targets" aria-selected="true">締日処理</button>
@@ -611,4 +630,5 @@
 <script src="envelope-batch.js"></script>
 <script src="fax.js"></script>
 <script src="kana-print.js"></script>
+<script src="tax-sales.js"></script>
 </html>

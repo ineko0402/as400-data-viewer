@@ -503,7 +503,9 @@ for (const button of navigation.querySelectorAll('button')) {
     const ledger = currentView === 'ledger';
     const billing = currentView === 'billing';
     billingWorkspace.hidden = !billing;
-    resultPanel.hidden = billing;
+    const taxSales = currentView === 'taxSales';
+    document.querySelector('#tax-sales-workspace').hidden = !taxSales;
+    resultPanel.hidden = billing || taxSales;
     const master = ['customers', 'suppliers'].includes(currentView);
     supplierTabs.hidden = currentView !== 'suppliers';
     masterSearchTools.hidden = !master;
@@ -546,6 +548,11 @@ for (const button of navigation.querySelectorAll('button')) {
     if (billing) {
       setBusy(false);
       selectBillingTab(document.querySelector('#billing-targets-tab'));
+      return;
+    }
+    if (taxSales) {
+      setBusy(false);
+      refreshTaxSalesControls();
       return;
     }
     if (archive) {
@@ -1656,6 +1663,7 @@ host.addEventListener('message', ({ data }) => {
       envelopeClosingDays = null;
       queuedDestinations.clear();
       queuedFaxDestinations.clear();
+      clearTaxSalesReport();
       clearEnvelopeBatchResults();
       partySuggestions.customer = undefined;
       partySuggestions.supplier = undefined;
@@ -1716,6 +1724,7 @@ host.addEventListener('message', ({ data }) => {
     }
     return;
   }
+  if (typeof handleTaxSalesResponse === 'function' && handleTaxSalesResponse(data)) return;
   if (typeof handleKanaPrintResponse === 'function' && handleKanaPrintResponse(data)) return;
   if (typeof handleFaxResponse === 'function' && handleFaxResponse(data)) return;
   if (typeof handleEnvelopeBatchResponse === 'function' && handleEnvelopeBatchResponse(data)) return;

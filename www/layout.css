@@ -274,3 +274,10 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 }
 :is(#kana-print-preview, .kana-print-output) :is(th, td) { background: #fff; color: #000; border-color: #777; }
 #kana-print-layout { margin-block: 10px; }
+
+#tax-sales-results { overflow: auto; max-height: 65dvh; }
+#tax-sales-results table { width: max-content; min-width: 100%; }
+#tax-sales-results th { position: sticky; top: 0; }
+#tax-sales-results :is(th, td) { white-space: nowrap; }
+#tax-sales-results table:not(.tax-sales-overseas) td:nth-child(n + 3),
+#tax-sales-results .tax-sales-overseas td:nth-child(n + 4):not(:last-child) { text-align: right; }

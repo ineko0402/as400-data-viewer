@@ -241,6 +241,12 @@ internal sealed partial class Viewer : Form
                         await RefreshBillingReferencesAsync();
                     ShowEnvelopeClosingDays();
                     break;
+                case "tax-sales":
+                    await ShowTaxSalesAsync(request);
+                    break;
+                case "tax-sales-export":
+                    SaveTaxSalesWorkbook();
+                    break;
                 case "invoice-orders":
                     await ShowInvoiceOrdersAsync(request);
                     break;
