@@ -2152,9 +2152,14 @@ function closingDayLabel(value) {
   return day ? Number(day[1]) + '日' : value;
 }
 
+// KDK code table (2009-01-22), pages 3–4.
+const paymentMonths = new Map([
+  ['V', '翌月'], ['W', '翌々月'], ['X', '翌々々月'], ['Y', '4カ月後'], ['Z', '5カ月後']
+]);
+
 function paymentLabel(reference) {
   const category = reference?.PaymentCategory?.trim() ?? '';
-  const month = { V: '翌月', W: '翌々月', X: '翌々々月', Y: '4カ月後', Z: '5カ月後' }[category] ?? category;
+  const month = paymentMonths.get(category) ?? category;
   const day = closingDayLabel(reference?.PaymentDay);
   return month + (month && day === '月末' ? '末' : day);
 }
@@ -2228,15 +2233,37 @@ function renderCustomerReference() {
   const details = document.querySelector('#customer-as-reference');
   details.replaceChildren();
   details.hidden = !reference;
+  const note = document.querySelector('#customer-as-payment-note');
+  note.replaceChildren();
+  note.hidden = true;
   if (!reference) return;
+
+  const category = reference.PaymentCategory?.trim() ?? '';
+  const closing = closingDayLabel(reference.ClosingDay);
+  const paymentDay = closingDayLabel(reference.PaymentDay);
+  const validDay = /^(月末|[1-9]日|[12][0-9]日|30日)$/;
+  const hasPaymentTerms = paymentMonths.has(category) && validDay.test(closing) && validDay.test(paymentDay);
   for (const [label, value] of [['社名', reference.Name], ['得意先フルネーム', reference.FullName], ['締め日', reference.ClosingDay],
-    ['入金予定区分', reference.PaymentCategory], ['入金予定日', reference.PaymentDay]]) {
+    ['入金予定区分', hasPaymentTerms ? category + '*' : reference.PaymentCategory], ['入金予定日', reference.PaymentDay]]) {
     const key = document.createElement('dt');
     const item = document.createElement('dd');
     key.textContent = label;
     item.textContent = value || '—';
     details.append(key, item);
   }
+  if (!hasPaymentTerms) return;
+
+  const terms = `${closing}締／${paymentLabel(reference)}入金予定`;
+  const copy = previewText('button', '支払条件に転記');
+  copy.type = 'button';
+  copy.addEventListener('click', () => {
+    if (busyNow) return;
+    const field = customerProfileForm.elements.paymentTerms;
+    field.value = terms;
+    field.focus();
+  });
+  note.append(previewText('span', '*コード表参照　' + terms), copy);
+  note.hidden = false;
 }
 
 let profileInvoiceDestinations = [];
