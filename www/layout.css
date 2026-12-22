@@ -254,3 +254,8 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 
 #address-book-preview-status { white-space: pre-line; }
 #customer-profile-invoice-mail p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+#customer-profile-fax-list { grid-column: 1 / -1; }
+#customer-profile-fax-list details { border-bottom: 1px solid var(--line); padding: 7px 0; }
+#customer-profile-fax-list summary { cursor: pointer; overflow-wrap: anywhere; }
+.fax-destination-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); gap: 8px; margin: 8px 0; }

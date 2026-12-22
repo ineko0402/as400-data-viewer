@@ -2327,6 +2327,57 @@ function renderProfileInvoiceDestinations() {
     : [previewText('p', '取り込み済みの請求書送付先はありません。')]));
 }
 
+const faxDestinationList = document.querySelector('#customer-profile-fax-list');
+
+function updateFaxDestinationCount() {
+  document.querySelector('#customer-profile-fax-count').textContent = `（${faxDestinationList.children.length}件）`;
+}
+
+function addFaxDestinationEditor(destination, open = false) {
+  const details = document.createElement('details');
+  details.open = open;
+  const heading = previewText('summary', destination.Label || '新しいFAX送付先');
+  const fields = document.createElement('div');
+  fields.className = 'fax-destination-fields';
+  for (const [key, title, maximum] of [['Label', '表示名', 80], ['Recipient', '宛名', 140],
+    ['Department', '部署・担当', 140], ['Honorific', '敬称', 10], ['Number', 'FAX番号', 40]]) {
+    const label = previewText('label', title);
+    const input = document.createElement('input');
+    input.type = key === 'Number' ? 'tel' : 'text';
+    input.dataset.faxField = key;
+    input.maxLength = maximum;
+    input.value = destination[key] ?? '';
+    if (key === 'Label') input.addEventListener('input', () => {
+      heading.textContent = input.value.trim() || '新しいFAX送付先';
+    });
+    label.append(input);
+    fields.append(label);
+  }
+  const remove = previewText('button', 'この送付先を削除');
+  remove.type = 'button';
+  remove.addEventListener('click', () => {
+    if (busyNow) return;
+    details.remove();
+    updateFaxDestinationCount();
+    document.querySelector('#customer-fax-destination-add').focus();
+  });
+  details.append(heading, fields, remove);
+  faxDestinationList.append(details);
+  updateFaxDestinationCount();
+  if (open) fields.querySelector('input').focus();
+}
+
+document.querySelector('#customer-fax-destination-add').addEventListener('click', () => {
+  if (busyNow) return;
+  const profile = customerProfileForm.elements;
+  addFaxDestinationEditor({
+    Recipient: profile.namedItem('name').value.trim() || customerReferences[customerProfileCode.value]?.FullName ||
+      customerReferences[customerProfileCode.value]?.Name || '',
+    Number: faxDestinationList.children.length ? '' : profile.fax.value,
+    Honorific: '御中'
+  }, true);
+});
+
 function editCustomerProfile(profile) {
   activeCustomerProfile = profile;
   customerProfileForm.reset();
@@ -2353,6 +2404,9 @@ function editCustomerProfile(profile) {
     }
     return details;
   }));
+  faxDestinationList.replaceChildren();
+  for (const destination of profile?.FaxDestinations ?? []) addFaxDestinationEditor(destination);
+  updateFaxDestinationCount();
   customerProfileList.hidden = true;
   customerProfileForm.hidden = false;
   customerProfilesDialog.classList.add('has-profile-detail');
@@ -2429,8 +2483,11 @@ customerProfileForm.addEventListener('submit', event => {
   delete fields.code;
   customerProfileStatus.textContent = '保存中…';
   setBusy(true);
+  const faxDestinations = [...faxDestinationList.children].map(editor => Object.fromEntries(
+    [...editor.querySelectorAll('[data-fax-field]')].map(input => [input.dataset.faxField, input.value.trim()])));
   host.postMessage({ action: 'customer-profile-save', id: activeCustomerProfile?.Id || '',
-    code: customerProfileCode.value, fields });
+    code: customerProfileCode.value, fields,
+    originalFaxDestinations: activeCustomerProfile?.FaxDestinations ?? [], faxDestinations });
 });
 
 status.textContent = 'AS400への接続を確認しています…';

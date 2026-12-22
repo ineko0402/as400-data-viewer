@@ -387,6 +387,11 @@
       <button type="button" id="customer-destination-add">郵送先を追加</button>
       <div></div>
     </fieldset>
+    <fieldset id="customer-profile-fax-destinations">
+      <legend>FAX送付先<span id="customer-profile-fax-count"></span></legend>
+      <div id="customer-profile-fax-list"></div>
+      <button type="button" id="customer-fax-destination-add">FAX送付先を追加</button>
+    </fieldset>
     <fieldset>
       <legend>連絡先・予備の宛先</legend>
       <label>宛名 <input name="recipient"></label>
@@ -396,7 +401,7 @@
       <label>住所1 <input name="address"></label>
       <label>住所2 <input name="address2"></label>
       <label>電話番号 <input name="phone" type="tel"></label>
-      <label>FAX番号 <input name="fax" type="tel"></label>
+      <label>従来のFAX番号 <input name="fax" type="tel"></label>
       <label>メール <input name="email"></label>
     </fieldset>
     <fieldset>
@@ -540,6 +545,7 @@
 <section id="fax-dialog" class="billing-page" hidden aria-labelledby="fax-title">
   <h2 id="fax-title">請求書の先行FAX</h2>
   <form id="fax-form">
+    <label id="fax-destination-choice" hidden>FAX送付先 <select name="destination" aria-label="FAX送付先"></select></label>
     <label>送付先の宛名 <input name="recipient" maxlength="140" required></label>
     <label>FAX番号 <input name="fax" type="tel" maxlength="40" required></label>
     <label>送信日 <input name="date" type="date" required></label>

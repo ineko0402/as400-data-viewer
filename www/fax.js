@@ -8,6 +8,9 @@ const faxFile = document.querySelector('#fax-file');
 let faxPageCount = 0;
 let faxConfirmed = false;
 let faxPending = false;
+let faxDestinations = [];
+const faxDestinationChoice = document.querySelector('#fax-destination-choice');
+const faxDestinationSelect = faxForm.elements.destination;
 
 function selectedFaxPages() {
   const parts = faxForm.elements.pages.value.normalize('NFKC').split(',');
@@ -27,7 +30,8 @@ function selectedFaxPages() {
 }
 
 function faxControls() {
-  faxPreviewButton.disabled = faxPending || faxPageCount === 0;
+  faxPreviewButton.disabled = faxPending || faxPageCount === 0 ||
+    (faxDestinationSelect.required && !faxDestinationSelect.value);
   faxSave.disabled = faxPending || !faxConfirmed;
 }
 
@@ -35,7 +39,9 @@ function updateFaxCover() {
   const { recipient, fax, date, sender, subject, message } = faxForm.elements;
   const pages = selectedFaxPages();
   const addressee = recipient.value.trim();
-  const recipientText = /(御中|様)$/.test(addressee) ? addressee : addressee + '　御中';
+  const selected = faxDestinations[Number(faxDestinationSelect.value) - 1];
+  const hasHonorific = selected && addressee === faxDestinationName(selected) || /(御中|様|殿|各位)$/.test(addressee);
+  const recipientText = hasHonorific ? addressee : addressee + '　御中';
   const details = [
     ['宛先', addressee ? recipientText : ''], ['FAX番号', fax.value], ['送信日', date.value],
     ['送信元', sender.value], ['件名', subject.value], ['送付枚数', pages ? `${pages.length + 1}枚（送付状を含む）` : '']
@@ -80,6 +86,21 @@ function handleFaxResponse(data) {
   return true;
 }
 
+function faxDestinationName(destination) {
+  return [destination.Recipient, destination.Department, destination.Honorific || '御中'].filter(Boolean).join('　');
+}
+
+function fillFaxDestination() {
+  const selection = faxDestinations[Number(faxDestinationSelect.value) - 1];
+  faxForm.elements.recipient.value = selection ? faxDestinationName(selection) : '';
+  faxForm.elements.fax.value = selection?.Number ?? '';
+  faxConfirmed = false;
+  updateFaxCover();
+  faxControls();
+}
+
+faxDestinationSelect.addEventListener('change', fillFaxDestination);
+
 document.querySelector('#customer-fax-open').addEventListener('click', () => {
   if (busyNow) return;
   faxForm.reset();
@@ -89,9 +110,21 @@ document.querySelector('#customer-fax-open').addEventListener('click', () => {
   faxStatus.removeAttribute('data-error');
   faxFile.textContent = '原稿未選択';
   const profile = customerProfileForm.elements;
-  faxForm.elements.recipient.value = profile.recipient.value.trim() || profile.namedItem('name').value.trim() ||
-    customerReferences[customerProfileCode.value]?.FullName || customerReferences[customerProfileCode.value]?.Name || '';
-  faxForm.elements.fax.value = profile.fax.value;
+  faxDestinations = activeCustomerProfile?.FaxDestinations ?? [];
+  faxDestinationChoice.hidden = faxDestinations.length === 0;
+  faxDestinationSelect.required = faxDestinations.length > 0;
+  faxDestinationSelect.replaceChildren(new Option('送付先を選択', ''),
+    ...faxDestinations.map((destination, index) =>
+      new Option(`${destination.Label} ／ ${destination.Number}`, String(index + 1))),
+    new Option('今回のみ手入力', 'manual'));
+  if (faxDestinations.length) {
+    faxDestinationSelect.value = faxDestinations.length === 1 ? '1' : '';
+    fillFaxDestination();
+  } else {
+    faxForm.elements.recipient.value = profile.recipient.value.trim() || profile.namedItem('name').value.trim() ||
+      customerReferences[customerProfileCode.value]?.FullName || customerReferences[customerProfileCode.value]?.Name || '';
+    faxForm.elements.fax.value = profile.fax.value;
+  }
   const today = new Date();
   faxForm.elements.date.value = [today.getFullYear(), today.getMonth() + 1, today.getDate()]
     .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0')).join('-');
@@ -111,7 +144,7 @@ faxForm.addEventListener('submit', event => {
   if (busyNow) return;
   const pages = updateFaxCover();
   const number = faxForm.elements.fax.value.normalize('NFKC').trim();
-  if (!pages || !/^\+?[0-9() -]+$/.test(number) || number.replace(/\D/g, '').length < 6 ||
+  if ((faxDestinationSelect.required && !faxDestinationSelect.value) || !pages || !/^\+?[0-9() -]+$/.test(number) || number.replace(/\D/g, '').length < 6 ||
       !faxForm.elements.recipient.value.trim() || !faxForm.elements.sender.value.trim()) {
     faxStatus.setAttribute('data-error', '');
     faxStatus.textContent = '宛先、FAX番号、送信元、原稿のページ指定を確認してください。ページは重複せずに指定します。';

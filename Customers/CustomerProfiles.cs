@@ -1,12 +1,16 @@
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 internal sealed partial class Viewer
 {
     private sealed record CustomerProfile(Guid Id, string Code, Dictionary<string, string> Fields)
     {
         public InvoiceMailTemplate[] InvoiceMail { get; init; } = [];
+        public FaxDestination[] FaxDestinations { get; init; } = [];
     }
 
+    private sealed record FaxDestination(string Label, string Recipient, string Department, string Honorific, string Number);
     private sealed record InvoiceMailTemplate(string Target, string Addressee, string To, string Cc, string Subject,
         string Body, string Notes, string LastSent, string FormalName);
     private sealed record CustomerReference(string Name, string FullName, string ClosingDay, string PaymentCategory, string PaymentDay);
@@ -58,11 +62,43 @@ internal sealed partial class Viewer
         if (fields.Values.Any(value => value.Length > 2000))
             throw new ArgumentException("入力項目は2,000文字以内にしてください。");
 
-        var saved = new CustomerProfile(existing?.Id ?? Guid.NewGuid(), code, fields) { InvoiceMail = existing?.InvoiceMail ?? [] };
+        var faxDestinations = existing?.FaxDestinations ?? [];
+        if (request.TryGetProperty("faxDestinations", out var faxList))
+        {
+            var original = request.GetProperty("originalFaxDestinations").Deserialize<FaxDestination[]>();
+            if (original is null || !faxDestinations.SequenceEqual(original))
+                throw new InvalidOperationException("FAX送付先が変更されています。得意先情報を開き直してください。");
+            faxDestinations = ReadFaxDestinations(faxList);
+        }
+        var saved = new CustomerProfile(existing?.Id ?? Guid.NewGuid(), code, fields)
+        {
+            InvoiceMail = existing?.InvoiceMail ?? [],
+            FaxDestinations = faxDestinations
+        };
         if (existing is null) profiles.Add(saved);
         else profiles[profiles.IndexOf(existing)] = saved;
         WriteCustomerProfiles(profiles);
         Send(new { customerProfiles = profiles, customerReferences, customerProfileSaved = true });
+    }
+
+    private static FaxDestination[] ReadFaxDestinations(JsonElement list)
+    {
+        return list.EnumerateArray().Select(item =>
+        {
+            string Read(string name) => item.GetProperty(name).GetString()?.Trim() ?? "";
+            var label = Read("Label");
+            var recipient = Read("Recipient");
+            var department = Read("Department");
+            var honorific = Read("Honorific");
+            var number = Read("Number").Normalize(NormalizationForm.FormKC);
+            if (label.Length is 0 or > 80 || recipient.Length == 0 || honorific.Length > 10 ||
+                recipient.Length + department.Length + honorific.Length + (department.Length > 0 ? 1 : 0) + (honorific.Length > 0 ? 1 : 0) > 140)
+                throw new ArgumentException("FAX送付先の表示名（80文字以内）と宛名（部署・敬称を含め140文字以内）を確認してください。");
+            if (number.Length > 40 || !Regex.IsMatch(number, @"\A\+?[0-9() -]+\z") ||
+                number.Count(char.IsAsciiDigit) < 6)
+                throw new ArgumentException("FAX送付先の番号を確認してください。");
+            return new FaxDestination(label, recipient, department, honorific, number);
+        }).ToArray();
     }
 
     private static void WriteCustomerProfiles(List<CustomerProfile> profiles)
