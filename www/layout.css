@@ -287,3 +287,8 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #gold-results td:nth-child(n + 4) { text-align: right; white-space: nowrap; }
 #gold-message-panel { margin-top: 12px; max-width: 680px; }
 #gold-message { display: block; width: 100%; margin: 6px 0; }
+
+#order-delivery-results { overflow: auto; max-height: 65dvh; }
+#order-delivery-results table { min-width: 100%; }
+#order-delivery-results th { position: sticky; top: 0; white-space: nowrap; }
+#order-delivery-results td:last-child { text-align: right; }

@@ -108,6 +108,7 @@
 <section id="tax-sales-workspace" aria-label="集計表" hidden>
   <div id="report-presets" class="tabs" role="tablist" aria-label="集計の種類">
     <button type="button" id="tax-sales-preset" role="tab" aria-controls="tax-sales-preset-panel" aria-selected="true">消費税申告用 売上集計</button>
+    <button type="button" id="order-delivery-preset" role="tab" aria-controls="order-delivery-panel" aria-selected="false" tabindex="-1">受注残（客先納期）</button>
     <button type="button" id="gold-preset" role="tab" aria-controls="gold-preset-panel" aria-selected="false" tabindex="-1">金（Au）仕入</button>
   </div>
   <section id="tax-sales-preset-panel" role="tabpanel" aria-labelledby="tax-sales-preset">
@@ -126,6 +127,16 @@
   </div>
   <p id="tax-sales-status" role="status"></p>
   <div id="tax-sales-results" role="tabpanel" aria-labelledby="tax-domestic-tab"></div>
+  </section>
+  <section id="order-delivery-panel" role="tabpanel" aria-labelledby="order-delivery-preset" hidden>
+    <form id="order-delivery-form" class="master-search-tools">
+      <label>客先納期 開始 <input type="date" name="start" min="2000-01-01" max="2049-12-31" required></label>
+      <label>客先納期 終了 <input type="date" name="end" min="2000-01-01" max="2049-12-31" required></label>
+      <button type="button" id="order-delivery-reset">初期期間に戻す</button>
+      <button type="submit">検索</button>
+    </form>
+    <p id="order-delivery-status" role="status"></p>
+    <div id="order-delivery-results"></div>
   </section>
   <section id="gold-preset-panel" role="tabpanel" aria-labelledby="gold-preset" hidden>
     <form id="gold-purchase-form" class="master-search-tools">
@@ -651,4 +662,5 @@
 <script src="kana-print.js"></script>
 <script src="tax-sales.js"></script>
 <script src="gold-purchases.js"></script>
+<script src="order-delivery.js"></script>
 </html>

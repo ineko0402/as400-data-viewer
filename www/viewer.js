@@ -1665,6 +1665,7 @@ host.addEventListener('message', ({ data }) => {
       queuedFaxDestinations.clear();
       clearTaxSalesReport();
       clearGoldPurchases();
+      clearOrderDelivery();
       clearEnvelopeBatchResults();
       partySuggestions.customer = undefined;
       partySuggestions.supplier = undefined;
@@ -1725,6 +1726,7 @@ host.addEventListener('message', ({ data }) => {
     }
     return;
   }
+  if (typeof handleOrderDeliveryResponse === 'function' && handleOrderDeliveryResponse(data)) return;
   if (typeof handleGoldPurchaseResponse === 'function' && handleGoldPurchaseResponse(data)) return;
   if (typeof handleTaxSalesResponse === 'function' && handleTaxSalesResponse(data)) return;
   if (typeof handleKanaPrintResponse === 'function' && handleKanaPrintResponse(data)) return;

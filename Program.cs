@@ -241,6 +241,9 @@ internal sealed partial class Viewer : Form
                         await RefreshBillingReferencesAsync();
                     ShowEnvelopeClosingDays();
                     break;
+                case "order-delivery-report":
+                    await ShowOrderDeliveryReportAsync(request);
+                    break;
                 case "gold-purchases":
                     await ShowGoldPurchasesAsync(request);
                     break;
