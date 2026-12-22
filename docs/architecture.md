@@ -36,6 +36,8 @@ flowchart LR
 | 得意先・送付先のバックアップ | `customer-backup` | [ZIP出力](../Customers/CustomerDataBackup.cs) | 得意先情報と送付先住所録、出力先ZIP |
 | 未入金台帳・インボイス登録・消込 | `ledger-load`、`ledger-save`、`invoice-register`、`ledger-settle` | [台帳](../Ledger/Ledger.cs)、[インボイス登録](../Ledger/InvoiceRegistration.cs)、[入金消込](../Ledger/LedgerPayments.cs) | 売上明細の参照、`receivables-ledger.json` |
 | 未入金の月別集計・Excel出力 | `ledger-report`、`ledger-excel` | [月別集計](../Ledger/LedgerMonthlyReport.cs)、[Excel出力の受付](../Ledger/LedgerWorkbookActions.cs) | `receivables-ledger.json`、出力先Excel |
+| 環境移行・業務データの自動バックアップ | `environment-export`、`environment-import`、`startup-archive-refresh` | [環境移行](../Archives/EnvironmentTransfer.cs) | 移行用JSON、`business-backups`、既存のローカル保存ファイル |
+| 得意先・仕入先マスターの控え | `startup-archive-refresh` | [マスターの控え](../Archives/StartupMasters.cs) | DSNと対象列の設定で識別するローカルJSON |
 | 緊急時用の控え | `startup-archive-refresh`、`receivable-archive-save`、`receivable-archive-search` | [起動時とオフライン切替](../Archives/StartupArchives.cs)、[控えの保存と検索](../Archives/ReceivableArchive.cs) | AS400、種類別のSQLite |
 | サインオンの保存解除 | `forget-sign-in` | [資格情報の保存と解除](../Connection/SavedSignIn.cs) | Windows資格情報マネージャー |
 

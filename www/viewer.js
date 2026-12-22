@@ -1627,7 +1627,43 @@ archiveReconnect.addEventListener('click', () => {
   host.postMessage({ action: 'archive-reconnect' });
 });
 
+const environmentDialog = document.querySelector('#environment-transfer');
+const environmentStatus = document.querySelector('#environment-status');
+let environmentPending = false;
+document.querySelector('#environment-open').addEventListener('click', () => environmentDialog.showModal());
+document.querySelector('#environment-close').addEventListener('click', () => environmentDialog.close());
+environmentDialog.addEventListener('cancel', event => { if (environmentPending) event.preventDefault(); });
+for (const action of ['environment-export', 'environment-import', 'archive-reconnect']) {
+  const id = action === 'archive-reconnect' ? 'environment-connect' : action;
+  document.getElementById(id).addEventListener('click', () => {
+    let envelopeLayout = null;
+    try { envelopeLayout = JSON.parse(localStorage.getItem(envelopeSettingsKey)); } catch { /* No readable print settings. */ }
+    environmentStatus.textContent = '';
+    environmentPending = true;
+    setBusy(true);
+    host.postMessage({ action, business: document.querySelector('#environment-business').checked, envelopeLayout });
+  });
+}
+
 host.addEventListener('message', ({ data }) => {
+  if (environmentPending && (typeof data.environmentTransfer === 'string' || data.error || data.archiveConnection)) {
+    environmentPending = false;
+    if (data.environmentImported) {
+      envelopeClosingDays = null;
+      queuedDestinations.clear();
+      clearEnvelopeBatchResults();
+      partySuggestions.customer = undefined;
+      partySuggestions.supplier = undefined;
+      if (data.envelopeLayout) {
+        try { localStorage.setItem(envelopeSettingsKey, JSON.stringify(data.envelopeLayout)); }
+        catch { environmentStatus.textContent = '封筒印刷設定を保存できませんでした。'; }
+      }
+    }
+    const message = data.environmentTransfer ?? data.error ?? (data.offline ? 'AS400に接続できませんでした。' : 'AS400への接続を確認しました。');
+    environmentStatus.textContent = [message, environmentStatus.textContent, data.message].filter(Boolean).join(' ');
+    setBusy(false);
+    if (!data.archiveConnection) return;
+  }
   if (data.archiveConnection) {
     if (data.offline && !offlineArchiveMode) onlinePurchaseDateField = purchaseDateField.value;
     if (!data.offline && offlineArchiveMode) purchaseDateField.value = onlinePurchaseDateField;

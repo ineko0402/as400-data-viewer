@@ -10,19 +10,22 @@ internal sealed partial class Viewer
 
     private async Task ShowMasterAsync(bool customer)
     {
-        if (customer) customerReferences.Clear();
         var settings = ReadSettings();
         var extras = MasterExtras(settings, customer);
-        var result = await WithSignInAsync(credentials => ReadMaster(customer, settings, extras, credentials));
+        var cached = offlineArchiveMode ? ReadMasterSnapshot(settings, customer) : null;
+        var result = cached?.Result;
+        if (result is null && !offlineArchiveMode)
+            result = await WithSignInAsync(credentials => ReadMaster(customer, settings, extras, credentials));
         if (result is null)
         {
-            Send(new { error = "サインオンをキャンセルしました。" });
+            Send(new { error = offlineArchiveMode ? "保存済みのマスターの控えがありません。" : "サインオンをキャンセルしました。" });
             return;
         }
 
         rows = result.Rows;
-        if (customer) customerReferences = result.References;
-        SendMaster(customer, extras.Select(column => column.Label));
+        if (customer) customerReferences = new(result.References, StringComparer.OrdinalIgnoreCase);
+        SendMaster(customer, extras.Select(column => column.Label),
+            cached is null ? null : $"マスターの控え（{cached.SavedAt.LocalDateTime:yyyy/MM/dd HH:mm} 取得）");
     }
 
     private async Task RefreshBillingReferencesAsync()

@@ -29,9 +29,18 @@ internal sealed partial class Viewer
 
     private async Task InitializeArchivesAsync(bool reconnect)
     {
+        string? backupError = null;
+        if (!reconnect)
+        {
+            try { SaveStartupBusinessBackup(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+            { backupError = "業務データの自動バックアップに失敗しました。"; }
+        }
         try
         {
             var settings = ReadSettings();
+            var cached = ReadMasterSnapshot(settings, true);
+            if (cached is not null) customerReferences = new(cached.Result.References, StringComparer.OrdinalIgnoreCase);
             ReadSavedSignIn(settings.Dsn!);
             var credentials = signIn;
             var failures = reconnect
@@ -41,12 +50,15 @@ internal sealed partial class Viewer
             var message = failures?.Count > 0
                 ? $"控えの更新に失敗しました（{string.Join("、", failures)}）。前回の控えを保持しています。"
                 : null;
-            Send(new { archiveConnection = true, offline = offlineArchiveMode, available = HasStartupArchive(), message });
+            var refreshed = ReadMasterSnapshot(settings, true);
+            if (refreshed is not null) customerReferences = new(refreshed.Result.References, StringComparer.OrdinalIgnoreCase);
+            Send(new { archiveConnection = true, offline = offlineArchiveMode, available = HasStartupArchive(),
+                message = string.Join(" ", new[] { message, backupError }.Where(item => item is not null)) });
         }
         catch (Exception ex) when (ex is OdbcException or InvalidOperationException or IOException or UnauthorizedAccessException or JsonException)
         {
             offlineArchiveMode = true;
-            Send(new { archiveConnection = true, offline = true, available = HasStartupArchive(), message = "AS400に接続できないため、保存済みの控えを使用します。" });
+            Send(new { archiveConnection = true, offline = true, available = HasStartupArchive(), message = "AS400に接続できないため、保存済みの控えを使用します。" + (backupError ?? "") });
         }
     }
 
@@ -78,6 +90,7 @@ internal sealed partial class Viewer
 
         using (updateLock)
         {
+            RefreshStartupMasters(settings, credentials, today, failures);
             foreach (var kind in StartupArchiveKinds)
             {
                 try

@@ -4,7 +4,25 @@ using Microsoft.Data.Sqlite;
 
 internal sealed partial class Viewer
 {
-    private static string ArchivePath(string kind) => Path.Combine(LedgerDirectory, $"{kind}-archive.sqlite3");
+    private static string ArchiveSourceMarker => Path.Combine(LedgerDirectory, "legacy-archive-source");
+    private static string ArchiveSourceKey(DatabaseSettings settings) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            JsonSerializer.SerializeToUtf8Bytes(new[] { settings.Dsn, settings.Schema })));
+
+    private static string ArchivePath(string kind)
+    {
+        var folder = LedgerDirectory;
+        if (File.Exists(ArchiveSourceMarker))
+        {
+            string key;
+            try { key = ArchiveSourceKey(ReadSettings()); }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or JsonException)
+            { key = "unconfigured"; }
+            if (!string.Equals(key, File.ReadAllText(ArchiveSourceMarker), StringComparison.Ordinal))
+                folder = Path.Combine(folder, "archives", key);
+        }
+        return Path.Combine(folder, $"{kind}-archive.sqlite3");
+    }
     private static string ArchiveKind(JsonElement request) => request.GetProperty("archiveKind").GetString() switch
     {
         "receivables" => "receivables",
@@ -106,12 +124,14 @@ internal sealed partial class Viewer
             ? settings.Masters?.SupplierColumns is null ? [] : ReadSupplierDirectory(source, settings)
             : settings.Receivables is { } customerConfig ? ReadCustomerMaster(source, schema, customerConfig) : [];
         using var sales = CreateArchiveQuery(kind, source, settings, start, end);
-        Directory.CreateDirectory(LedgerDirectory);
-        var temp = Path.Combine(LedgerDirectory, Guid.NewGuid().ToString("N") + ".sqlite3");
+        var destination = ArchivePath(kind);
+        var folder = Path.GetDirectoryName(destination)!;
+        Directory.CreateDirectory(folder);
+        var temp = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".sqlite3");
         try
         {
             WriteReceivableArchive(temp, ReadArchiveRows(kind, sales), customers, start, end);
-            File.Move(temp, ArchivePath(kind), overwrite: true);
+            File.Move(temp, destination, overwrite: true);
         }
         finally
         {

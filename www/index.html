@@ -63,6 +63,7 @@
     <p id="offline-archive-notice" role="status" hidden></p>
   </div>
   <button type="button" id="archive-reconnect" hidden>AS400に再接続</button>
+  <button type="button" id="environment-open" aria-haspopup="dialog">環境設定</button>
   <button type="button" id="forget-sign-in">サインオン保存を解除</button>
 </header>
 <button type="button" id="drawer-overlay" aria-label="メニューを閉じる" hidden></button>
@@ -298,6 +299,18 @@
 <div id="detail-print-pages" hidden></div>
 </section>
 </main>
+<dialog id="environment-transfer" class="master-settings-panel" aria-labelledby="environment-title">
+  <h2 id="environment-title">環境設定の移行</h2>
+  <p>接続先と印刷設定を移行できます。移行先のPCにはODBCドライバーと同名のDSNを登録してください。</p>
+  <label><input id="environment-business" type="checkbox"> 業務データを含める</label>
+  <div class="ledger-editor-actions">
+    <button type="button" id="environment-export">エクスポート</button>
+    <button type="button" id="environment-import">インポート</button>
+    <button type="button" id="environment-connect">接続を確認</button>
+    <button type="button" id="environment-close">閉じる</button>
+  </div>
+  <p id="environment-status" role="status"></p>
+</dialog>
 <section id="address-book-preview" class="billing-page" hidden aria-labelledby="address-book-preview-title">
   <h2 id="address-book-preview-title">送付先住所録</h2>
   <p id="address-book-preview-status" role="status"></p>

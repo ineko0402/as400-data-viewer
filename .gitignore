@@ -21,3 +21,7 @@ SupplierManufacturingCodes.Local.tsv
 
 # AS400 の検索結果（CSV・PDFの保存用）
 /exports/
+
+# 環境移行・業務データのエクスポート
+as400-environment-*.json*
+business-*.json
