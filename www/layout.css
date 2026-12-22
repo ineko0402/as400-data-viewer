@@ -221,8 +221,8 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #address-book-preview-results { max-height: 56dvh; overflow: auto; margin-top: 8px; }
 #address-book-preview-results details { padding: 7px; border-bottom: 1px solid var(--line); }
 #address-book-preview-results summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
-#address-book-preview-results article { margin: 6px 0; padding: 8px; background: #f1f5f8; overflow-wrap: anywhere; }
-#address-book-preview-results article p { white-space: pre-line; }
+#address-book-preview-results article, #customer-profile-invoice-destinations article { margin: 6px 0; padding: 8px; background: #f1f5f8; overflow-wrap: anywhere; }
+#address-book-preview-results article p, #customer-profile-invoice-destinations article p { white-space: pre-line; }
 
 #address-book-preview-status { white-space: pre-line; }
 #customer-profile-invoice-mail p { white-space: pre-wrap; overflow-wrap: anywhere; }

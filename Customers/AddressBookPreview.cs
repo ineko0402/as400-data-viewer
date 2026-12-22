@@ -42,12 +42,26 @@ internal sealed partial class Viewer
     }
 
     private static AddressBookMerge.Plan MakeAddressBookPlan(Snapshot saved, Snapshot incoming, List<CustomerProfile> profiles) =>
-        AddressBookMerge.Compare(saved, incoming, customer => FindAddressBookProfile(customer, profiles) is not null);
+        AddressBookMerge.Compare(saved, incoming, customer => profiles.Any(profile =>
+            profile.Id == customer.CustomerUuid && !string.IsNullOrEmpty(profile.Code) &&
+            !string.Equals(profile.Code, customer.As400Code, StringComparison.OrdinalIgnoreCase)));
 
     private static CustomerProfile? FindAddressBookProfile(Customer customer, List<CustomerProfile> profiles) =>
         profiles.FirstOrDefault(profile => profile.Id == customer.CustomerUuid) ??
         (customer.SharedCode ? null : profiles.FirstOrDefault(profile =>
             string.Equals(profile.Code, customer.As400Code, StringComparison.OrdinalIgnoreCase)));
+
+    private static object ProfileInvoiceDestinations(Snapshot snapshot, List<CustomerProfile> profiles)
+    {
+        var destinations = snapshot.Destinations.Where(item => item.Use.HasFlag(DestinationUse.Invoice))
+            .ToLookup(item => item.CustomerUuid);
+        return snapshot.Customers.Select(customer => new
+        {
+            profileId = FindAddressBookProfile(customer, profiles)?.Id,
+            code = customer.SharedCode ? null : customer.As400Code,
+            destinations = destinations[customer.CustomerUuid].Select(item => new { item, number = item.DisplayNumber(customer) })
+        }).ToArray();
+    }
 
     private void CommitAddressBook()
     {
@@ -150,7 +164,9 @@ internal sealed partial class Viewer
             };
         });
 
-        Send(new { addressBookPreview = new {
+        Send(new {
+            profileInvoiceDestinations = destinationSaved ? ProfileInvoiceDestinations(snapshot, profiles) : null,
+            addressBookPreview = new {
             companies, unclassified = byCustomer[null].Select(item => new { item, state = plan?.Destinations[item.DestinationUuid].ToString() }),
             destinationCount = snapshot.Destinations.Length, historyCount = snapshot.History.Length, message, destinationSaved,
             isPreview = plan is not null, canAdd = plan?.HasAdditions ?? false,

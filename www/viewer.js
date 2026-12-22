@@ -1597,6 +1597,14 @@ host.addEventListener('message', ({ data }) => {
     setBusy(false);
     return;
   }
+  if (customerProfilesDialog.open && data.addressBookPreview?.destinationSaved) {
+    addressBookEditor.close();
+    profileInvoiceDestinations = data.profileInvoiceDestinations;
+    renderProfileInvoiceDestinations();
+    customerProfileStatus.textContent = data.addressBookPreview.message;
+    setBusy(false);
+    return;
+  }
   if (addressBookPreviewDialog.open && customerBackupPending) {
     customerBackupPending = false;
     addressBookPreviewStatus.textContent = data.error ?? data.message ?? 'バックアップの保存をキャンセルしました。';
@@ -1889,7 +1897,7 @@ addressBookEditor.addEventListener('cancel', event => {
 });
 addressBookEditor.addEventListener('close', () => { editedDestination = null; });
 
-function renderPreviewDestination({ item, number, state }) {
+function renderPreviewDestination({ item, number, state }, editable = !addressBookPreview.isPreview) {
   const article = document.createElement('article');
   article.append(previewText('strong', [number, item.Label].filter(Boolean).join(' ／ ') || '未分類の送付先'));
   const uses = [item.Use & 1 ? '請求書送付先' : '', item.Use & 2 ? '出荷先' : ''].filter(Boolean);
@@ -1899,7 +1907,7 @@ function renderPreviewDestination({ item, number, state }) {
   const lines = [item.PostalCode, item.Address1, item.Address2, ...name,
     item.Notes ? '備考　' + item.Notes : ''].filter(Boolean);
   article.append(previewText('p', lines.join('\n')));
-  if (!addressBookPreview.isPreview && item.DestinationUuid) {
+  if (editable && item.DestinationUuid) {
     const button = previewText('button', 'この送付先を編集');
     button.type = 'button';
     button.addEventListener('click', () => editAddressBookDestination(item, number));
@@ -1945,7 +1953,7 @@ function renderAddressBookPreview() {
   const unclassified = addressBookPreview.unclassified.filter(item => !term || matchesDestination(item));
   if (unclassified.length) {
     const details = document.createElement('details');
-    details.append(previewText('summary', `未分類 ／ ${unclassified.length}件`), ...unclassified.map(renderPreviewDestination));
+    details.append(previewText('summary', `未分類 ／ ${unclassified.length}件`), ...unclassified.map(destination => renderPreviewDestination(destination)));
     entries.push(details);
   }
   addressBookPreviewResults.append(...(entries.length ? entries : [previewText('p', '該当する住所録データがありません。')]));
@@ -2124,6 +2132,20 @@ function renderCustomerReference() {
   }
 }
 
+let profileInvoiceDestinations = [];
+
+function renderProfileInvoiceDestinations() {
+  const code = customerProfileCode.value.toUpperCase();
+  const profileId = activeCustomerProfile?.Id;
+  const destinations = profileInvoiceDestinations
+    .filter(company => company.profileId ? company.profileId === profileId : code && company.code?.toUpperCase() === code)
+    .flatMap(company => company.destinations);
+  const panel = document.querySelector('#customer-profile-invoice-destinations > div');
+  panel.replaceChildren(...(destinations.length
+    ? destinations.map(destination => renderPreviewDestination(destination, true))
+    : [previewText('p', '取り込み済みの請求書送付先はありません。')]));
+}
+
 function editCustomerProfile(profile) {
   activeCustomerProfile = profile;
   customerProfileForm.reset();
@@ -2154,6 +2176,7 @@ function editCustomerProfile(profile) {
   customerProfileForm.hidden = false;
   customerProfileStatus.textContent = '';
   renderCustomerReference();
+  renderProfileInvoiceDestinations();
   customerProfileForm.elements.namedItem('name').focus();
 }
 
@@ -2164,6 +2187,7 @@ function receiveCustomerProfiles(data) {
     return;
   }
   customerProfiles = data.customerProfiles;
+  if (data.profileInvoiceDestinations) profileInvoiceDestinations = data.profileInvoiceDestinations;
   customerReferences = data.customerReferences;
   showCustomerProfileList(data.customerProfileSaved ? '得意先情報を保存しました。' : '');
   customerProfileQuery.focus();
@@ -2182,7 +2206,10 @@ customerProfilesOpen.addEventListener('click', () => {
 });
 customerMasterRefresh.addEventListener('click', () => search({ action: 'customer-master' }));
 customerProfileQuery.addEventListener('input', renderCustomerProfiles);
-customerProfileCode.addEventListener('change', renderCustomerReference);
+customerProfileCode.addEventListener('change', () => {
+  renderCustomerReference();
+  renderProfileInvoiceDestinations();
+});
 document.querySelector('#customer-profile-new').addEventListener('click', () => editCustomerProfile(null));
 document.querySelector('#customer-profile-back').addEventListener('click', () => showCustomerProfileList());
 document.querySelector('#customer-profiles-close').addEventListener('click', () => customerProfilesDialog.close());

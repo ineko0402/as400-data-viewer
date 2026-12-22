@@ -23,8 +23,12 @@ internal sealed partial class Viewer
             ?? throw new IOException("得意先の登録情報を読み込めませんでした。")
         : [];
 
-    private void ShowCustomerProfiles() =>
-        Send(new { customerProfiles = ReadCustomerProfiles(), customerReferences });
+    private void ShowCustomerProfiles()
+    {
+        var profiles = ReadCustomerProfiles();
+        Send(new { customerProfiles = profiles, customerReferences,
+            profileInvoiceDestinations = ProfileInvoiceDestinations(ReadSavedAddressBook(), profiles) });
+    }
 
     private void SaveCustomerProfile(JsonElement request)
     {
