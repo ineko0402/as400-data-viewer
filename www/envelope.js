@@ -97,7 +97,10 @@ function openEnvelopePreview(item, number) {
   openEnvelopeBatchPreview([{ item, number }]);
 }
 
-function openEnvelopeBatchPreview(destinations) {
+function openEnvelopeBatchPreview(destinations, fromQueue = false) {
+  const step = document.querySelector('#envelope-batch-step-preview');
+  step.hidden = !fromQueue;
+  step.textContent = `③ プレビュー・印刷 ／ 印刷リスト：${destinations.length}通`;
   envelopeDestinations = destinations;
   envelopePageLabel.hidden = destinations.length === 1;
   envelopePage.replaceChildren(...destinations.map(({ number, item }, index) =>

@@ -38,3 +38,9 @@
 @media print {
   #envelope-paper .envelope-sheet + .envelope-sheet { break-before: page; }
 }
+
+.envelope-steps { display: flex; flex-wrap: wrap; gap: 6px 22px; padding-inline-start: 25px; }
+.envelope-steps [aria-current=step] { font-weight: 700; color: var(--accent); }
+#envelope-sales-period { display: flex; flex-wrap: wrap; gap: 8px; }
+#envelope-queue-destinations { max-height: 52dvh; overflow: auto; }
+#envelope-queue-destinations li { margin: 6px 0; overflow-wrap: anywhere; }

@@ -31,7 +31,7 @@ flowchart LR
 | 得意先情報・請求条件一覧 | `customer-profiles`、`customer-profile-save` | [得意先情報](../Customers/CustomerProfiles.cs) | `customer-profiles.json`、AS400の参照値 |
 | 送付先住所録の取込・編集 | `address-book-preview`、`address-book-add-new`、`address-book-edit` | [住所録の操作](../Customers/AddressBookPreview.cs)、[JSONの検証](../Customers/AddressBookImport.cs)、[差分判定](../Customers/AddressBookMerge.cs) | 住所録JSON v2、`invoice-address-book.json` |
 | Excel移行の確認・保存 | `excel-migration-preview`、`excel-migration-save` | [Excel移行プレビュー](../Customers/ExcelMigrationPreview.cs)、[保存処理](../Customers/ExcelMigrationSave.cs) | Excel移行JSON v1、`customer-profiles.json` |
-| 長3封筒のプレビュー・印刷 | `envelope-closing-days`、`envelope-candidates`、`envelope-print` | [締め日と売上候補](../Customers/InvoiceEnvelopeCandidates.cs)、[封筒プレビュー](../www/envelope.js)、[印刷画面の起動](../Program.cs) | AS400売上、得意先の締め日、請求書送付先、WebView2の印刷設定 |
+| 長3封筒のプレビュー・印刷 | `envelope-closing-days`、`envelope-candidates`、`envelope-print` | [締め日と売上候補](../Customers/InvoiceEnvelopeCandidates.cs)、[封筒プレビュー](../www/envelope.js)、[印刷画面の起動](../Program.cs) | AS400の今回・次回請求高、締め日、確認用の売上明細、請求書送付先、WebView2の印刷設定 |
 | 請求書の先行FAX用PDF | `fax-pick`、`fax-preview`、`fax-save` | [FAX送付状の画面](../www/fax.js)、[PDF結合と保存](../Customers/InvoiceFaxPdf.cs) | 得意先情報の宛先・FAX番号、選んだスキャンPDF、出力先PDF |
 | 得意先・送付先のバックアップ | `customer-backup` | [ZIP出力](../Customers/CustomerDataBackup.cs) | 得意先情報と送付先住所録、出力先ZIP |
 | 未入金台帳・インボイス登録・消込 | `ledger-load`、`ledger-save`、`invoice-register`、`ledger-settle` | [台帳](../Ledger/Ledger.cs)、[インボイス登録](../Ledger/InvoiceRegistration.cs)、[入金消込](../Ledger/LedgerPayments.cs) | 売上明細の参照、`receivables-ledger.json` |
@@ -71,7 +71,7 @@ AS400の登録値とExcel由来の支払条件が異なるときは、詳細で�
 
 ## 請求書の封筒印刷
 
-封筒の一括印刷は、**締め日と売上期間を指定 → 売上のある得意先を確認 → 得意先ごとに送付先を選択 → 選択した宛先をプレビューして印刷**する流れです。締め日の出典を画面に表示し、共通コードや複数の工場がある得意先では送付先の選択を求めます。住所や宛名の修正は「送付先住所録」で行います。選択した送付先UUIDごとに1通として出力し、収まらない封筒があれば印刷前に知らせます。
+封筒の一括印刷は、**締め日と請求高で候補を確認 → 得意先ごとに送付先を印刷リストへ追加 → 全件プレビュー・印刷**の流れです。次回請求高（TKSEI5）がゼロ以外なら次回分を優先し、次回がゼロまたは空欄なら今回請求高（TKSEI4）を使います。候補外も全件表示から手動で選べます。印刷リストは画面内で締め日を切り替えても保持し、送付先UUIDごとに1通にまとめます。注文・QNの明細は売上期間を指定したときの補足情報です。
 
 ## 文書の更新
 

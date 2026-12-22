@@ -419,23 +419,44 @@
 </template>
 <dialog id="envelope-batch" class="master-settings-panel" aria-labelledby="envelope-batch-title">
   <h2 id="envelope-batch-title">請求書の封筒印刷</h2>
-  <form id="envelope-batch-form">
-    <label>締め日の参照先 <select name="source"><option value="as400">AS400の締め日</option><option value="actual">実際の締め日</option></select></label>
-    <label>締め日 <select name="closing" required></select></label>
-    <label>締め月 <input name="month" type="month" min="1950-02" max="2049-12" required></label>
-    <label>売上期間の開始日 <input name="start" type="date" min="1950-01-01" max="2049-12-31" required></label>
-    <label>売上期間の終了日 <input name="end" type="date" min="1950-01-01" max="2049-12-31" required></label>
-    <button type="submit">売上候補を検索</button>
-  </form>
-  <p id="envelope-batch-status" role="status"></p>
-  <div class="ledger-editor-actions">
-    <button type="button" id="envelope-batch-preview" disabled>選んだ送付先をプレビュー</button>
-    <button type="button" id="envelope-batch-close">閉じる</button>
-  </div>
-  <div id="envelope-batch-results"></div>
+  <ol class="envelope-steps" aria-label="印刷の進行状況">
+    <li id="envelope-step-candidates" aria-current="step">候補と送付先を選ぶ</li>
+    <li id="envelope-step-list">印刷リストを確認</li>
+    <li>プレビュー・印刷</li>
+  </ol>
+  <p id="envelope-batch-count" aria-live="polite"></p>
+  <section id="envelope-candidate-panel">
+    <form id="envelope-batch-form">
+      <label>締め日の参照先 <select name="source"><option value="as400">AS400の締め日</option><option value="actual">実際の締め日</option></select></label>
+      <label>締め日 <select name="closing" required></select></label>
+      <label><span><input name="includeSales" type="checkbox"> 注文・QNも確認する</span></label>
+      <div id="envelope-sales-period" hidden>
+        <label>締め月 <input name="month" type="month" min="1950-02" max="2049-12" required disabled></label>
+        <label>売上期間の開始日 <input name="start" type="date" min="1950-01-01" max="2049-12-31" required disabled></label>
+        <label>売上期間の終了日 <input name="end" type="date" min="1950-01-01" max="2049-12-31" required disabled></label>
+      </div>
+      <button type="submit">得意先候補を検索</button>
+    </form>
+    <p id="envelope-batch-status" role="status"></p>
+    <div class="ledger-editor-actions">
+      <label>表示 <select id="envelope-candidate-filter"><option value="candidate">候補のみ</option><option value="all">全件</option></select></label>
+      <button type="button" id="envelope-batch-add" disabled>一括印刷に追加</button>
+      <button type="button" id="envelope-batch-review" disabled>印刷リストを確認</button>
+      <button type="button" id="envelope-batch-close">閉じる</button>
+    </div>
+    <div id="envelope-batch-results"></div>
+  </section>
+  <section id="envelope-batch-queue" hidden>
+    <div class="ledger-editor-actions">
+      <button type="button" id="envelope-batch-back">候補に戻る</button>
+      <button type="button" id="envelope-batch-preview" disabled>全件プレビュー</button>
+    </div>
+    <ul id="envelope-queue-destinations"></ul>
+  </section>
 </dialog>
 <dialog id="envelope-preview" class="master-settings-panel" aria-labelledby="envelope-title">
   <h2 id="envelope-title">長3封筒プレビュー</h2>
+  <p id="envelope-batch-step-preview" aria-current="step" hidden></p>
   <p id="envelope-destination"></p>
   <label id="envelope-page-label" hidden>プレビューする封筒 <select id="envelope-page"></select></label>
   <details>

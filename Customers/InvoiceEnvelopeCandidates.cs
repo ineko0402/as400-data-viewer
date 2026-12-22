@@ -1,3 +1,4 @@
+using System.Data.Odbc;
 using System.Globalization;
 using System.Text.Json;
 
@@ -40,9 +41,14 @@ internal sealed partial class Viewer
 
     private async Task ShowEnvelopeCandidatesAsync(JsonElement request)
     {
-        var start = ParseSearchDate(request, "start");
-        var end = ParseSearchDate(request, "end");
-        if (end < start) throw new ArgumentException("終了日は開始日以降を指定してください。");
+        bool includeSales = request.TryGetProperty("includeSales", out var salesOption) && salesOption.GetString() == "on";
+        DateOnly start = default, end = default;
+        if (includeSales)
+        {
+            start = ParseSearchDate(request, "start");
+            end = ParseSearchDate(request, "end");
+            if (end < start) throw new ArgumentException("終了日は開始日以降を指定してください。");
+        }
         var day = NormalizeClosingDay(request.GetProperty("closing").GetString() ?? "");
         if (day.Length == 0) throw new ArgumentException("締め日を選択してください。");
         bool actual = request.GetProperty("source").GetString() == "actual";
@@ -61,41 +67,78 @@ internal sealed partial class Viewer
         var destinations = snapshot.Customers.ToLookup(item => item.As400Code, StringComparer.OrdinalIgnoreCase);
         var settings = ReadSettings();
         var config = settings.Receivables ?? throw new InvalidOperationException("売掛残の接続設定が必要です。");
-        var sales = await WithSignInAsync(credentials =>
+        var result = await WithSignInAsync(credentials =>
         {
             using var connection = CreateConnection(settings.Dsn!, credentials);
             connection.Open();
-            using var command = CreateReceivableQuery(connection, SqlIdentifier(settings.Schema), config, start, end,
-                customers.Keys.ToArray(), hasTerm: true);
-            return ReadReceivableRows(command).Take(10001).ToArray();
+            var schema = SqlIdentifier(settings.Schema);
+            var codes = customers.Keys.ToArray();
+            var balances = ReadEnvelopeInvoiceAmounts(connection, schema, config, codes);
+            SaleCandidate[] sales = [];
+            if (includeSales)
+            {
+                using var command = CreateReceivableQuery(connection, schema, config, start, end, codes, hasTerm: true);
+                sales = ReadReceivableRows(command).Take(10001).ToArray();
+                if (sales.Length > 10000)
+                    throw new InvalidOperationException("売上明細が10,000件を超えます。期間を短くして再検索してください。");
+            }
+            return new { balances, sales };
         });
-        if (sales is null) throw new InvalidOperationException("サインオンをキャンセルしました。");
-        if (sales.Length > 10000) throw new InvalidOperationException("売上明細が10,000件を超えます。期間を短くして再検索してください。");
-
-        var groups = sales.Where(sale => customers.ContainsKey(sale.Code))
-            .GroupBy(sale => sale.Code, StringComparer.OrdinalIgnoreCase)
-            .Select(group => new {
-                customer = customers[group.Key],
-                destinations = destinations[group.Key].SelectMany(company => invoiceDestinations[company.CustomerUuid]
-                    .Select(item => new { item, number = item.DisplayNumber(company), company = company.Name })),
-                orders = group.Select((sale, index) => (sale, index)).GroupBy(entry =>
+        if (result is null) throw new InvalidOperationException("サインオンをキャンセルしました。");
+        var byCode = result.sales.ToLookup(sale => sale.Code, StringComparer.OrdinalIgnoreCase);
+        var groups = customers.Values.OrderBy(customer => LedgerMonthlyReport.CodeSortKey(customer.Code), StringComparer.Ordinal)
+            .Select(customer =>
+            {
+                var balance = result.balances.GetValueOrDefault(customer.Code);
+                return new
                 {
-                    var order = entry.sale.Cells[1];
-                    var qn = entry.sale.Cells[0];
-                    bool individual = group.Key.ToUpperInvariant() is "QA" or "QB" or "QG";
-                    var qualifier = !individual && order.Length > 0 ? "" :
-                        qn.Length > 0 && qn != "0" ? qn : $"行 {entry.index + 1}";
-                    return (Order: order, Qualifier: qualifier);
-                })
-                    .Select(order => new {
-                        order = order.Key.Order,
-                        qns = string.Join(" / ", order.Select(entry => entry.sale.Cells[0]).Where(qn => qn.Length > 0 && qn != "0").Distinct()),
-                        count = order.Count(),
-                        start = order.Min(entry => entry.sale.Date).ToString("yyyy-MM-dd"),
-                        end = order.Max(entry => entry.sale.Date).ToString("yyyy-MM-dd"),
-                        amount = order.Sum(entry => entry.sale.BookAmount)
+                    customer,
+                    nextAmount = balance.Next,
+                    currentAmount = balance.Current,
+                    candidate = balance.Next is not (null or 0) ? "次回請求高" :
+                        balance.Current is not (null or 0) ? "今回請求高" : "",
+                    destinations = destinations[customer.Code].SelectMany(company => invoiceDestinations[company.CustomerUuid]
+                        .Select(item => new { item, number = item.DisplayNumber(company), company = company.Name })),
+                    orders = byCode[customer.Code].Select((sale, index) => (sale, index)).GroupBy(entry =>
+                    {
+                        var order = entry.sale.Cells[1];
+                        var qn = entry.sale.Cells[0];
+                        bool individual = customer.Code.ToUpperInvariant() is "QA" or "QB" or "QG";
+                        var qualifier = !individual && order.Length > 0 ? "" :
+                            qn.Length > 0 && qn != "0" ? qn : $"行 {entry.index + 1}";
+                        return (Order: order, Qualifier: qualifier);
                     })
+                        .Select(order => new {
+                            order = order.Key.Order,
+                            qns = string.Join(" / ", order.Select(entry => entry.sale.Cells[0]).Where(qn => qn.Length > 0 && qn != "0").Distinct()),
+                            count = order.Count(),
+                            start = order.Min(entry => entry.sale.Date).ToString("yyyy-MM-dd"),
+                            end = order.Max(entry => entry.sale.Date).ToString("yyyy-MM-dd"),
+                            amount = order.Sum(entry => entry.sale.BookAmount)
+                        })
+                };
             }).ToArray();
         Send(new { envelopeCandidates = groups });
+    }
+
+    private static Dictionary<string, (decimal? Current, decimal? Next)> ReadEnvelopeInvoiceAmounts(
+        OdbcConnection connection, string schema, ReceivableSettings config, string[] codes)
+    {
+        var code = ConfiguredColumn(config.CustomerColumns, "Code");
+        var status = ConfiguredColumn(config.CustomerColumns, "Status");
+        using var command = connection.CreateCommand();
+        command.CommandTimeout = 30;
+        var filter = CustomerFilter(command, code, codes, true);
+        command.CommandText = $"SELECT {code}, TKSEI4, TKSEI5 FROM {schema}.{SqlIdentifier(config.CustomerTable)} " +
+            $"WHERE {status} = ' ' AND {filter}";
+        var result = new Dictionary<string, (decimal?, decimal?)>(StringComparer.OrdinalIgnoreCase);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            decimal? Amount(int index) => reader.IsDBNull(index) ? null : Convert.ToDecimal(reader.GetValue(index), CultureInfo.InvariantCulture);
+            if (!result.TryAdd(CellText(reader, 0).Trim(), (Amount(1), Amount(2))))
+                throw new InvalidOperationException("同じ得意先コードの有効なマスターが複数あります。");
+        }
+        return result;
     }
 }
