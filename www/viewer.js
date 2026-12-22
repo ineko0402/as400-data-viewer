@@ -2229,7 +2229,7 @@ function renderCustomerProfiles() {
   const rows = entries.flatMap(entry => {
     const { profile, code, fields, reference, name, asClosing, actualClosing, delivery } = entry;
     if (document.querySelector('#customer-destination-only').checked &&
-        !profileDestinations(profile, code).length && !fields.address?.trim()) return [];
+        !profileDestinations(profile, code).length) return [];
     if (!matches(customerClosingFilter.value, entry[closingKey]) || !matches(customerDeliveryFilter.value, delivery) ||
       ![code, name, fields.kana, fields.shortName, reference?.Name, reference?.FullName].some(value =>
         normalizeCustomerTerm(value || '').includes(query))) return [];
