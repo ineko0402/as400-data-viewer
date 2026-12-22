@@ -106,14 +106,13 @@
 </div>
 <section id="billing-workspace" aria-label="請求書業務" hidden>
   <div id="billing-tabs" class="tabs" role="tablist" aria-label="請求書業務">
-    <button type="button" role="tab" id="billing-targets-tab" aria-controls="billing-targets" aria-selected="true">請求対象</button>
+    <button type="button" role="tab" id="billing-targets-tab" aria-controls="billing-targets" aria-selected="true">締日処理</button>
     <button type="button" role="tab" id="billing-settings-tab" aria-controls="billing-settings" aria-selected="false" tabindex="-1">送付先・請求設定</button>
     <button type="button" role="tab" id="billing-import-tab" aria-controls="billing-import" aria-selected="false" tabindex="-1">取り込み・バックアップ</button>
   </div>
   <section id="billing-targets" role="tabpanel" aria-labelledby="billing-targets-tab">
     <div class="master-search-tools">
       <button type="button" id="envelope-batch-open" hidden>請求書の封筒印刷</button>
-      <button type="button" id="billing-fax-open">先行FAXの得意先を選ぶ</button>
     </div>
   </section>
   <section id="billing-settings" role="tabpanel" aria-labelledby="billing-settings-tab" hidden>
@@ -345,6 +344,7 @@
 </section>
 <section id="customer-profiles" class="billing-page" hidden aria-labelledby="customer-profiles-title">
   <h2 id="customer-profiles-title">得意先情報</h2>
+  <button type="button" id="customer-profiles-close" hidden>締日処理に戻る</button>
   <section id="customer-profile-list">
     <p id="customer-fax-instructions" hidden>得意先を選び、詳細の「先行FAX」から送付状を作ります。</p>
     <div class="master-search-tools">
@@ -365,7 +365,6 @@
         <th scope="col">AS400入金予定</th><th scope="col">実際の入金予定</th><th scope="col">支払条件</th><th scope="col">請求区分</th><th scope="col">送付方法</th>
       </tr></thead><tbody></tbody></table>
     </div>
-    <button type="button" id="customer-profiles-close">請求対象に戻る</button>
   </section>
   <form id="customer-profile-form" hidden>
     <fieldset>
@@ -466,43 +465,51 @@
   </fieldset>
 </template>
 <section id="envelope-batch" class="billing-page" hidden aria-labelledby="envelope-batch-title">
-  <h2 id="envelope-batch-title">請求書の封筒印刷</h2>
-  <ol class="envelope-steps" aria-label="印刷の進行状況">
-    <li id="envelope-step-candidates" aria-current="step">候補と送付先を選ぶ</li>
-    <li id="envelope-step-list">印刷リストを確認</li>
-    <li>プレビュー・印刷</li>
-  </ol>
+  <h2 id="envelope-batch-title">締日処理</h2>
+  <div id="closing-workflow-tabs" class="tabs" role="tablist" aria-label="締日処理の手順">
+    <button type="button" role="tab" id="closing-selection-tab" aria-controls="envelope-candidate-panel" aria-selected="true">送付先選択</button>
+    <button type="button" role="tab" id="closing-queue-tab" aria-controls="envelope-batch-queue" aria-selected="false" tabindex="-1">送付先リスト</button>
+    <button type="button" role="tab" id="closing-preview-tab" aria-controls="closing-preview-panel" aria-selected="false" tabindex="-1">プレビュー</button>
+  </div>
   <p id="envelope-batch-count" aria-live="polite"></p>
-  <section id="envelope-candidate-panel">
-    <form id="envelope-batch-form">
-      <label>締め日の参照先 <select name="source"><option value="as400">AS400の締め日</option><option value="actual">実際の締め日</option></select></label>
-      <label>締め日 <select name="closing" required></select></label>
-      <label><span><input name="includeSales" type="checkbox"> 注文・QNも確認する</span></label>
-      <div id="envelope-sales-period" hidden>
-        <label>締め月 <input name="month" type="month" min="1950-02" max="2049-12" required disabled></label>
-        <label>売上期間の開始日 <input name="start" type="date" min="1950-01-01" max="2049-12-31" required disabled></label>
-        <label>売上期間の終了日 <input name="end" type="date" min="1950-01-01" max="2049-12-31" required disabled></label>
-      </div>
-      <button type="submit">得意先候補を検索</button>
-    </form>
-    <p id="envelope-batch-status" role="status"></p>
-    <div class="ledger-editor-actions">
+  <section id="envelope-candidate-panel" role="tabpanel" aria-labelledby="closing-selection-tab">
+    <div class="master-search-tools">
+      <span>AS400の締日</span>
+      <button type="button" id="closing-previous" aria-label="前の締日">‹</button>
+      <strong id="closing-day" aria-live="polite">—</strong>
+      <button type="button" id="closing-next" aria-label="次の締日">›</button>
+      <button type="button" id="closing-search">再取得</button>
       <label>表示 <select id="envelope-candidate-filter"><option value="candidate">候補のみ</option><option value="all">全件</option></select></label>
       <label><span><input type="checkbox" id="envelope-hide-overseas" checked> 海外を非表示</span></label>
-      <button type="button" id="envelope-batch-add" disabled>一括印刷に追加</button>
-      <button type="button" id="envelope-batch-review" disabled>印刷リストを確認</button>
-      <button type="button" id="envelope-batch-close" hidden>閉じる</button>
     </div>
+    <p id="envelope-batch-status" role="status"></p>
     <div id="envelope-batch-results"></div>
   </section>
-  <section id="envelope-batch-queue" hidden>
-    <div class="ledger-editor-actions">
-      <button type="button" id="envelope-batch-back">候補に戻る</button>
-      <button type="button" id="envelope-batch-preview" disabled>全件プレビュー</button>
-    </div>
+  <section id="envelope-batch-queue" role="tabpanel" aria-labelledby="closing-queue-tab" hidden>
+    <h3>封筒の印刷リスト</h3>
     <ul id="envelope-queue-destinations"></ul>
+    <h3>FAXの送信リスト</h3>
+    <ul id="closing-fax-queue"></ul>
+  </section>
+  <section id="closing-preview-panel" role="tabpanel" aria-labelledby="closing-preview-tab" hidden>
+    <h3>封筒</h3>
+    <button type="button" id="envelope-batch-preview">全件プレビュー</button>
+    <h3>先行FAX</h3>
+    <ul id="closing-fax-preview"></ul>
   </section>
 </section>
+<dialog id="closing-orders" class="master-settings-panel" aria-labelledby="closing-orders-title">
+  <h2 id="closing-orders-title">注文・QN確認</h2>
+  <p id="closing-orders-customer"></p>
+  <form id="closing-orders-form" class="master-search-tools">
+    <label>開始日 <input name="start" type="date" min="1950-01-01" max="2049-12-31" required></label>
+    <label>終了日 <input name="end" type="date" min="1950-01-01" max="2049-12-31" required></label>
+    <button type="submit">検索</button>
+    <button type="button" id="closing-orders-close">閉じる</button>
+  </form>
+  <p id="closing-orders-status" role="status"></p>
+  <div id="closing-orders-results"></div>
+</dialog>
 <section id="envelope-preview" class="billing-page" hidden aria-labelledby="envelope-title">
   <h2 id="envelope-title">長3封筒プレビュー</h2>
   <p id="envelope-batch-step-preview" aria-current="step" hidden></p>

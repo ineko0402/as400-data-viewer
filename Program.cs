@@ -81,7 +81,7 @@ internal sealed partial class Viewer : Form
             using var message = JsonDocument.Parse(e.WebMessageAsJson);
             var request = message.RootElement;
             action = request.GetProperty("action").GetString();
-            if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "supplier-suggestions" or "forget-sign-in" or "supplier-code-save" or "supplier-print-save" or "master-print-layout-save" or "master-columns-load" or "master-columns-save" or "billing-references-refresh" or "customer-profiles" or "customer-profile-save" or "address-book-preview" or "address-book-saved" or "address-book-add-new" or "excel-migration-preview" or "excel-migration-save" or "address-book-edit" or "address-book-register" or "customer-backup" or "environment-export" or "environment-import" or "envelope-print" or "envelope-closing-days" or "envelope-candidates" or "fax-pick" or "fax-preview" or "fax-save" or "fax-clear")) a4LandscapeReport = false;
+            if (action is not ("csv" or "pdf" or "print" or "ledger-excel" or "customer-suggestions" or "supplier-suggestions" or "forget-sign-in" or "supplier-code-save" or "supplier-print-save" or "master-print-layout-save" or "master-columns-load" or "master-columns-save" or "billing-references-refresh" or "customer-profiles" or "customer-profile-save" or "address-book-preview" or "address-book-saved" or "address-book-add-new" or "excel-migration-preview" or "excel-migration-save" or "address-book-edit" or "address-book-register" or "customer-backup" or "environment-export" or "environment-import" or "envelope-print" or "envelope-closing-days" or "envelope-candidates" or "invoice-orders" or "fax-pick" or "fax-preview" or "fax-save" or "fax-clear")) a4LandscapeReport = false;
             if (offlineArchiveMode && await TrySearchStartupArchiveAsync(action, request)) return;
             switch (action)
             {
@@ -237,8 +237,12 @@ internal sealed partial class Viewer : Form
                     Send(new { done = true });
                     break;
                 case "envelope-closing-days":
-                    if (customerReferences.Count == 0) await RefreshBillingReferencesAsync();
+                    if (customerReferences.Count == 0 || request.TryGetProperty("refresh", out var refresh) && refresh.ValueKind == JsonValueKind.True)
+                        await RefreshBillingReferencesAsync();
                     ShowEnvelopeClosingDays();
+                    break;
+                case "invoice-orders":
+                    await ShowInvoiceOrdersAsync(request);
                     break;
                 case "envelope-candidates":
                     await ShowEnvelopeCandidatesAsync(request);
@@ -460,7 +464,10 @@ internal sealed partial class Viewer : Form
     }
 
     private sealed record DatabaseSettings(string? Dsn, string? Schema, string? Table,
-        Dictionary<string, string>? Columns, ReceivableSettings? Receivables, MasterSettings? Masters, string? PurchaseOrderTable, string? PayableTable);
+        Dictionary<string, string>? Columns, ReceivableSettings? Receivables, MasterSettings? Masters, string? PurchaseOrderTable, string? PayableTable)
+    {
+        public Dictionary<string, string>? InvoiceGroups { get; init; }
+    }
 
     private static string SqlIdentifier(string? name)
     {

@@ -1651,6 +1651,7 @@ host.addEventListener('message', ({ data }) => {
     if (data.environmentImported) {
       envelopeClosingDays = null;
       queuedDestinations.clear();
+      queuedFaxDestinations.clear();
       clearEnvelopeBatchResults();
       partySuggestions.customer = undefined;
       partySuggestions.supplier = undefined;
@@ -2426,15 +2427,26 @@ function receiveCustomerProfiles(data) {
   if (data.profileInvoiceDestinations) profileInvoiceDestinations = data.profileInvoiceDestinations;
   customerReferences = data.customerReferences;
   showCustomerProfileList(data.customerProfileSaved ? '得意先情報を保存しました。' : '');
-  customerProfileQuery.focus();
+  if (closingProfileCode && !data.customerProfileSaved) {
+    customerProfileQuery.value = closingProfileCode;
+    renderCustomerProfiles();
+    const found = [...customerProfileResults.querySelectorAll('button')].find(button =>
+      button.textContent.startsWith(closingProfileCode + ' / '));
+    if (found) {
+      const match = customerProfiles.find(profile => profile.Code === closingProfileCode);
+      editCustomerProfile(match ?? { Code: closingProfileCode, Fields: {} });
+    }
+  } else customerProfileQuery.focus();
 }
 
-function openCustomerProfiles(forFax = false) {
+let closingProfileCode = '';
+function openCustomerProfiles(forFax = false, registrationCode = '') {
+  closingProfileCode = registrationCode;
   document.querySelector('#customer-fax-instructions').hidden = !forFax;
-  document.querySelector('#customer-profiles-close').hidden = !forFax;
+  document.querySelector('#customer-profiles-close').hidden = !forFax && !registrationCode;
   document.querySelector('#customer-destination-filter').hidden = forFax;
   document.querySelector('#customer-destination-register').hidden = forFax;
-  document.querySelector('#customer-destination-only').checked = !forFax;
+  document.querySelector('#customer-destination-only').checked = !forFax && !registrationCode;
   customerProfileQuery.value = '';
   customerClosingFilter.value = '';
   customerDeliveryFilter.value = '';
@@ -2447,7 +2459,6 @@ function openCustomerProfiles(forFax = false) {
   host.postMessage({ action: 'customer-profiles' });
 }
 customerProfilesOpen.addEventListener('click', () => openCustomerProfiles());
-document.querySelector('#billing-fax-open').addEventListener('click', () => openCustomerProfiles(true));
 customerMasterRefresh.addEventListener('click', () => search({ action: 'customer-master' }));
 customerProfileQuery.addEventListener('input', renderCustomerProfiles);
 const destinationOnly = document.querySelector('#customer-destination-only');
@@ -2472,7 +2483,11 @@ document.querySelector('#customer-profile-back').addEventListener('click', () =>
   const row = [...customerProfileResults.querySelectorAll('button')].find(button => button.dataset.profileKey === key);
   (row ?? customerProfileQuery).focus();
 });
-document.querySelector('#customer-profiles-close').addEventListener('click', () => closeBillingPage(customerProfilesDialog));
+document.querySelector('#customer-profiles-close').addEventListener('click', () => {
+  closeBillingPage(customerProfilesDialog);
+  if (closingProfileCode && !envelopeBatchDialog.hidden) searchClosingCandidates();
+  closingProfileCode = '';
+});
 customerProfilesDialog.addEventListener('cancel', event => {
   if (busyNow) event.preventDefault();
 });

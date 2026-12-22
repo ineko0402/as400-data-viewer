@@ -1,173 +1,225 @@
 const envelopeBatchDialog = document.querySelector('#envelope-batch');
-const envelopeBatchForm = document.querySelector('#envelope-batch-form');
 const envelopeBatchStatus = document.querySelector('#envelope-batch-status');
 const envelopeBatchResults = document.querySelector('#envelope-batch-results');
 const envelopeBatchPreview = document.querySelector('#envelope-batch-preview');
-let envelopeBatchPending = false;
-let envelopeClosingDays = null;
-const envelopeBatchAdd = document.querySelector('#envelope-batch-add');
-const envelopeBatchReview = document.querySelector('#envelope-batch-review');
 const envelopeCandidateFilter = document.querySelector('#envelope-candidate-filter');
 const envelopeHideOverseas = document.querySelector('#envelope-hide-overseas');
-const envelopeQueuePanel = document.querySelector('#envelope-batch-queue');
-const envelopeCandidatePanel = document.querySelector('#envelope-candidate-panel');
-const selectedDestinations = new Map();
+const closingTabs = document.querySelector('#closing-workflow-tabs');
+const closingOrders = document.querySelector('#closing-orders');
+const closingOrdersForm = document.querySelector('#closing-orders-form');
+const closingOrdersStatus = document.querySelector('#closing-orders-status');
+const closingOrdersResults = document.querySelector('#closing-orders-results');
 const queuedDestinations = new Map();
+const queuedFaxDestinations = new Map();
+const closingStorageKey = 'invoice-closing-day';
+let envelopeBatchPending = '';
+let envelopeClosingDays = null;
+let closingDay = '';
+let closingOrderCode = '';
 let envelopeCandidates = [];
-let hasEnvelopeSearch = false;
 
-function updateEnvelopeBatchPeriod() {
-  const { month, closing, start, end } = envelopeBatchForm.elements;
-  if (!month.value || !closing.value) return;
-  const [year, currentMonth] = month.value.split('-').map(Number);
-  const day = Number(closing.value);
-  const close = (monthNumber) => new Date(year, monthNumber - 1,
-    Math.min(day, new Date(year, monthNumber, 0).getDate()));
-  const first = close(currentMonth - 1);
-  first.setDate(first.getDate() + 1);
-  const iso = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()]
-    .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0')).join('-');
-  start.value = iso(first);
-  end.value = iso(close(currentMonth));
+function closingButton(label, action) {
+  const button = previewText('button', label);
+  button.type = 'button';
+  button.addEventListener('click', () => { if (!busyNow) action(); });
+  return button;
+}
+
+function closingTable(headers) {
+  const table = document.createElement('table');
+  const header = table.createTHead().insertRow();
+  for (const label of headers) {
+    const cell = previewText('th', label);
+    cell.scope = 'col';
+    header.append(cell);
+  }
+  table.createTBody();
+  return table;
 }
 
 function clearEnvelopeBatchResults() {
-  selectedDestinations.clear();
   envelopeCandidates = [];
-  hasEnvelopeSearch = false;
   envelopeBatchResults.replaceChildren();
   envelopeBatchStatus.textContent = '';
   refreshEnvelopeBatchSelection();
 }
 
-function updateEnvelopeClosingDays() {
-  const { source, closing } = envelopeBatchForm.elements;
-  const choices = envelopeClosingDays?.[source.value] ?? [];
-  const prior = closing.value;
-  closing.replaceChildren(new Option('締め日を選択', ''), ...choices.map(day =>
-    new Option(day === '31' ? '月末' : day + '日', day)));
-  if (choices.includes(prior)) closing.value = prior;
-  updateEnvelopeBatchPeriod();
-}
-
-function refreshEnvelopeBatchSelection() {
-  envelopeBatchAdd.disabled = selectedDestinations.size === 0 || busyNow;
-  envelopeBatchReview.disabled = queuedDestinations.size === 0 || busyNow;
-  envelopeBatchPreview.disabled = queuedDestinations.size === 0 || busyNow;
-  document.querySelector('#envelope-batch-count').textContent = `印刷リスト：${queuedDestinations.size}通`;
-}
-
-function showEnvelopeQueue(show) {
-  envelopeCandidatePanel.hidden = show;
-  envelopeQueuePanel.hidden = !show;
-  document.querySelector('#envelope-step-candidates').toggleAttribute('aria-current', !show);
-  document.querySelector('#envelope-step-list').toggleAttribute('aria-current', show);
-  document.querySelector(show ? '#envelope-step-list' : '#envelope-step-candidates').setAttribute('aria-current', 'step');
-  if (show) {
-    const list = document.querySelector('#envelope-queue-destinations');
-    list.replaceChildren(...[...queuedDestinations].map(([id, { item, number, company }]) => {
-      const row = previewText('li', [number, company, item.Label, item.Address1].filter(Boolean).join(' ／ '));
-      const remove = previewText('button', '取り消す');
-      remove.type = 'button';
-      remove.setAttribute('aria-label', `${number} を印刷リストから取り消す`);
-      remove.addEventListener('click', () => {
-        queuedDestinations.delete(id);
-        showEnvelopeQueue(true);
-      });
-      row.append(' ', remove);
-      return row;
-    }));
-    if (!list.children.length) list.append(previewText('li', '印刷リストは空です。'));
-  }
-  refreshEnvelopeBatchSelection();
-}
-
-function renderEnvelopeCandidates() {
-  envelopeBatchResults.replaceChildren();
-  const groups = envelopeCandidates.filter(group =>
-    (!envelopeHideOverseas.checked || !group.overseas) && (envelopeCandidateFilter.value === 'all' || group.candidate));
-  const visibleDestinations = new Set(groups.flatMap(group => group.destinations.map(({ item }) => item.DestinationUuid)));
-  for (const id of selectedDestinations.keys()) {
-    if (!visibleDestinations.has(id)) selectedDestinations.delete(id);
-  }
-  refreshEnvelopeBatchSelection();
-  if (!hasEnvelopeSearch) return;
-  const fragment = document.createDocumentFragment();
-  for (const { customer, destinations, orders, candidate, currentAmount, nextAmount } of groups) {
-    const section = document.createElement('section');
-    const title = [customer.Code, customer.Name, customer.BillingCategory,
-      customer.Delivery || '送付方法未設定'].filter(Boolean).join(' ／ ');
-    section.append(previewText('h3', title));
-    const amount = value => value == null ? '—' : integerFormat.format(value) + '円';
-    section.append(previewText('p', `次回請求高 ${amount(nextAmount)} ／ 今回請求高 ${amount(currentAmount)} ／ ${candidate ? '候補：' + candidate : '候補外'}`));
-    if (destinations.length) {
-      const choices = document.createElement('fieldset');
-      choices.append(previewText('legend', '今回の送付先'));
-      for (const destination of destinations) {
-        const { item, number, company } = destination;
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        const id = item.DestinationUuid;
-        checkbox.checked = selectedDestinations.has(id);
-        checkbox.addEventListener('change', () => {
-          if (checkbox.checked) selectedDestinations.set(id, destination);
-          else selectedDestinations.delete(id);
-          refreshEnvelopeBatchSelection();
-        });
-        const label = document.createElement('label');
-        label.append(checkbox, previewText('span', [number, company, item.Label, item.Address1].filter(Boolean).join(' ／ ')));
-        choices.append(label);
-
-      }
-      section.append(choices);
-    } else section.append(previewText('p', '請求書送付先が登録されていません。'));
-    const details = document.createElement('details');
-    details.append(previewText('summary', `注文・QNを確認（${orders.length}件）`));
-    const table = document.createElement('table');
-    const header = table.createTHead().insertRow();
-    for (const label of ['注文番号', 'QN', '売上日', '明細数', '売上金額']) {
-      const cell = previewText('th', label);
-      cell.scope = 'col';
-      header.append(cell);
-    }
-    const body = table.createTBody();
-    for (const order of orders) {
-      const row = makeRow('td', [order.order || '—', order.qns || '—',
-        order.start === order.end ? order.start : order.start + ' ～ ' + order.end,
-        String(order.count), integerFormat.format(order.amount)]);
-      body.append(row);
-    }
-    details.append(table);
-    if (envelopeBatchForm.elements.includeSales.checked) section.append(details);
-    fragment.append(section);
-  }
-  envelopeBatchResults.append(fragment);
-  envelopeBatchStatus.textContent = groups.length
-    ? `得意先 ${groups.length}件。得意先ごとに郵送する送付先を選んでください。`
-    : '該当する得意先がありません。表示条件を変更して確認できます。';
-}
-
 function requestEnvelopeBatch(action, fields = {}) {
-  envelopeBatchPending = true;
+  envelopeBatchPending = action;
   setBusy(true);
-  envelopeBatchStatus.textContent = '読み込み中…';
+  (action === 'invoice-orders' ? closingOrdersStatus : envelopeBatchStatus).textContent = '読み込み中…';
   host.postMessage({ action, ...fields });
 }
 
+function searchClosingCandidates(refresh = false) {
+  if (busyNow) return;
+  clearEnvelopeBatchResults();
+  if (!envelopeClosingDays) {
+    requestEnvelopeBatch('envelope-closing-days', { refresh });
+    return;
+  }
+  if (!closingDay) {
+    envelopeBatchStatus.textContent = 'AS400の得意先情報に締日が見つかりませんでした。';
+    return;
+  }
+  requestEnvelopeBatch('envelope-candidates', { closing: closingDay });
+}
+
+function setClosingDay(day) {
+  closingDay = day;
+  document.querySelector('#closing-day').textContent = day === '31' ? '月末' : day ? day + '日' : '—';
+  if (day) {
+    try { localStorage.setItem(closingStorageKey, day); } catch { /* Storage may be unavailable. */ }
+  }
+  searchClosingCandidates();
+}
+
+function stepClosingDay(step) {
+  const choices = envelopeClosingDays?.as400 ?? [];
+  if (!choices.length) return;
+  const index = choices.indexOf(closingDay);
+  setClosingDay(choices[(index + step + choices.length) % choices.length]);
+}
+
+function refreshEnvelopeBatchSelection() {
+  const choices = envelopeClosingDays?.as400 ?? [];
+  for (const id of ['closing-previous', 'closing-next'])
+    document.getElementById(id).disabled = busyNow || choices.length < 2;
+  envelopeBatchPreview.disabled = busyNow || !queuedDestinations.size;
+  document.querySelector('#envelope-batch-count').textContent =
+    `封筒 ${queuedDestinations.size}件 ／ FAX ${queuedFaxDestinations.size}件`;
+}
+
+function openClosingOrders(customer, groupKey) {
+  closingOrderCode = customer.Code;
+  document.querySelector('#closing-orders-customer').textContent =
+    [customer.Code, customer.Name, groupKey ? 'まとめ請求 ' + groupKey.trim() : ''].filter(Boolean).join(' ／ ');
+  const today = new Date();
+  const day = Number(closingDay);
+  const previous = new Date(today.getFullYear(), today.getMonth() - 1,
+    Math.min(day, new Date(today.getFullYear(), today.getMonth(), 0).getDate()));
+  previous.setDate(previous.getDate() + 1);
+  const end = new Date(today.getFullYear(), today.getMonth(),
+    Math.min(day, new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate()));
+  closingOrdersForm.elements.start.value = dateText(previous);
+  closingOrdersForm.elements.end.value = dateText(end);
+  updatePeriodMinimum(closingOrdersForm);
+  closingOrdersResults.replaceChildren();
+  closingOrdersStatus.textContent = '';
+  closingOrders.showModal();
+}
+
+function renderClosingOrders(result) {
+  const table = closingTable(['得意先コード', '注文番号', 'QN', '売上日', '売上金額（円）']);
+  const body = table.tBodies[0];
+  for (const line of result.rows)
+    body.append(makeRow('td', [line.code, line.order, line.qn, line.date, integerFormat.format(line.amount)]));
+  if (!body.rows.length) {
+    const row = makeRow('td', ['該当する売上明細がありません。']);
+    row.cells[0].colSpan = 5;
+    body.append(row);
+  }
+  closingOrdersResults.replaceChildren(table);
+  closingOrdersStatus.textContent = `${result.rows.length}件 ／ 対象：${result.codes.join('、')}`;
+}
+
+function renderEnvelopeCandidates() {
+  const groups = envelopeCandidates.filter(group =>
+    (!envelopeHideOverseas.checked || !group.overseas) && (envelopeCandidateFilter.value === 'all' || group.candidate));
+  const table = closingTable(['得意先', '次回請求高', '今回請求高', '送付先', '注文・QN', '操作']);
+  const body = table.tBodies[0];
+  const amount = value => value == null ? '—' : integerFormat.format(value) + '円';
+
+  for (const { customer, destinations, groupKey, candidate, currentAmount, nextAmount } of groups) {
+    const choices = [
+      ...destinations.map(destination => ({
+        key: destination.item.DestinationUuid, queue: queuedDestinations, label: '封筒',
+        text: [destination.number, destination.item.Label || destination.item.CompanyName,
+          destination.item.Address1].filter(Boolean).join(' ／ '),
+        destination
+      })),
+      ...(customer.FaxDestinations ?? []).map(destination => ({
+        key: JSON.stringify([customer.Code, destination.Label, destination.Number, faxDestinationName(destination)]),
+        queue: queuedFaxDestinations, label: 'FAX',
+        text: [destination.Label, destination.Number].filter(Boolean).join(' ／ '),
+        destination: { customer, destination }
+      }))
+    ];
+    const title = [customer.Code, customer.Name, candidate, groupKey ? 'まとめ請求 ' + groupKey.trim() : '',
+      customer.Delivery].filter(Boolean).join(' ／ ');
+    for (const [index, choice] of (choices.length ? choices : [null]).entries()) {
+      const row = makeRow('td', [index === 0 ? title : '', index === 0 ? amount(nextAmount) : '',
+        index === 0 ? amount(currentAmount) : '', choice?.text ?? '送付先未登録', '', '']);
+      if (index === 0) row.cells[4].append(closingButton('QN確認', () => openClosingOrders(customer, groupKey)));
+      if (!choice) row.cells[5].append(closingButton('登録する', () => openCustomerProfiles(false, customer.Code)));
+      else {
+        const added = choice.queue.has(choice.key);
+        const button = closingButton(added ? '追加済み' : choice.label, () => {
+          choice.queue.set(choice.key, choice.destination);
+          button.textContent = '追加済み';
+          button.disabled = true;
+          refreshEnvelopeBatchSelection();
+        });
+        button.disabled = added;
+        row.cells[5].append(button);
+      }
+      body.append(row);
+    }
+  }
+  if (!body.rows.length) {
+    const row = makeRow('td', ['該当する得意先がありません。']);
+    row.cells[0].colSpan = 6;
+    body.append(row);
+  }
+  envelopeBatchResults.replaceChildren(table);
+  envelopeBatchStatus.textContent = `得意先 ${groups.length}件`;
+}
+
+function renderClosingLists() {
+  const render = (id, entries, makeEntry) => {
+    const list = document.getElementById(id);
+    list.replaceChildren(...[...entries].map(makeEntry));
+    if (!list.children.length) list.append(previewText('li', '追加された送付先はありません。'));
+  };
+  const removable = (queue, key, text) => {
+    const item = previewText('li', text + ' ');
+    item.append(closingButton('取り消す', () => {
+      queue.delete(key);
+      renderClosingLists();
+      refreshEnvelopeBatchSelection();
+    }));
+    return item;
+  };
+  render('envelope-queue-destinations', queuedDestinations, ([key, { item, number, company }]) =>
+    removable(queuedDestinations, key, [number, company, item.Label, item.Address1].filter(Boolean).join(' ／ ')));
+  const faxLabel = ({ customer, destination }) =>
+    [customer.Code, customer.Name, destination.Label, destination.Number].filter(Boolean).join(' ／ ');
+  render('closing-fax-queue', queuedFaxDestinations, ([key, value]) => removable(queuedFaxDestinations, key, faxLabel(value)));
+  render('closing-fax-preview', queuedFaxDestinations, ([, value]) => {
+    const item = document.createElement('li');
+    item.append(closingButton(faxLabel(value), () => openFaxPreparation(value.destination)));
+    return item;
+  });
+}
+
 function handleEnvelopeBatchResponse(data) {
-  if (!envelopeBatchPending || (!data.envelopeClosingDays && !data.envelopeCandidates && !data.error)) return false;
-  envelopeBatchPending = false;
+  if (!envelopeBatchPending || (!data.envelopeClosingDays && !data.envelopeCandidates && !data.invoiceOrders && !data.error))
+    return false;
+  const action = envelopeBatchPending;
+  envelopeBatchPending = '';
   setBusy(false);
-  if (data.error) envelopeBatchStatus.textContent = data.error;
-  else if (data.envelopeClosingDays) {
+  if (data.error) {
+    (action === 'invoice-orders' ? closingOrdersStatus : envelopeBatchStatus).textContent = data.error;
+  } else if (data.envelopeClosingDays) {
     envelopeClosingDays = data.envelopeClosingDays;
-    updateEnvelopeClosingDays();
-    envelopeBatchStatus.textContent = envelopeClosingDays.as400.length
-      ? '締め日を選んで検索してください。'
-      : 'AS400の得意先情報に締め日が見つかりませんでした。';
+    let saved = closingDay;
+    try { saved ||= localStorage.getItem(closingStorageKey); } catch { /* Storage may be unavailable. */ }
+    const choices = envelopeClosingDays.as400;
+    setClosingDay(choices.includes(saved) ? saved : choices[0] ?? '');
+  } else if (data.invoiceOrders) {
+    renderClosingOrders(data.invoiceOrders);
   } else {
     envelopeCandidates = data.envelopeCandidates;
-    hasEnvelopeSearch = true;
     renderEnvelopeCandidates();
   }
   refreshEnvelopeBatchSelection();
@@ -176,44 +228,40 @@ function handleEnvelopeBatchResponse(data) {
 
 document.querySelector('#envelope-batch-open').addEventListener('click', () => {
   openBillingPage(envelopeBatchDialog);
-  if (envelopeClosingDays) return;
-  clearEnvelopeBatchResults();
-  const today = new Date();
-  envelopeBatchForm.elements.month.value = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
-  showEnvelopeQueue(false);
-  requestEnvelopeBatch('envelope-closing-days');
+  if (!envelopeClosingDays) searchClosingCandidates();
+  refreshEnvelopeBatchSelection();
 });
-envelopeBatchForm.elements.source.addEventListener('change', updateEnvelopeClosingDays);
-for (const name of ['closing', 'month']) envelopeBatchForm.elements[name].addEventListener('change', updateEnvelopeBatchPeriod);
-envelopeBatchForm.elements.includeSales.addEventListener('change', event => {
-  const period = document.querySelector('#envelope-sales-period');
-  period.hidden = !event.target.checked;
-  for (const input of period.querySelectorAll('input')) input.disabled = period.hidden;
-  if (!period.hidden) updateEnvelopeBatchPeriod();
+document.querySelector('#closing-previous').addEventListener('click', () => stepClosingDay(-1));
+document.querySelector('#closing-next').addEventListener('click', () => stepClosingDay(1));
+document.querySelector('#closing-search').addEventListener('click', () => {
+  envelopeClosingDays = null;
+  searchClosingCandidates(true);
 });
-envelopeBatchForm.addEventListener('change', clearEnvelopeBatchResults);
-envelopeCandidateFilter.addEventListener('change', renderEnvelopeCandidates);
-envelopeHideOverseas.addEventListener('change', renderEnvelopeCandidates);
-envelopeBatchForm.addEventListener('submit', event => {
+for (const control of [envelopeCandidateFilter, envelopeHideOverseas])
+  control.addEventListener('change', () => { if (!envelopeBatchPending) renderEnvelopeCandidates(); });
+for (const tab of closingTabs.querySelectorAll('[role=tab]')) {
+  tab.addEventListener('click', () => {
+    for (const item of closingTabs.querySelectorAll('[role=tab]')) {
+      const active = item === tab;
+      item.setAttribute('aria-selected', String(active));
+      item.tabIndex = active ? 0 : -1;
+      document.getElementById(item.getAttribute('aria-controls')).hidden = !active;
+    }
+    renderClosingLists();
+    refreshEnvelopeBatchSelection();
+  });
+}
+bindTabKeys(closingTabs);
+closingOrdersForm.elements.start.addEventListener('input', () => updatePeriodMinimum(closingOrdersForm));
+closingOrdersForm.addEventListener('submit', event => {
   event.preventDefault();
   if (busyNow) return;
-  clearEnvelopeBatchResults();
-  requestEnvelopeBatch('envelope-candidates', Object.fromEntries(new FormData(envelopeBatchForm)));
+  closingOrdersResults.replaceChildren();
+  requestEnvelopeBatch('invoice-orders', { code: closingOrderCode, ...Object.fromEntries(new FormData(closingOrdersForm)) });
 });
-envelopeBatchAdd.addEventListener('click', () => {
-  if (busyNow || !selectedDestinations.size) return;
-  for (const [id, destination] of selectedDestinations) queuedDestinations.set(id, destination);
-  selectedDestinations.clear();
-  renderEnvelopeCandidates();
-  showEnvelopeQueue(true);
-});
-envelopeBatchReview.addEventListener('click', () => { if (!busyNow) showEnvelopeQueue(true); });
-document.querySelector('#envelope-batch-back').addEventListener('click', () => showEnvelopeQueue(false));
+document.querySelector('#closing-orders-close').addEventListener('click', () => closingOrders.close());
+closingOrders.addEventListener('cancel', event => { if (envelopeBatchPending) event.preventDefault(); });
 envelopeBatchPreview.addEventListener('click', () => {
-  if (!busyNow && queuedDestinations.size) {
-    openEnvelopeBatchPreview([...queuedDestinations.values()], true);
-  }
+  if (!busyNow && queuedDestinations.size) openEnvelopeBatchPreview([...queuedDestinations.values()], true);
 });
 document.querySelector('#envelope-preview').addEventListener('close', refreshEnvelopeBatchSelection);
-document.querySelector('#envelope-batch-close').addEventListener('click', () => closeBillingPage(envelopeBatchDialog));
-envelopeBatchDialog.addEventListener('cancel', event => { if (envelopeBatchPending) event.preventDefault(); });

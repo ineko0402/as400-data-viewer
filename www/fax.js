@@ -101,7 +101,7 @@ function fillFaxDestination() {
 
 faxDestinationSelect.addEventListener('change', fillFaxDestination);
 
-document.querySelector('#customer-fax-open').addEventListener('click', () => {
+function openFaxPreparation(queuedDestination = null) {
   if (busyNow) return;
   faxForm.reset();
   faxPageCount = 0;
@@ -110,7 +110,7 @@ document.querySelector('#customer-fax-open').addEventListener('click', () => {
   faxStatus.removeAttribute('data-error');
   faxFile.textContent = '原稿未選択';
   const profile = customerProfileForm.elements;
-  faxDestinations = activeCustomerProfile?.FaxDestinations ?? [];
+  faxDestinations = queuedDestination ? [queuedDestination] : activeCustomerProfile?.FaxDestinations ?? [];
   faxDestinationChoice.hidden = faxDestinations.length === 0;
   faxDestinationSelect.required = faxDestinations.length > 0;
   faxDestinationSelect.replaceChildren(new Option('送付先を選択', ''),
@@ -131,7 +131,8 @@ document.querySelector('#customer-fax-open').addEventListener('click', () => {
   openBillingPage(faxDialog);
   updateFaxCover();
   faxControls();
-});
+}
+document.querySelector('#customer-fax-open').addEventListener('click', () => openFaxPreparation());
 faxForm.addEventListener('input', () => {
   faxConfirmed = false;
   updateFaxCover();

@@ -31,7 +31,7 @@ flowchart LR
 | 請求書業務の得意先情報・請求条件一覧 | `customer-profiles`、`customer-profile-save`、`billing-references-refresh` | [得意先情報](../Customers/CustomerProfiles.cs) | `customer-profiles.json`、AS400の参照値 |
 | 送付先住所録の取込・編集 | `address-book-preview`、`address-book-add-new`、`address-book-edit`、`address-book-register` | [住所録の操作](../Customers/AddressBookPreview.cs)、[JSONの検証](../Customers/AddressBookImport.cs)、[差分判定](../Customers/AddressBookMerge.cs) | 住所録JSON v2、`invoice-address-book.json` |
 | Excel移行の確認・保存 | `excel-migration-preview`、`excel-migration-save` | [Excel移行プレビュー](../Customers/ExcelMigrationPreview.cs)、[保存処理](../Customers/ExcelMigrationSave.cs) | Excel移行JSON v1、`customer-profiles.json` |
-| 長3封筒のプレビュー・印刷 | `envelope-closing-days`、`envelope-candidates`、`envelope-print` | [締め日と売上候補](../Customers/InvoiceEnvelopeCandidates.cs)、[封筒プレビュー](../www/envelope.js)、[印刷画面の起動](../Program.cs) | AS400の今回・次回請求高、締め日、確認用の売上明細、請求書送付先、WebView2の印刷設定 |
+| 長3封筒のプレビュー・印刷 | `envelope-closing-days`、`envelope-candidates`、`invoice-orders`、`envelope-print` | [締め日と売上候補](../Customers/InvoiceEnvelopeCandidates.cs)、[封筒プレビュー](../www/envelope.js)、[印刷画面の起動](../Program.cs) | AS400の今回・次回請求高、締め日、確認用の売上明細、請求書送付先、WebView2の印刷設定 |
 | 請求書の先行FAX用PDF | `fax-pick`、`fax-preview`、`fax-save` | [FAX送付状の画面](../www/fax.js)、[PDF結合と保存](../Customers/InvoiceFaxPdf.cs) | 得意先情報の複数FAX送付先（`FaxDestinations`）、選んだスキャンPDF、出力先PDF |
 | 得意先・送付先のバックアップ | `customer-backup` | [ZIP出力](../Customers/CustomerDataBackup.cs) | 得意先情報と送付先住所録、出力先ZIP |
 | 未入金台帳・インボイス登録・消込 | `ledger-load`、`ledger-save`、`invoice-register`、`ledger-settle` | [台帳](../Ledger/Ledger.cs)、[インボイス登録](../Ledger/InvoiceRegistration.cs)、[入金消込](../Ledger/LedgerPayments.cs) | 売上明細の参照、`receivables-ledger.json` |
@@ -80,3 +80,5 @@ AS400の登録値とExcel由来の支払条件が異なるときは、詳細で�
 - ボタン名や作業順を変えたときは [操作ガイド](user-guide.md) と、該当する個別ガイドを同じPRで更新します。
 - 項目の出典、保存先、取込の優先順位を変えたときは、この設計図と取込・復元の手順を同じPRで更新します。画面の共通ルールは [画面設計ガイド](ui-design.md) に置きます。
 - 画面の入口は [README](../README.md) からたどれるようにします。サンプルに使う会社名・住所・メールは架空データにします。
+
+締日処理の「QN確認」は、確認済みのまとめ請求先だけ `InvoiceGroups` によって `SRX1800` のキーと結びます。初期値は A0 → `TKA ` です。取得したメンバーコードと請求先コードを売上照会に渡します。最後に選んだAS400締日はWebView2のローカル設定に保存します。
