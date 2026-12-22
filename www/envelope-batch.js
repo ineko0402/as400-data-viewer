@@ -40,10 +40,8 @@ function updateEnvelopeClosingDays() {
 }
 
 function selectedBatchDestinations() {
-  return [...new Map(envelopeSelections.flatMap(({ select, destinations }) => {
-    const entry = destinations[Number(select.value) - 1];
-    return entry ? [[entry.item.DestinationUuid, entry]] : [];
-  })).values()];
+  return [...new Map(envelopeSelections.filter(({ checkbox }) => checkbox.checked)
+    .map(({ destination }) => [destination.item.DestinationUuid, destination])).values()];
 }
 
 function refreshEnvelopeBatchSelection() {
@@ -56,13 +54,30 @@ function renderEnvelopeCandidates(groups) {
   clearEnvelopeBatchResults();
   const fragment = document.createDocumentFragment();
   for (const { customer, destinations, orders } of groups) {
+    const section = document.createElement('section');
+    const title = [customer.Code, customer.Name, customer.BillingCategory,
+      customer.Delivery || '送付方法未設定'].filter(Boolean).join(' ／ ');
+    section.append(previewText('h3', title));
+    if (destinations.length) {
+      const choices = document.createElement('fieldset');
+      choices.append(previewText('legend', '今回の送付先'));
+      for (const destination of destinations) {
+        const { item, number, company } = destination;
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.addEventListener('change', refreshEnvelopeBatchSelection);
+        const label = document.createElement('label');
+        label.append(checkbox, previewText('span', [number, company, item.Label, item.Address1].filter(Boolean).join(' ／ ')));
+        choices.append(label);
+        envelopeSelections.push({ checkbox, destination });
+      }
+      section.append(choices);
+    } else section.append(previewText('p', '請求書送付先が登録されていません。'));
     const details = document.createElement('details');
-    details.append(previewText('summary', [customer.Code, customer.Name, `${orders.length}件`,
-      customer.BillingCategory, customer.Delivery || '送付方法未設定'].filter(Boolean).join(' ／ ')));
-    if (!destinations.length) details.append(previewText('p', '請求書送付先が登録されていません。'));
+    details.append(previewText('summary', `注文・QNを確認（${orders.length}件）`));
     const table = document.createElement('table');
     const header = table.createTHead().insertRow();
-    for (const label of ['注文番号', 'QN', '売上日', '明細数', '売上金額', '今回の送付先']) {
+    for (const label of ['注文番号', 'QN', '売上日', '明細数', '売上金額']) {
       const cell = previewText('th', label);
       cell.scope = 'col';
       header.append(cell);
@@ -71,23 +86,16 @@ function renderEnvelopeCandidates(groups) {
     for (const order of orders) {
       const row = makeRow('td', [order.order || '—', order.qns || '—',
         order.start === order.end ? order.start : order.start + ' ～ ' + order.end,
-        String(order.count), integerFormat.format(order.amount), '']);
-      const select = document.createElement('select');
-      select.setAttribute('aria-label', `${customer.Code} ${order.order || order.qns || order.start} の送付先`);
-      select.append(new Option('印刷しない', ''), ...destinations.map(({ item, number, company }, index) =>
-        new Option([number, company, item.Label, item.Address1].filter(Boolean).join(' ／ '), String(index + 1))));
-      select.disabled = !destinations.length;
-      select.addEventListener('change', refreshEnvelopeBatchSelection);
-      row.cells[5].append(select);
+        String(order.count), integerFormat.format(order.amount)]);
       body.append(row);
-      envelopeSelections.push({ select, destinations });
     }
     details.append(table);
-    fragment.append(details);
+    section.append(details);
+    fragment.append(section);
   }
   envelopeBatchResults.append(fragment);
   envelopeBatchStatus.textContent = groups.length
-    ? `得意先 ${groups.length}件 ／ 注文 ${envelopeSelections.length}件。郵送する注文の送付先を選んでください。`
+    ? `得意先 ${groups.length}件。得意先ごとに郵送する送付先を選んでください。`
     : '該当する売上はありません。';
 }
 
