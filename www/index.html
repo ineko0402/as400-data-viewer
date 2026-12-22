@@ -118,6 +118,7 @@
   <section id="billing-settings" role="tabpanel" aria-labelledby="billing-settings-tab" hidden>
     <div class="master-search-tools">
       <button type="button" id="customer-profiles-open" hidden>得意先情報</button>
+      <button type="button" id="kana-print-open">得意先名一覧（五十音順）</button>
       <button type="button" id="billing-reference-refresh">AS400の得意先情報を更新</button>
     </div>
     <p id="billing-reference-status" role="status"></p>
@@ -424,6 +425,35 @@
   </form>
   <p id="customer-profile-status" role="status"></p>
 </section>
+<section id="kana-print" class="billing-page" hidden aria-labelledby="kana-print-title">
+  <h2 id="kana-print-title">得意先名一覧（五十音順）</h2>
+  <div class="master-search-tools">
+    <label>得意先を検索 <input id="kana-print-query" type="search"></label>
+    <button type="button" id="kana-print-select">表示中をすべて選択</button>
+    <button type="button" id="kana-print-deselect">表示中をすべて解除</button>
+    <button type="button" id="kana-print-close">戻る</button>
+  </div>
+  <p id="kana-print-count" aria-live="polite"></p>
+  <div id="kana-print-selection"></div>
+  <details id="kana-print-layout">
+    <summary>印刷レイアウト（A4横・白黒）</summary>
+    <form class="master-search-tools">
+      <label>文字サイズ（pt） <input name="fontSize" type="number" min="6" max="14" required></label>
+      <label>横に並べる組数 <input name="groups" type="number" min="1" max="10" required></label>
+      <label>行の高さ（mm） <input name="rowHeight" type="number" min="2" max="15" step="0.1" required></label>
+      <label>コード列の幅（mm） <input name="codeWidth" type="number" min="3" max="281" step="0.1" required></label>
+      <label>社名列の幅（mm） <input name="nameWidth" type="number" min="3" max="281" step="0.1" required></label>
+      <label>締日列の幅（mm） <input name="detailWidth" type="number" min="3" max="281" step="0.1" required></label>
+      <button type="submit">レイアウトを保存</button>
+    </form>
+  </details>
+  <div class="ledger-editor-actions">
+    <button type="button" id="kana-print-show">プレビュー</button>
+    <button type="button" id="kana-print-execute" disabled>印刷</button>
+  </div>
+  <p id="kana-print-status" role="status"></p>
+  <div id="kana-print-preview" hidden></div>
+</section>
 <section id="master-print" hidden></section>
 <dialog id="ledger-import" aria-labelledby="ledger-import-title">
   <h2 id="ledger-import-title">Excel取り込み</h2>
@@ -580,4 +610,5 @@
 <script src="envelope.js"></script>
 <script src="envelope-batch.js"></script>
 <script src="fax.js"></script>
+<script src="kana-print.js"></script>
 </html>

@@ -134,10 +134,11 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 @media print {
   body.master-print-mode .workspace { display: none; }
   body.master-print-mode #master-print[hidden] { display: block !important; }
-  #master-print { font: var(--master-font-size, 8pt)/1 "MS Pゴシック", "Yu Gothic UI", sans-serif; color: #111; }
   .master-print-page + .master-print-page { break-before: page; }
-  #master-print header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3mm; }
-  #master-print h1 { font-size: 13pt; }
+}
+  :is(#master-print, #kana-print-preview) { font: var(--master-font-size, 8pt)/1 "MS Pゴシック", "Yu Gothic UI", sans-serif; color: #000; }
+  :is(#master-print, #kana-print-preview) header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3mm; }
+  :is(#master-print, #kana-print-preview) h1 { font-size: 13pt; }
   .master-print-columns {
     display: grid;
     grid-template-columns: repeat(var(--master-columns), var(--master-group-width));
@@ -145,21 +146,20 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
     gap: 1.6mm;
     break-inside: avoid;
   }
-  #master-print table { table-layout: fixed; width: var(--master-group-width); }
-  #master-print th, #master-print td {
+  :is(#master-print, #kana-print-preview) table { table-layout: fixed; width: var(--master-group-width); }
+  :is(#master-print, #kana-print-preview) th, :is(#master-print, #kana-print-preview) td {
     height: var(--master-row-height, 10pt);
     padding: 0 1px;
     border-bottom: 1px solid #ddd;
     vertical-align: middle;
   }
-  #master-print th > span, #master-print td > span {
+  :is(#master-print, #kana-print-preview) th > span, :is(#master-print, #kana-print-preview) td > span {
     display: block;
     max-height: calc(var(--master-row-height) - 1px);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-}
 #forget-sign-in { margin-left: auto; font-size: 12px; }
 .customer-lookup { position: relative; }
 .customer-options {
@@ -259,3 +259,18 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #customer-profile-fax-list details { border-bottom: 1px solid var(--line); padding: 7px 0; }
 #customer-profile-fax-list summary { cursor: pointer; overflow-wrap: anywhere; }
 .fax-destination-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); gap: 8px; margin: 8px 0; }
+
+
+#kana-print-selection, #kana-print-preview { overflow: auto; max-height: 55dvh; }
+#kana-print-selection label { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+#kana-print-preview { background: #eee; padding: 8px; }
+#kana-print-preview .master-print-page {
+  box-sizing: content-box;
+  width: 281mm;
+  min-height: 194mm;
+  padding: 8mm;
+  margin-bottom: 8px;
+  background: #fff;
+}
+:is(#kana-print-preview, .kana-print-output) :is(th, td) { background: #fff; color: #000; border-color: #777; }
+#kana-print-layout { margin-block: 10px; }

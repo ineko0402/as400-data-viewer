@@ -1007,15 +1007,15 @@ function makeMasterPrintRow(tag, values) {
   return row;
 }
 
-function prepareMasterPrint(data, layout = savedMasterPrintLayout(data)) {
+function renderMasterPrint(target, data, layout) {
   const { fontSize, groups, rowHeight, codeWidth, nameWidth, detailWidth } = layout;
   const { printRows } = data;
   const capacity = masterPrintCapacity(layout);
   const pages = document.createDocumentFragment();
-  masterPrint.style.setProperty('--master-columns', groups);
-  masterPrint.style.setProperty('--master-font-size', fontSize + 'pt');
-  masterPrint.style.setProperty('--master-row-height', rowHeight + 'mm');
-  masterPrint.style.setProperty('--master-group-width', masterPrintGroupWidth(layout) + 'mm');
+  target.style.setProperty('--master-columns', groups);
+  target.style.setProperty('--master-font-size', fontSize + 'pt');
+  target.style.setProperty('--master-row-height', rowHeight + 'mm');
+  target.style.setProperty('--master-group-width', masterPrintGroupWidth(layout) + 'mm');
   const labels = data.supplierMaster ? ['コード', '仕入先名', '生産'] : data.headers.slice(0, 3);
   const now = new Date();
   const timeText = dateText(now).replaceAll('-', '/') + ' ' +
@@ -1048,14 +1048,18 @@ function prepareMasterPrint(data, layout = savedMasterPrintLayout(data)) {
       table.createTHead().append(makeMasterPrintRow('th', labels));
       const detail = table.createTBody();
       for (const [code, name, extra] of groupRows) {
-        detail.append(makeMasterPrintRow('td', [code, data.supplierMaster ? name : Array.from(name).slice(0, 20).join(''), extra]));
+        detail.append(makeMasterPrintRow('td', [code, data.supplierMaster || data.useFullName ? name : Array.from(name).slice(0, 20).join(''), extra]));
       }
       block.append(table);
     }
     page.append(heading, block);
     pages.append(page);
   }
-  masterPrint.replaceChildren(pages);
+  target.replaceChildren(pages);
+}
+
+function prepareMasterPrint(data, layout = savedMasterPrintLayout(data)) {
+  renderMasterPrint(masterPrint, data, layout);
   masterPaper.textContent = '@media print { @page { size: A4 landscape; margin: 8mm; } }';
   document.body.classList.add('master-print-mode');
 }
@@ -1712,6 +1716,7 @@ host.addEventListener('message', ({ data }) => {
     }
     return;
   }
+  if (typeof handleKanaPrintResponse === 'function' && handleKanaPrintResponse(data)) return;
   if (typeof handleFaxResponse === 'function' && handleFaxResponse(data)) return;
   if (typeof handleEnvelopeBatchResponse === 'function' && handleEnvelopeBatchResponse(data)) return;
   if (typeof handleEnvelopePrintResponse === 'function' && handleEnvelopePrintResponse(data)) return;
@@ -2209,11 +2214,11 @@ function updateCustomerFilter(select, values) {
   if ([...select.options].some(option => option.value === previous)) select.value = previous;
 }
 
-function renderCustomerProfiles() {
+function customerProfileEntries() {
   const registeredCodes = new Set(customerProfiles.map(profile => profile.Code.toUpperCase()));
   const addressNames = new Map(profileInvoiceDestinations.filter(item => item.code).map(item => [item.code, item.name]));
   const codes = new Set([...Object.keys(customerReferences), ...addressNames.keys()]);
-  const entries = [...customerProfiles, ...[...codes]
+  return [...customerProfiles, ...[...codes]
     .filter(code => !sharedCustomerCodes.has(code) && !registeredCodes.has(code.toUpperCase()))
     .map(Code => ({ Code, Fields: {} }))].map(profile => {
     const { Code: code, Fields: fields } = profile;
@@ -2222,6 +2227,10 @@ function renderCustomerProfiles() {
       asClosing: closingDayLabel(reference?.ClosingDay), actualClosing: closingDayLabel(fields.closingDay),
       delivery: fields.billingMethod?.trim() ?? '' };
   });
+}
+
+function renderCustomerProfiles() {
+  const entries = customerProfileEntries();
   const closingKey = customerClosingSource.value === 'as400' ? 'asClosing' : 'actualClosing';
   updateCustomerFilter(customerClosingFilter, entries.map(entry => entry[closingKey]));
   updateCustomerFilter(customerDeliveryFilter, entries.map(entry => entry.delivery));
