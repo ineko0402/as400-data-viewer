@@ -8,6 +8,7 @@ let envelopeClosingDays = null;
 const envelopeBatchAdd = document.querySelector('#envelope-batch-add');
 const envelopeBatchReview = document.querySelector('#envelope-batch-review');
 const envelopeCandidateFilter = document.querySelector('#envelope-candidate-filter');
+const envelopeHideOverseas = document.querySelector('#envelope-hide-overseas');
 const envelopeQueuePanel = document.querySelector('#envelope-batch-queue');
 const envelopeCandidatePanel = document.querySelector('#envelope-candidate-panel');
 const selectedDestinations = new Map();
@@ -83,7 +84,13 @@ function showEnvelopeQueue(show) {
 
 function renderEnvelopeCandidates() {
   envelopeBatchResults.replaceChildren();
-  const groups = envelopeCandidates.filter(group => envelopeCandidateFilter.value === 'all' || group.candidate);
+  const groups = envelopeCandidates.filter(group =>
+    (!envelopeHideOverseas.checked || !group.overseas) && (envelopeCandidateFilter.value === 'all' || group.candidate));
+  const visibleDestinations = new Set(groups.flatMap(group => group.destinations.map(({ item }) => item.DestinationUuid)));
+  for (const id of selectedDestinations.keys()) {
+    if (!visibleDestinations.has(id)) selectedDestinations.delete(id);
+  }
+  refreshEnvelopeBatchSelection();
   if (!hasEnvelopeSearch) return;
   const fragment = document.createDocumentFragment();
   for (const { customer, destinations, orders, candidate, currentAmount, nextAmount } of groups) {
@@ -137,7 +144,7 @@ function renderEnvelopeCandidates() {
   envelopeBatchResults.append(fragment);
   envelopeBatchStatus.textContent = groups.length
     ? `得意先 ${groups.length}件。得意先ごとに郵送する送付先を選んでください。`
-    : '該当する候補がありません。「全件」で候補外も確認できます。';
+    : '該当する得意先がありません。表示条件を変更して確認できます。';
 }
 
 function requestEnvelopeBatch(action, fields = {}) {
@@ -185,6 +192,7 @@ envelopeBatchForm.elements.includeSales.addEventListener('change', event => {
 });
 envelopeBatchForm.addEventListener('change', clearEnvelopeBatchResults);
 envelopeCandidateFilter.addEventListener('change', renderEnvelopeCandidates);
+envelopeHideOverseas.addEventListener('change', renderEnvelopeCandidates);
 envelopeBatchForm.addEventListener('submit', event => {
   event.preventDefault();
   if (busyNow) return;

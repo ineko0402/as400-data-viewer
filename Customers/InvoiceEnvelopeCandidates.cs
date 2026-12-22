@@ -5,7 +5,7 @@ using System.Text.Json;
 internal sealed partial class Viewer
 {
     private sealed record EnvelopeCustomer(string Code, string Name, string AsClosing, string ActualClosing,
-        string BillingCategory, string Delivery);
+        string BillingCategory, string Delivery, string Region);
 
     private EnvelopeCustomer[] ReadEnvelopeCustomers()
     {
@@ -18,7 +18,7 @@ internal sealed partial class Viewer
             var name = Field("name");
             return new EnvelopeCustomer(pair.Key, name.Length > 0 ? name : pair.Value.FullName.Length > 0
                 ? pair.Value.FullName : pair.Value.Name, NormalizeClosingDay(pair.Value.ClosingDay),
-                NormalizeClosingDay(Field("closingDay")), Field("billingCategory"), Field("billingMethod"));
+                NormalizeClosingDay(Field("closingDay")), Field("billingCategory"), Field("billingMethod"), Field("region"));
         }).ToArray();
     }
 
@@ -93,6 +93,8 @@ internal sealed partial class Viewer
                 return new
                 {
                     customer,
+                    overseas = customer.Code.Equals("QG", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(balance.Group, "G", StringComparison.OrdinalIgnoreCase) || customer.Region.Trim() == "海外",
                     nextAmount = balance.Next,
                     currentAmount = balance.Current,
                     candidate = balance.Next is not (null or 0) ? "次回請求高" :
@@ -121,7 +123,7 @@ internal sealed partial class Viewer
         Send(new { envelopeCandidates = groups });
     }
 
-    private static Dictionary<string, (decimal? Current, decimal? Next)> ReadEnvelopeInvoiceAmounts(
+    private static Dictionary<string, (decimal? Current, decimal? Next, string Group)> ReadEnvelopeInvoiceAmounts(
         OdbcConnection connection, string schema, ReceivableSettings config, string[] codes)
     {
         var code = ConfiguredColumn(config.CustomerColumns, "Code");
@@ -129,14 +131,14 @@ internal sealed partial class Viewer
         using var command = connection.CreateCommand();
         command.CommandTimeout = 30;
         var filter = CustomerFilter(command, code, codes, true);
-        command.CommandText = $"SELECT {code}, TKSEI4, TKSEI5 FROM {schema}.{SqlIdentifier(config.CustomerTable)} " +
+        command.CommandText = $"SELECT {code}, TKSEI4, TKSEI5, TKGROP FROM {schema}.{SqlIdentifier(config.CustomerTable)} " +
             $"WHERE {status} = ' ' AND {filter}";
-        var result = new Dictionary<string, (decimal?, decimal?)>(StringComparer.OrdinalIgnoreCase);
+        var result = new Dictionary<string, (decimal?, decimal?, string)>(StringComparer.OrdinalIgnoreCase);
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
             decimal? Amount(int index) => reader.IsDBNull(index) ? null : Convert.ToDecimal(reader.GetValue(index), CultureInfo.InvariantCulture);
-            if (!result.TryAdd(CellText(reader, 0).Trim(), (Amount(1), Amount(2))))
+            if (!result.TryAdd(CellText(reader, 0).Trim(), (Amount(1), Amount(2), CellText(reader, 3).Trim())))
                 throw new InvalidOperationException("同じ得意先コードの有効なマスターが複数あります。");
         }
         return result;
