@@ -164,7 +164,7 @@ function handleEnvelopeBatchResponse(data) {
     updateEnvelopeClosingDays();
     envelopeBatchStatus.textContent = envelopeClosingDays.as400.length
       ? '締め日を選んで検索してください。'
-      : '締め日を取得できませんでした。得意先マスターでAS400から更新してください。';
+      : 'AS400の得意先情報に締め日が見つかりませんでした。';
   } else {
     envelopeCandidates = data.envelopeCandidates;
     hasEnvelopeSearch = true;

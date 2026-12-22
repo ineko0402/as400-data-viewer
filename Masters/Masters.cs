@@ -25,6 +25,14 @@ internal sealed partial class Viewer
         SendMaster(customer, extras.Select(column => column.Label));
     }
 
+    private async Task RefreshBillingReferencesAsync()
+    {
+        var settings = ReadSettings();
+        var result = await WithSignInAsync(credentials => ReadMaster(true, settings, [], credentials))
+            ?? throw new InvalidOperationException("サインオンをキャンセルしました。");
+        customerReferences = result.References;
+    }
+
     private static string[] MasterHeaders(bool customer) =>
         customer ? ["コード", "社名", "締日"] : ["仕入先コード", "仕入先名", "生産コード"];
 

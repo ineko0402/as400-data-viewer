@@ -28,7 +28,7 @@ flowchart LR
 | 得意先・仕入先マスター | `customer-master`、`supplier-master` | [マスター取得](../Masters/Masters.cs) | AS400のマスターとローカル設定 |
 | マスターの表示項目・印刷レイアウト | `master-columns-load`、`master-columns-save`、`master-print-layout-save` | [表示列](../Masters/MasterColumns.cs)、[印刷レイアウト](../Masters/MasterPrintLayout.cs) | AS400の列定義、`appsettings.Local.json` |
 | 仕入先の生産コード | `supplier-code-save`、`supplier-production-audit` | [生産コード](../Masters/SupplierManufacturingCodes.cs)、[未登録コードの確認](../Masters/ProductionCodeAudit.cs) | AS400の生産コードとローカルの上書き設定 |
-| 得意先情報・請求条件一覧 | `customer-profiles`、`customer-profile-save` | [得意先情報](../Customers/CustomerProfiles.cs) | `customer-profiles.json`、AS400の参照値 |
+| 請求書業務の得意先情報・請求条件一覧 | `customer-profiles`、`customer-profile-save`、`billing-references-refresh` | [得意先情報](../Customers/CustomerProfiles.cs) | `customer-profiles.json`、AS400の参照値 |
 | 送付先住所録の取込・編集 | `address-book-preview`、`address-book-add-new`、`address-book-edit` | [住所録の操作](../Customers/AddressBookPreview.cs)、[JSONの検証](../Customers/AddressBookImport.cs)、[差分判定](../Customers/AddressBookMerge.cs) | 住所録JSON v2、`invoice-address-book.json` |
 | Excel移行の確認・保存 | `excel-migration-preview`、`excel-migration-save` | [Excel移行プレビュー](../Customers/ExcelMigrationPreview.cs)、[保存処理](../Customers/ExcelMigrationSave.cs) | Excel移行JSON v1、`customer-profiles.json` |
 | 長3封筒のプレビュー・印刷 | `envelope-closing-days`、`envelope-candidates`、`envelope-print` | [締め日と売上候補](../Customers/InvoiceEnvelopeCandidates.cs)、[封筒プレビュー](../www/envelope.js)、[印刷画面の起動](../Program.cs) | AS400の今回・次回請求高、締め日、確認用の売上明細、請求書送付先、WebView2の印刷設定 |
@@ -44,10 +44,10 @@ flowchart LR
 | 確認したい情報 | 画面の入口 | 取得・更新する場所 |
 |---|---|---|
 | 受注・発注・売上・仕入の明細 | QN検索・受注残・発注残・売掛残・買掛残 | AS400を参照。オフライン表示では取得日時・保存期間のある控えを参照 |
-| AS400の社名・締め日・入金予定 | 得意先マスター → 得意先情報 | AS400から更新。得意先情報の参照欄で確認 |
-| 実際の締め日・入金予定、支払条件、請求区分・送付方法 | 得意先マスター → 得意先情報 | 得意先の詳細で手入力する。AS400の登録値と別項目で保存 |
-| 請求書メールの宛先・ひな形 | 得意先マスター → 得意先情報 | Excel移行で保存した設定を詳細から参照 |
-| 工場や営業所の住所・宛名・敬称 | 得意先マスター → 送付先住所録 | 得意先情報の「請求書の送付先」からも、同じ送付先を編集。専用コード、または既存のUUID一致で表示 |
+| AS400の社名・締め日・入金予定 | 請求書業務 → 送付先・請求設定 → 得意先情報 | AS400から更新。得意先情報の参照欄で確認 |
+| 実際の締め日・入金予定、支払条件、請求区分・送付方法 | 請求書業務 → 送付先・請求設定 → 得意先情報 | 得意先の詳細で手入力する。AS400の登録値と別項目で保存 |
+| 請求書メールの宛先・ひな形 | 請求書業務 → 送付先・請求設定 → 得意先情報 | Excel移行で保存した設定を詳細から参照 |
+| 工場や営業所の住所・宛名・敬称 | 請求書業務 → 取り込み・バックアップ → 送付先住所録 | 得意先情報の「請求書の送付先」からも、同じ送付先を編集。専用コード、または既存のUUID一致で表示 |
 | インボイス、帳簿残、入金消込 | 未入金台帳 | インボイス登録・入金消込・台帳一覧で業務に応じて操作。AS400への転記は手元で行う |
 
 AS400の登録値とExcel由来の支払条件が異なるときは、詳細でそれぞれの値を確認し、取り決めを確認した値を「実際の締め日」「実際の入金予定」に入力します。実際の締め日が空欄の得意先を確認するには、一覧で参照先を「実際の締め日」、締め日を「未設定」にします。

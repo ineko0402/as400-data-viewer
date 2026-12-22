@@ -418,6 +418,31 @@ document.addEventListener('keydown', event => {
 });
 matchMedia('(max-width:720px)').addEventListener('change', () => setDrawer(false));
 
+const billingWorkspace = document.querySelector('#billing-workspace');
+const billingTabs = document.querySelector('#billing-tabs');
+const billingReferenceStatus = document.querySelector('#billing-reference-status');
+let billingReferencesPending = false;
+
+function selectBillingTab(selected) {
+  for (const tab of billingTabs.querySelectorAll('[role=tab]')) {
+    const active = tab === selected;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+  }
+}
+
+document.querySelector('#billing-reference-refresh').addEventListener('click', () => {
+  billingReferencesPending = true;
+  billingReferenceStatus.textContent = 'AS400の得意先情報を読み込み中…';
+  setBusy(true);
+  host.postMessage({ action: 'billing-references-refresh' });
+});
+
+for (const tab of billingTabs.querySelectorAll('[role=tab]'))
+  tab.addEventListener('click', () => selectBillingTab(tab));
+bindTabKeys(billingTabs);
+
 for (const button of navigation.querySelectorAll('button')) {
   button.addEventListener('click', () => {
     if (!canLeaveSupplierPrint()) return;
@@ -431,12 +456,12 @@ for (const button of navigation.querySelectorAll('button')) {
     const archive = currentView === 'receivableArchive';
     const purchases = currentView === 'payables';
     const ledger = currentView === 'ledger';
+    const billing = currentView === 'billing';
+    billingWorkspace.hidden = !billing;
+    resultPanel.hidden = billing;
     const master = ['customers', 'suppliers'].includes(currentView);
     supplierTabs.hidden = currentView !== 'suppliers';
     masterSearchTools.hidden = !master;
-    customerProfilesOpen.hidden = currentView !== 'customers';
-    addressBookPreviewOpen.hidden = currentView !== 'customers';
-    document.querySelector('#envelope-batch-open').hidden = currentView !== 'customers';
     customerMasterRefresh.hidden = currentView !== 'customers';
     resetMasterColumns(!master);
     supplierCodeEdit.hidden = true;
@@ -473,6 +498,11 @@ for (const button of navigation.querySelectorAll('button')) {
       return;
     }
     resetResults();
+    if (billing) {
+      selectBillingTab(document.querySelector('#billing-targets-tab'));
+      setBusy(false);
+      return;
+    }
     if (archive) {
       selectArchiveTab(archiveKind);
       return;
@@ -1589,6 +1619,12 @@ host.addEventListener('message', ({ data }) => {
     if (suggestionInputs.includes(focused)) showSuggestions(focused);
     return;
   }
+  if (billingReferencesPending && (data.billingReferenceCount !== undefined || data.error)) {
+    billingReferencesPending = false;
+    billingReferenceStatus.textContent = data.error ?? `AS400の得意先情報を更新しました（${data.billingReferenceCount}件）。`;
+    setBusy(false);
+    return;
+  }
   if (typeof handleFaxResponse === 'function' && handleFaxResponse(data)) return;
   if (typeof handleEnvelopeBatchResponse === 'function' && handleEnvelopeBatchResponse(data)) return;
   if (typeof handleEnvelopePrintResponse === 'function' && handleEnvelopePrintResponse(data)) return;
@@ -2193,7 +2229,8 @@ function receiveCustomerProfiles(data) {
   customerProfileQuery.focus();
 }
 
-customerProfilesOpen.addEventListener('click', () => {
+function openCustomerProfiles(forFax = false) {
+  document.querySelector('#customer-fax-instructions').hidden = !forFax;
   customerProfileQuery.value = '';
   customerClosingFilter.value = '';
   customerDeliveryFilter.value = '';
@@ -2203,7 +2240,9 @@ customerProfilesOpen.addEventListener('click', () => {
   customerProfilesDialog.showModal();
   setBusy(true);
   host.postMessage({ action: 'customer-profiles' });
-});
+}
+customerProfilesOpen.addEventListener('click', () => openCustomerProfiles());
+document.querySelector('#billing-fax-open').addEventListener('click', () => openCustomerProfiles(true));
 customerMasterRefresh.addEventListener('click', () => search({ action: 'customer-master' }));
 customerProfileQuery.addEventListener('input', renderCustomerProfiles);
 customerProfileCode.addEventListener('change', () => {
