@@ -175,10 +175,11 @@ function handleEnvelopeBatchResponse(data) {
 }
 
 document.querySelector('#envelope-batch-open').addEventListener('click', () => {
+  openBillingPage(envelopeBatchDialog);
+  if (envelopeClosingDays) return;
   clearEnvelopeBatchResults();
   const today = new Date();
   envelopeBatchForm.elements.month.value = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
-  envelopeBatchDialog.showModal();
   showEnvelopeQueue(false);
   requestEnvelopeBatch('envelope-closing-days');
 });
@@ -214,5 +215,5 @@ envelopeBatchPreview.addEventListener('click', () => {
   }
 });
 document.querySelector('#envelope-preview').addEventListener('close', refreshEnvelopeBatchSelection);
-document.querySelector('#envelope-batch-close').addEventListener('click', () => envelopeBatchDialog.close());
+document.querySelector('#envelope-batch-close').addEventListener('click', () => closeBillingPage(envelopeBatchDialog));
 envelopeBatchDialog.addEventListener('cancel', event => { if (envelopeBatchPending) event.preventDefault(); });

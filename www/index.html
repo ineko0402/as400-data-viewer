@@ -110,23 +110,20 @@
     <button type="button" role="tab" id="billing-import-tab" aria-controls="billing-import" aria-selected="false" tabindex="-1">取り込み・バックアップ</button>
   </div>
   <section id="billing-targets" role="tabpanel" aria-labelledby="billing-targets-tab">
-    <p>締め日と請求高で対象を確認し、得意先ごとに封筒の宛先を選べます。</p>
     <div class="master-search-tools">
-      <button type="button" id="envelope-batch-open" aria-haspopup="dialog">請求書の封筒印刷</button>
-      <button type="button" id="billing-fax-open" aria-haspopup="dialog">先行FAXの得意先を選ぶ</button>
+      <button type="button" id="envelope-batch-open" hidden>請求書の封筒印刷</button>
+      <button type="button" id="billing-fax-open">先行FAXの得意先を選ぶ</button>
     </div>
   </section>
   <section id="billing-settings" role="tabpanel" aria-labelledby="billing-settings-tab" hidden>
-    <p>郵送先や請求条件を得意先ごとに確認・編集します。</p>
     <div class="master-search-tools">
-      <button type="button" id="customer-profiles-open" aria-haspopup="dialog">得意先情報</button>
+      <button type="button" id="customer-profiles-open" hidden>得意先情報</button>
       <button type="button" id="billing-reference-refresh">AS400の得意先情報を更新</button>
     </div>
     <p id="billing-reference-status" role="status"></p>
   </section>
   <section id="billing-import" role="tabpanel" aria-labelledby="billing-import-tab" hidden>
-    <p>住所録JSON・Excel移行JSONの取り込みと、保存済みデータのバックアップを行います。</p>
-    <button type="button" id="address-book-preview-open" aria-haspopup="dialog">送付先住所録</button>
+    <button type="button" id="address-book-preview-open" hidden>送付先住所録</button>
   </section>
 </section>
 <section id="result-panel" class="result-panel" role="tabpanel" aria-labelledby="tab-lookup-sales">
@@ -301,7 +298,7 @@
 <div id="detail-print-pages" hidden></div>
 </section>
 </main>
-<dialog id="address-book-preview" class="master-settings-panel" aria-labelledby="address-book-preview-title">
+<section id="address-book-preview" class="billing-page" hidden aria-labelledby="address-book-preview-title">
   <h2 id="address-book-preview-title">送付先住所録</h2>
   <p id="address-book-preview-status" role="status"></p>
   <div class="master-search-tools">
@@ -312,11 +309,11 @@
     <button type="button" id="address-book-preview-add" hidden>新規だけ追加</button>
     <button type="button" id="address-book-preview-saved" hidden>保存済みを表示</button>
     <button type="button" id="customer-backup">バックアップを保存</button>
-    <button type="button" id="address-book-preview-close">閉じる</button>
+    <button type="button" id="address-book-preview-close" hidden>閉じる</button>
   </div>
   <div id="address-book-preview-results"></div>
-</dialog>
-<dialog id="address-book-editor" class="master-settings-panel" aria-labelledby="address-book-editor-title">
+</section>
+<section id="address-book-editor" class="billing-page" hidden aria-labelledby="address-book-editor-title">
   <h2 id="address-book-editor-title">送付先の編集</h2>
   <p id="address-book-editor-number"></p>
   <form id="address-book-editor-form">
@@ -332,13 +329,15 @@
     <div class="ledger-editor-actions"><button type="submit">保存</button><button type="button" id="address-book-editor-cancel">キャンセル</button></div>
   </form>
   <p id="address-book-editor-error" role="alert"></p>
-</dialog>
-<dialog id="customer-profiles" class="master-settings-panel" aria-labelledby="customer-profiles-title">
+</section>
+<section id="customer-profiles" class="billing-page" hidden aria-labelledby="customer-profiles-title">
   <h2 id="customer-profiles-title">得意先情報</h2>
   <section id="customer-profile-list">
     <p id="customer-fax-instructions" hidden>得意先を選び、詳細の「先行FAX」から送付状を作ります。</p>
     <div class="master-search-tools">
       <label>コード・会社名 <input id="customer-profile-query" type="search"></label>
+      <button type="button" id="customer-destination-register">送付先登録</button>
+      <label id="customer-destination-filter"><input type="checkbox" id="customer-destination-only" checked>送付先登録済みのみ</label>
       <button type="button" id="customer-profile-new">得意先を追加</button>
     </div>
     <div class="master-search-tools">
@@ -353,7 +352,7 @@
         <th scope="col">AS400入金予定</th><th scope="col">実際の入金予定</th><th scope="col">支払条件</th><th scope="col">請求区分</th><th scope="col">送付方法</th>
       </tr></thead><tbody></tbody></table>
     </div>
-    <button type="button" id="customer-profiles-close">閉じる</button>
+    <button type="button" id="customer-profiles-close">請求対象に戻る</button>
   </section>
   <form id="customer-profile-form" hidden>
     <fieldset>
@@ -370,7 +369,8 @@
       <label>法人番号（国内・任意） <input name="corporateNumber" inputmode="numeric"></label>
     </fieldset>
     <fieldset id="customer-profile-invoice-destinations">
-      <legend>請求書の送付先</legend>
+      <legend>請求書の送付先<span id="customer-profile-destination-count"></span></legend>
+      <button type="button" id="customer-destination-add">郵送先を追加</button>
       <div></div>
     </fieldset>
     <fieldset>
@@ -401,11 +401,11 @@
     <div class="ledger-editor-actions">
       <button type="submit">保存</button>
       <button type="button" id="customer-fax-open">先行FAX</button>
-      <button type="button" id="customer-profile-back">キャンセル</button>
+      <button type="button" id="customer-profile-back">一覧に戻る</button>
     </div>
   </form>
   <p id="customer-profile-status" role="status"></p>
-</dialog>
+</section>
 <section id="master-print" hidden></section>
 <dialog id="ledger-import" aria-labelledby="ledger-import-title">
   <h2 id="ledger-import-title">Excel取り込み</h2>
@@ -446,7 +446,7 @@
     <button type="button" class="ledger-editor-remove" hidden>この行を削除</button>
   </fieldset>
 </template>
-<dialog id="envelope-batch" class="master-settings-panel" aria-labelledby="envelope-batch-title">
+<section id="envelope-batch" class="billing-page" hidden aria-labelledby="envelope-batch-title">
   <h2 id="envelope-batch-title">請求書の封筒印刷</h2>
   <ol class="envelope-steps" aria-label="印刷の進行状況">
     <li id="envelope-step-candidates" aria-current="step">候補と送付先を選ぶ</li>
@@ -472,7 +472,7 @@
       <label><span><input type="checkbox" id="envelope-hide-overseas" checked> 海外を非表示</span></label>
       <button type="button" id="envelope-batch-add" disabled>一括印刷に追加</button>
       <button type="button" id="envelope-batch-review" disabled>印刷リストを確認</button>
-      <button type="button" id="envelope-batch-close">閉じる</button>
+      <button type="button" id="envelope-batch-close" hidden>閉じる</button>
     </div>
     <div id="envelope-batch-results"></div>
   </section>
@@ -483,8 +483,8 @@
     </div>
     <ul id="envelope-queue-destinations"></ul>
   </section>
-</dialog>
-<dialog id="envelope-preview" class="master-settings-panel" aria-labelledby="envelope-title">
+</section>
+<section id="envelope-preview" class="billing-page" hidden aria-labelledby="envelope-title">
   <h2 id="envelope-title">長3封筒プレビュー</h2>
   <p id="envelope-batch-step-preview" aria-current="step" hidden></p>
   <p id="envelope-destination"></p>
@@ -508,7 +508,7 @@
   <p id="envelope-status" role="status"></p>
   <div class="ledger-editor-actions">
     <button type="button" id="envelope-print">印刷画面を開く</button>
-    <button type="button" id="envelope-close">閉じる</button>
+    <button type="button" id="envelope-close">前の画面に戻る</button>
   </div>
   <p>印刷画面では長形3号（120 × 235 mm）・縦・倍率100%を選び、ヘッダーとフッターはオフにしてください。</p>
   <div class="envelope-preview-scroll">
@@ -521,9 +521,9 @@
       </div>
     </div>
   </div>
-</dialog>
+</section>
 <div id="envelope-paper" aria-hidden="true"></div>
-<dialog id="fax-dialog" class="master-settings-panel" aria-labelledby="fax-title">
+<section id="fax-dialog" class="billing-page" hidden aria-labelledby="fax-title">
   <h2 id="fax-title">請求書の先行FAX</h2>
   <form id="fax-form">
     <label>送付先の宛名 <input name="recipient" maxlength="140" required></label>
@@ -540,14 +540,14 @@
     <div class="ledger-editor-actions">
       <button type="submit" id="fax-preview">FAX用PDFをプレビュー</button>
       <button type="button" id="fax-save" disabled>FAX用PDFを保存</button>
-      <button type="button" id="fax-close">閉じる</button>
+      <button type="button" id="fax-close">前の画面に戻る</button>
     </div>
   </form>
   <p id="fax-status" role="status"></p>
   <div class="fax-cover-preview">
     <p id="fax-cover-summary"></p>
   </div>
-</dialog>
+</section>
 <div id="fax-paper" aria-hidden="true"></div>
 <script src="viewer.js"></script>
 <script src="envelope.js"></script>

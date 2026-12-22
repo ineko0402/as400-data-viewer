@@ -64,7 +64,9 @@ internal sealed partial class Viewer
         var snapshot = ReadSavedAddressBook();
         var invoiceDestinations = snapshot.Destinations.Where(item => item.Use.HasFlag(AddressBookImport.DestinationUse.Invoice))
             .ToLookup(item => item.CustomerUuid);
-        var destinations = snapshot.Customers.ToLookup(item => item.As400Code, StringComparer.OrdinalIgnoreCase);
+        var profilesById = ReadCustomerProfiles().ToDictionary(item => item.Id);
+        var destinations = snapshot.Customers.ToLookup(item => item.As400Code.Length > 0 ? item.As400Code :
+            profilesById.GetValueOrDefault(item.CustomerUuid)?.Code ?? "", StringComparer.OrdinalIgnoreCase);
         var settings = ReadSettings();
         var config = settings.Receivables ?? throw new InvalidOperationException("売掛残の接続設定が必要です。");
         var result = await WithSignInAsync(credentials =>

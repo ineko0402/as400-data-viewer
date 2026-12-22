@@ -114,16 +114,16 @@ function openEnvelopeBatchPreview(destinations, fromQueue = false) {
       else field.value = settings[field.name];
     }
   } catch { envelopeForm.reset(); }
-  envelopeDialog.showModal();
+  openBillingPage(envelopeDialog);
   document.body.classList.add('envelope-print-mode');
   renderEnvelope();
-  document.fonts.ready.then(() => { if (envelopeDialog.open && !envelopePrintPending) renderEnvelope(); });
+  document.fonts.ready.then(() => { if (!envelopeDialog.hidden && !envelopePrintPending) renderEnvelope(); });
 }
 
 envelopeForm.addEventListener('submit', event => event.preventDefault());
 envelopeForm.addEventListener('input', renderEnvelope);
 envelopePage.addEventListener('change', renderEnvelope);
-envelopeForm.addEventListener('reset', () => queueMicrotask(() => { if (envelopeDialog.open) renderEnvelope(); }));
+envelopeForm.addEventListener('reset', () => queueMicrotask(() => { if (!envelopeDialog.hidden) renderEnvelope(); }));
 document.querySelector('#envelope-save-settings').addEventListener('click', () => {
   if (!envelopeForm.reportValidity()) return;
   const settings = Object.fromEntries([...envelopeForm.querySelectorAll('input')]
@@ -159,7 +159,7 @@ function handleEnvelopePrintResponse(data) {
   return true;
 }
 
-document.querySelector('#envelope-close').addEventListener('click', () => envelopeDialog.close());
+document.querySelector('#envelope-close').addEventListener('click', () => closeBillingPage(envelopeDialog));
 envelopeDialog.addEventListener('cancel', event => { if (envelopePrintPending) event.preventDefault(); });
 envelopeDialog.addEventListener('close', () => {
   document.body.classList.remove('envelope-print-mode');

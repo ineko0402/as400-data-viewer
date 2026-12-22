@@ -1,4 +1,3 @@
-#envelope-preview { width: min(760px, calc(100vw - 24px)); max-width: calc(100vw - 24px); }
 #envelope-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 8px; padding: 8px 0; }
 #envelope-settings .envelope-mark-option { display: flex; align-items: center; }
 #envelope-status { min-height: 1.5em; }
@@ -24,7 +23,6 @@
   #envelope-paper .envelope-sheet { height: var(--paper-bottom); } /* The bottom of the envelope is reserved for the sender. */
 }
 
-#envelope-batch { width: min(1120px, calc(100vw - 24px)); max-width: calc(100vw - 24px); }
 #envelope-batch-results { overflow: auto; max-height: 55dvh; }
 #envelope-batch-results details { padding: 6px 0; }
 #envelope-batch-results section { border-bottom: 1px solid var(--line); padding: 8px 0; }

@@ -95,7 +95,7 @@ document.querySelector('#customer-fax-open').addEventListener('click', () => {
   const today = new Date();
   faxForm.elements.date.value = [today.getFullYear(), today.getMonth() + 1, today.getDate()]
     .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0')).join('-');
-  faxDialog.showModal();
+  openBillingPage(faxDialog);
   updateFaxCover();
   faxControls();
 });
@@ -122,7 +122,7 @@ faxForm.addEventListener('submit', event => {
   requestFax('fax-preview', { pages: pages.join(',') });
 });
 faxSave.addEventListener('click', () => { if (!busyNow && faxConfirmed) requestFax('fax-save'); });
-document.querySelector('#fax-close').addEventListener('click', () => faxDialog.close());
+document.querySelector('#fax-close').addEventListener('click', () => closeBillingPage(faxDialog));
 faxDialog.addEventListener('cancel', event => { if (faxPending) event.preventDefault(); });
 faxDialog.addEventListener('close', () => {
   faxConfirmed = false;

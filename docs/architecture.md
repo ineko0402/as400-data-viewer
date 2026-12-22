@@ -29,7 +29,7 @@ flowchart LR
 | マスターの表示項目・印刷レイアウト | `master-columns-load`、`master-columns-save`、`master-print-layout-save` | [表示列](../Masters/MasterColumns.cs)、[印刷レイアウト](../Masters/MasterPrintLayout.cs) | AS400の列定義、`appsettings.Local.json` |
 | 仕入先の生産コード | `supplier-code-save`、`supplier-production-audit` | [生産コード](../Masters/SupplierManufacturingCodes.cs)、[未登録コードの確認](../Masters/ProductionCodeAudit.cs) | AS400の生産コードとローカルの上書き設定 |
 | 請求書業務の得意先情報・請求条件一覧 | `customer-profiles`、`customer-profile-save`、`billing-references-refresh` | [得意先情報](../Customers/CustomerProfiles.cs) | `customer-profiles.json`、AS400の参照値 |
-| 送付先住所録の取込・編集 | `address-book-preview`、`address-book-add-new`、`address-book-edit` | [住所録の操作](../Customers/AddressBookPreview.cs)、[JSONの検証](../Customers/AddressBookImport.cs)、[差分判定](../Customers/AddressBookMerge.cs) | 住所録JSON v2、`invoice-address-book.json` |
+| 送付先住所録の取込・編集 | `address-book-preview`、`address-book-add-new`、`address-book-edit`、`address-book-register` | [住所録の操作](../Customers/AddressBookPreview.cs)、[JSONの検証](../Customers/AddressBookImport.cs)、[差分判定](../Customers/AddressBookMerge.cs) | 住所録JSON v2、`invoice-address-book.json` |
 | Excel移行の確認・保存 | `excel-migration-preview`、`excel-migration-save` | [Excel移行プレビュー](../Customers/ExcelMigrationPreview.cs)、[保存処理](../Customers/ExcelMigrationSave.cs) | Excel移行JSON v1、`customer-profiles.json` |
 | 長3封筒のプレビュー・印刷 | `envelope-closing-days`、`envelope-candidates`、`envelope-print` | [締め日と売上候補](../Customers/InvoiceEnvelopeCandidates.cs)、[封筒プレビュー](../www/envelope.js)、[印刷画面の起動](../Program.cs) | AS400の今回・次回請求高、締め日、確認用の売上明細、請求書送付先、WebView2の印刷設定 |
 | 請求書の先行FAX用PDF | `fax-pick`、`fax-preview`、`fax-save` | [FAX送付状の画面](../www/fax.js)、[PDF結合と保存](../Customers/InvoiceFaxPdf.cs) | 得意先情報の宛先・FAX番号、選んだスキャンPDF、出力先PDF |

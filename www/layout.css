@@ -207,7 +207,34 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #customer-profile-form { display: grid; gap: 8px; }
 #customer-profile-form fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 8px; min-width: 0; }
 #customer-profile-form :is(input, select) { min-width: 0; width: 100%; }
-#customer-profiles { width: min(1140px, calc(100vw - 24px)); max-width: calc(100vw - 24px); }
+#billing-workspace { min-width: 0; }
+#billing-tabs { position: sticky; top: 0; z-index: 3; background: var(--bg, #f2f5f8); }
+.billing-page {
+  min-width: 0;
+  margin-top: 10px;
+  padding: clamp(10px, 2vw, 20px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+}
+.billing-page h2 { margin: 0 0 12px; font-size: 1.15rem; }
+.billing-page h2:focus { outline: none; }
+#billing-targets, #billing-settings { padding-top: 8px; }
+#customer-profile-invoice-destinations > div { grid-column: 1 / -1; }
+#customer-profile-invoice-destinations summary { cursor: pointer; padding: 6px 0; overflow-wrap: anywhere; }
+#customer-destination-filter { display: flex; align-items: center; gap: 5px; }
+@media (min-width: 1050px) {
+  #customer-profiles.has-profile-detail {
+    display: grid;
+    grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr);
+    align-items: start;
+    gap: 12px;
+  }
+  #customer-profiles.has-profile-detail > :is(h2, #customer-profile-status) { grid-column: 1 / -1; }
+  #customer-profiles.has-profile-detail #customer-profile-list[hidden] { display: block !important; }
+  #customer-profiles.has-profile-detail #customer-profile-results table { min-width: 0; }
+  #customer-profiles.has-profile-detail #customer-profile-results :is(th, td):nth-child(n + 3) { display: none; }
+}
 #customer-profile-results { max-height: 46dvh; overflow: auto; }
 #customer-profile-results table { width: 100%; min-width: 780px; }
 #customer-profile-results th { position: sticky; top: 0; white-space: nowrap; }
