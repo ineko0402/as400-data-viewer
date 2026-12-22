@@ -48,7 +48,8 @@ internal sealed partial class Viewer
     {
         var day = NormalizeClosingDay(request.GetProperty("closing").GetString() ?? "");
         if (day.Length == 0) throw new ArgumentException("締め日を選択してください。");
-        var customers = ReadEnvelopeCustomers()
+        var activeCustomers = ReadEnvelopeCustomers();
+        var customers = activeCustomers
             .Where(item => item.AsClosing == day)
             .ToDictionary(item => item.Code, StringComparer.OrdinalIgnoreCase);
         if (customers.Count == 0)
@@ -65,19 +66,34 @@ internal sealed partial class Viewer
             profilesById.GetValueOrDefault(item.CustomerUuid)?.Code ?? "", StringComparer.OrdinalIgnoreCase);
         var settings = ReadSettings();
         var config = settings.Receivables ?? throw new InvalidOperationException("売掛残の接続設定が必要です。");
+        var billingGroups = activeCustomers
+            .Where(customer => customer.AsClosing.Length > 0)
+            .Select(customer => (customer.Code, Prefix: InvoiceGroupKey(settings, customer.Code)))
+            .Where(group => !string.IsNullOrWhiteSpace(group.Prefix))
+            .ToArray();
+        var billingParents = billingGroups.Select(group => group.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var result = await WithSignInAsync(credentials =>
         {
             using var connection = CreateConnection(settings.Dsn!, credentials);
             connection.Open();
             var schema = SqlIdentifier(settings.Schema);
-            var codes = customers.Keys.ToArray();
-            return ReadEnvelopeInvoiceAmounts(connection, schema, config, codes);
+            var members = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var group in billingGroups)
+                members.UnionWith(ReadInvoiceGroupCodes(connection, schema, group.Prefix, group.Code));
+            members.ExceptWith(billingParents);
+
+            var codes = customers.Keys.Where(code => !members.Contains(code)).ToArray();
+            var balances = codes.Length == 0
+                ? new Dictionary<string, (decimal? Current, decimal? Next, string Group)>(StringComparer.OrdinalIgnoreCase)
+                : ReadEnvelopeInvoiceAmounts(connection, schema, config, codes);
+            return new { codes, balances };
         });
         if (result is null) throw new InvalidOperationException("サインオンをキャンセルしました。");
-        var groups = customers.Values.OrderBy(customer => LedgerMonthlyReport.CodeSortKey(customer.Code), StringComparer.Ordinal)
+        var groups = result.codes.Select(code => customers[code])
+            .OrderBy(customer => LedgerMonthlyReport.CodeSortKey(customer.Code), StringComparer.Ordinal)
             .Select(customer =>
             {
-                var balance = result.GetValueOrDefault(customer.Code);
+                var balance = result.balances.GetValueOrDefault(customer.Code);
                 return new
                 {
                     customer,
