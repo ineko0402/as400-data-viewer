@@ -56,7 +56,7 @@ internal sealed partial class Viewer
         foreach (var line in ReadReceivableRows(sales))
         {
             var code = line.Code.Trim().ToUpperInvariant();
-            bool exported = master.GetValueOrDefault(code).Group is "F" or "K";
+            bool exported = master.GetValueOrDefault(code).Group is not ("F" or "K");
             var target = exported ? overseas : domestic;
             if (!exported && code.StartsWith('A')) code = "A0";
             if (!target.TryGetValue(code, out var amounts)) target[code] = amounts = new decimal[monthCount];
@@ -102,7 +102,7 @@ internal sealed partial class Viewer
             ? ["RANK", "得意先コード", "得意先名", ..report.Months, "期間合計", "グループ"]
             : ["得意先コード", "得意先名", ..report.Months, "期間合計"];
         sheet.Cell(1, 1).Value = $"{report.Start:yyyy/MM/dd} ～ {report.End:yyyy/MM/dd}";
-        sheet.Cell(2, 1).Value = overseas ? "海外（F・K）" : "国内（F・K以外、Aで始まるコードはA0に集約）";
+        sheet.Cell(2, 1).Value = overseas ? "海外（F・K以外）" : "国内（F・K、Aで始まるコードはA0に集約）";
         for (int i = 0; i < headers.Length; i++) sheet.Cell(3, i + 1).Value = headers[i];
         sheet.Range(3, 1, 3, headers.Length).Style.Font.Bold = true;
         int row = 4;

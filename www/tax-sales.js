@@ -83,7 +83,7 @@ for (const tab of taxSalesTabs.querySelectorAll('[role=tab]')) {
 }
 bindTabKeys(taxSalesTabs);
 
-taxSalesForm.elements.start.value = monthStart;
+taxSalesForm.elements.start.value = dateText(new Date(today.getFullYear(), today.getMonth() - 3, 1));
 setTaxSalesPeriod(3);
 taxSalesForm.elements.start.addEventListener('input', () => {
   if (taxSalesMonths) setTaxSalesPeriod(taxSalesMonths);

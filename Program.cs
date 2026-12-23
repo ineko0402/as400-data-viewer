@@ -247,6 +247,12 @@ internal sealed partial class Viewer : Form
                 case "gold-purchases":
                     await ShowGoldPurchasesAsync(request);
                     break;
+                case "gold-mail-accounts":
+                    ShowGoldMailAccounts();
+                    break;
+                case "gold-mail-draft":
+                    CreateGoldMailDraft(request);
+                    break;
                 case "gold-copy":
                     var goldText = request.GetProperty("text").GetString();
                     if (string.IsNullOrWhiteSpace(goldText))

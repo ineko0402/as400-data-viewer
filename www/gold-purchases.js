@@ -7,6 +7,13 @@ const goldMessagePanel = document.querySelector('#gold-message-panel');
 const goldSupplierStorage = 'gold-purchase-supplier-codes';
 const goldQuantityFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 20 });
 let goldPending = false;
+const goldMailForm = document.querySelector('#gold-mail-form');
+const goldMailSettings = 'gold-mail-settings';
+try {
+  const settings = JSON.parse(localStorage.getItem(goldMailSettings) ?? '{}');
+  goldMailForm.elements.to.value = settings.to ?? '';
+  if (settings.sender) goldMailForm.elements.sender.add(new Option(settings.sender, settings.sender));
+} catch { /* Settings can be entered again. */ }
 
 for (const tab of reportPresets.querySelectorAll('[role=tab]')) {
   tab.addEventListener('click', () => {
@@ -31,11 +38,18 @@ function clearGoldPurchases() {
 }
 
 function handleGoldPurchaseResponse(data) {
-  if (!goldPending || (!data.goldPurchases && !data.goldCopied && !data.error)) return false;
+  if (!goldPending || (!data.goldPurchases && !data.goldCopied && !data.goldAccounts && !data.goldDraft && !data.error)) return false;
   goldPending = false;
   setBusy(false);
   refreshTaxSalesControls();
   if (data.error) goldStatus.textContent = data.error;
+  else if (data.goldAccounts) {
+    const sender = goldMailForm.elements.sender;
+    const before = sender.value;
+    sender.replaceChildren(new Option('部署のアカウントを選択', ''), ...data.goldAccounts.map(account => new Option(account, account)));
+    if (data.goldAccounts.includes(before)) sender.value = before;
+    goldStatus.textContent = data.goldAccounts.length ? '部署の送信元を選んでください。' : 'Outlookの登録アカウントがありません。';
+  } else if (data.goldDraft) goldStatus.textContent = 'Outlookの下書きを保存して開きました。';
   else if (data.goldCopied) goldStatus.textContent = '報告文をコピーしました。';
   else {
     const table = closingTable(['仕入先コード', '仕入先名', '区分', '数量（g）', '金額（円）']);
@@ -45,6 +59,8 @@ function handleGoldPurchaseResponse(data) {
     if (rows.length) goldResults.replaceChildren(table);
     goldStatus.textContent = rows.length ? `${rows.length}行` : '対象月に該当するAu仕入はありません。';
     goldMessage.value = data.goldReport;
+    const [year, month] = goldForm.elements.month.value.split('-').map(Number);
+    goldMailForm.elements.subject.value = `Au ${year}年${month}月仕入報告`;
     goldMessagePanel.hidden = false;
   }
   return true;
@@ -67,4 +83,20 @@ document.querySelector('#gold-copy').addEventListener('click', () => {
   goldPending = true;
   setBusy(true);
   host.postMessage({ action: 'gold-copy', text: goldMessage.value });
+});
+
+document.querySelector('#gold-mail-accounts').addEventListener('click', () => {
+  if (busyNow) return;
+  goldPending = true;
+  setBusy(true);
+  host.postMessage({ action: 'gold-mail-accounts' });
+});
+goldMailForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (busyNow || !goldMessage.value.trim()) return;
+  const { to, sender, subject } = Object.fromEntries(new FormData(goldMailForm));
+  try { localStorage.setItem(goldMailSettings, JSON.stringify({ to, sender })); } catch { /* Draft creation still works. */ }
+  goldPending = true;
+  setBusy(true);
+  host.postMessage({ action: 'gold-mail-draft', to, sender, subject, body: goldMessage.value });
 });

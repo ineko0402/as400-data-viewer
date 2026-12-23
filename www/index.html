@@ -130,11 +130,14 @@
   </section>
   <section id="order-delivery-panel" role="tabpanel" aria-labelledby="order-delivery-preset" hidden>
     <form id="order-delivery-form" class="master-search-tools">
+      <label>検索基準 <select name="basis" aria-label="検索基準"><option value="due">客先納期</option><option value="ordered">受注日（1日）</option></select></label>
+      <label id="order-date-exact" hidden>受注日 <input type="date" name="orderDate" min="2000-01-01" max="2049-12-31" disabled required></label>
       <label>客先納期 開始 <input type="date" name="start" min="2000-01-01" max="2049-12-31" required></label>
       <label>客先納期 終了 <input type="date" name="end" min="2000-01-01" max="2049-12-31" required></label>
       <button type="button" id="order-delivery-reset">初期期間に戻す</button>
       <button type="submit">検索</button>
     </form>
+    <details id="order-delivery-columns"><summary>表示項目の設定</summary><div class="master-search-tools"></div></details>
     <p id="order-delivery-status" role="status"></p>
     <div id="order-delivery-results"></div>
   </section>
@@ -150,6 +153,16 @@
       <label for="gold-message">報告メール本文</label>
       <textarea id="gold-message" rows="7"></textarea>
       <button type="button" id="gold-copy">報告文をコピー</button>
+      <details>
+        <summary>Outlookの下書き</summary>
+        <form id="gold-mail-form" class="master-search-tools">
+          <label>宛先 <input name="to" type="email" required></label>
+          <label>送信元（部署） <select name="sender" required aria-label="送信元（部署）"></select></label>
+          <button type="button" id="gold-mail-accounts">Outlookの登録アカウントを取得</button>
+          <label>件名 <input name="subject" required></label>
+          <button type="submit">Outlook下書きを作成</button>
+        </form>
+      </details>
     </div>
   </section>
 </section>
