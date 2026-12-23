@@ -91,11 +91,21 @@ document.querySelector('#gold-mail-accounts').addEventListener('click', () => {
   setBusy(true);
   host.postMessage({ action: 'gold-mail-accounts' });
 });
+function saveGoldMailSettings() {
+  const { to, sender } = goldMailForm.elements;
+  if (!to.reportValidity() || !sender.reportValidity()) return false;
+  try { localStorage.setItem(goldMailSettings, JSON.stringify({ to: to.value, sender: sender.value })); }
+  catch { goldStatus.textContent = '宛先と送信元を保存できませんでした。'; return false; }
+  return true;
+}
+document.querySelector('#gold-mail-save').addEventListener('click', () => {
+  if (saveGoldMailSettings()) goldStatus.textContent = '宛先と送信元を保存しました。';
+});
 goldMailForm.addEventListener('submit', event => {
   event.preventDefault();
   if (busyNow || !goldMessage.value.trim()) return;
   const { to, sender, subject } = Object.fromEntries(new FormData(goldMailForm));
-  try { localStorage.setItem(goldMailSettings, JSON.stringify({ to, sender })); } catch { /* Draft creation still works. */ }
+  saveGoldMailSettings();
   goldPending = true;
   setBusy(true);
   host.postMessage({ action: 'gold-mail-draft', to, sender, subject, body: goldMessage.value });

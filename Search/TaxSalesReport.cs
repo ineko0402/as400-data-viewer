@@ -72,7 +72,7 @@ internal sealed partial class Viewer
         var ranked = overseas.Select(Row).OrderByDescending(row => row.Total)
             .ThenBy(row => LedgerMonthlyReport.CodeSortKey(row.Code), StringComparer.Ordinal);
         return new(start, end, months,
-            domestic.Select(Row).OrderBy(row => LedgerMonthlyReport.CodeSortKey(row.Code), StringComparer.Ordinal).ToArray(),
+            domestic.Select(Row).OrderByDescending(row => row.Total).ThenBy(row => LedgerMonthlyReport.CodeSortKey(row.Code), StringComparer.Ordinal).ToArray(),
             (overseasLimit == 0 ? ranked : ranked.Take(overseasLimit)).ToArray());
     }
 

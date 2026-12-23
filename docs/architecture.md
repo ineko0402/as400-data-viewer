@@ -38,6 +38,7 @@ flowchart LR
 | 未入金台帳・インボイス登録・消込 | `ledger-load`、`ledger-save`、`invoice-register`、`ledger-settle` | [台帳](../Ledger/Ledger.cs)、[インボイス登録](../Ledger/InvoiceRegistration.cs)、[入金消込](../Ledger/LedgerPayments.cs) | 売上明細の参照、`receivables-ledger.json` |
 | 未入金の月別集計・Excel出力 | `ledger-report`、`ledger-excel` | [月別集計](../Ledger/LedgerMonthlyReport.cs)、[Excel出力の受付](../Ledger/LedgerWorkbookActions.cs) | `receivables-ledger.json`、出力先Excel |
 | 消費税申告用売上集計 | `tax-sales`、`tax-sales-export` | [期間集計とExcel出力](../Search/TaxSalesReport.cs) | 売掛残の明細と得意先マスターのTKGROP |
+| 未入金メール用テキスト | `invoice-mail-preview`、`invoice-mail-copy` | [メール用テキスト](../Ledger/InvoiceMail.cs) | 保存済みの未入金台帳とクリップボード |
 | 金（Au）仕入の月次報告 | `gold-purchases`、`gold-copy`、`gold-mail-accounts`、`gold-mail-draft` | [月次集計](../Search/GoldPurchaseReport.cs) | 買掛残の納入日・品目番号・数量・単価、仕入先マスター、従来版Outlookの下書き |
 | 客先納期別の受注残 | `order-delivery-report` | [受注残の客先納期集計](../Search/OrderDeliveryReport.cs) | 受注残の設定列 `CustomerDeliveryDate` があれば優先し、未設定なら `DeliveryDate` |
 | 環境移行・業務データの自動バックアップ | `environment-export`、`environment-import`、`startup-archive-refresh` | [環境移行](../Archives/EnvironmentTransfer.cs) | 移行用JSON、`business-backups`、既存のローカル保存ファイル |

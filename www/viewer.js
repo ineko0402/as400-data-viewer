@@ -1382,6 +1382,7 @@ function renderLedgerDetails() {
     !ledgerData.editable?.some(Boolean);
   settlement.hidden = !settling || !ledgerData.version;
   ledgerCustomer.parentElement.hidden = ledgerData.preview;
+  document.querySelector('#invoice-mail-open').hidden = currentTab !== 'list' || ledgerData.preview || !ledgerData.version;
   summary.textContent = indices.length.toLocaleString('ja-JP') + '件';
   renderFilterChips();
   if (settling) refreshSettlementTotal();
@@ -1726,6 +1727,7 @@ host.addEventListener('message', ({ data }) => {
     }
     return;
   }
+  if (typeof handleInvoiceMailResponse === 'function' && handleInvoiceMailResponse(data)) return;
   if (typeof handleOrderDeliveryResponse === 'function' && handleOrderDeliveryResponse(data)) return;
   if (typeof handleGoldPurchaseResponse === 'function' && handleGoldPurchaseResponse(data)) return;
   if (typeof handleTaxSalesResponse === 'function' && handleTaxSalesResponse(data)) return;

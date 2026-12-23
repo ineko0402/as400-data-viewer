@@ -42,7 +42,7 @@ internal sealed partial class Viewer
         using var query = connection.CreateCommand();
         query.CommandTimeout = 30;
         query.CommandText = $"SELECT {spec}, {Column("Qn")}, {delivery}, {Column("PurchaseOrder")}, {quantity}, {ordered}, {category}, {Column("Status")}, {Column("OrderQuantity")} " +
-            $"FROM {schema}.{table} WHERE {dateKey} BETWEEN ? AND ? AND {quantity} <> 0 " +
+            $"FROM {schema}.{table} WHERE {dateKey} BETWEEN ? AND ? AND {quantity} <> 0 AND SUBSTR({spec}, 1, 2) NOT IN ('ZM', 'ZO', 'ZT') " +
             $"AND COALESCE(TRIM(CAST({category} AS VARCHAR(16))), '') <> '1'";
         query.Parameters.Add("start", OdbcType.Int).Value = Key(start);
         query.Parameters.Add("end", OdbcType.Int).Value = Key(end);

@@ -253,6 +253,15 @@ internal sealed partial class Viewer : Form
                 case "gold-mail-draft":
                     CreateGoldMailDraft(request);
                     break;
+                case "invoice-mail-preview":
+                    ShowInvoiceMail(request);
+                    break;
+                case "invoice-mail-copy":
+                    var invoiceMailText = request.GetProperty("text").GetString();
+                    if (string.IsNullOrWhiteSpace(invoiceMailText)) throw new ArgumentException("メール本文がありません。");
+                    Clipboard.SetText(invoiceMailText);
+                    Send(new { invoiceMailCopied = true });
+                    break;
                 case "gold-copy":
                     var goldText = request.GetProperty("text").GetString();
                     if (string.IsNullOrWhiteSpace(goldText))

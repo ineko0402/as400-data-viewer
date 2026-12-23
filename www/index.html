@@ -159,6 +159,7 @@
           <label>宛先 <input name="to" type="email" required></label>
           <label>送信元（部署） <select name="sender" required aria-label="送信元（部署）"></select></label>
           <button type="button" id="gold-mail-accounts">Outlookの登録アカウントを取得</button>
+          <button type="button" id="gold-mail-save">宛先・送信元を保存</button>
           <label>件名 <input name="subject" required></label>
           <button type="submit">Outlook下書きを作成</button>
         </form>
@@ -312,6 +313,7 @@
       <button type="button" id="ledger-edit-open" hidden>明細を編集</button>
       <button type="button" id="ledger-split-open" hidden>明細を分割</button>
     </div>
+    <button type="button" id="invoice-mail-open" aria-haspopup="dialog" hidden>未入金メール用テキスト</button>
     <button type="button" id="ledger-import-open" aria-haspopup="dialog" hidden>Excel取り込み</button>
   </div>
   <form id="settlement" hidden>
@@ -517,6 +519,17 @@
   <div id="kana-print-preview" hidden></div>
 </section>
 <section id="master-print" hidden></section>
+<dialog id="invoice-mail-dialog" class="master-settings-panel" aria-labelledby="invoice-mail-title">
+  <h2 id="invoice-mail-title">未入金メール用テキスト</h2>
+  <label>得意先 <select id="invoice-mail-customer" aria-label="得意先"></select></label>
+  <label for="invoice-mail-text">メール本文</label>
+  <textarea id="invoice-mail-text" rows="9" readonly></textarea>
+  <div class="ledger-editor-actions">
+    <button type="button" id="invoice-mail-copy" disabled>コピー</button>
+    <button type="button" id="invoice-mail-close">閉じる</button>
+  </div>
+  <p id="invoice-mail-status" role="status"></p>
+</dialog>
 <dialog id="ledger-import" aria-labelledby="ledger-import-title">
   <h2 id="ledger-import-title">Excel取り込み</h2>
   <label>Excelの台帳（見出し行を含めて貼り付け）
@@ -676,4 +689,5 @@
 <script src="tax-sales.js"></script>
 <script src="gold-purchases.js"></script>
 <script src="order-delivery.js"></script>
+<script src="invoice-mail.js"></script>
 </html>

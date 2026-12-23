@@ -292,3 +292,5 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #order-delivery-results table { min-width: 100%; }
 #order-delivery-results th { position: sticky; top: 0; white-space: nowrap; }
 #order-delivery-results td:last-child { text-align: right; }
+
+#invoice-mail-text { display: block; width: 100%; margin: 6px 0; }
