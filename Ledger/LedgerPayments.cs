@@ -6,7 +6,7 @@ internal sealed partial class Viewer
     private static bool CanSettle(LedgerRow row) => !row.Advance && row.PaymentDate is null &&
         row.AppliedAmount == 0 && row.Balance != 0 && row.Invoice is not ("" or "インボイス不明");
 
-    private void SettleLedger(JsonElement request)
+    private void SettleLedger(JsonElement request, bool preview = false)
     {
         var date = ParseSearchDate(request, "date");
         var expected = request.GetProperty("version").GetString();
@@ -30,11 +30,19 @@ internal sealed partial class Viewer
             if (candidates.Any(row => row.SalesDate > date))
                 throw new InvalidOperationException("入金日は選択行の売上日以降を指定してください。");
 
+            var voucher = CalculateLedgerVoucher(request, candidates);
+            if (preview)
+            {
+                Send(new { ledgerVoucherPreview = voucher, voucherPreview = true });
+                return;
+            }
+
             var receiptId = Guid.NewGuid();
             foreach (var index in selected)
             {
                 var row = items[index];
-                items[index] = row with { AppliedAmount = row.BookAmount, PaymentDate = date, ReceiptId = receiptId };
+                items[index] = row with { AppliedAmount = row.BookAmount, PaymentDate = date, ReceiptId = receiptId,
+                    Voucher = index == selected[0] ? voucher : null };
             }
             WriteLedger(items, version);
             var (saved, savedVersion) = ReadLedger();
@@ -65,6 +73,7 @@ internal sealed partial class Viewer
                 {
                     id = group.Key.ID,
                     importedGroup = group.Key.IsImportedGroup,
+                    voucher = group.Select(row => row.Voucher).FirstOrDefault(value => value is not null),
                     date = group.Key.PaymentDate!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     code = group.Key.Customer.Code,
                     customer = group.First().Customer,
@@ -159,7 +168,7 @@ internal sealed partial class Viewer
         if (group.Length == 0 || group.Any(row => row.Advance || row.PaymentDate is null || row.Balance != 0))
             throw new InvalidOperationException("取り消しできる消込を選び直してください。");
         var restored = items.Select(row => row.ReceiptId == id
-            ? row with { AppliedAmount = 0, PaymentDate = null, ReceiptId = null }
+            ? row with { AppliedAmount = 0, PaymentDate = null, ReceiptId = null, Voucher = null }
             : row).ToList();
         WriteLedger(restored, version);
         var (saved, savedVersion) = ReadLedger();

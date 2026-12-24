@@ -319,7 +319,6 @@
   </div>
   <form id="settlement" hidden>
     <label>入金日 <input name="date" type="date" min="1950-01-01" max="2049-12-31" required></label>
-    <button>選択行を消し込む</button>
     <p id="settlement-total" role="status"></p>
   </form>
   <p id="receipt-result" hidden></p>
@@ -366,6 +365,26 @@
 </section>
 </div>
 <div class="results" role="region" aria-label="明細表" tabindex="0"><table id="detail-table"><thead></thead><tbody><tr class="table-message"><td>QNか注文書番号を入力してください。</td></tr></tbody></table></div>
+<aside id="ledger-voucher-panel" hidden aria-label="入金内容">
+  <h2>入金内容</h2>
+  <label>入金方法 <select name="mode" form="settlement" aria-label="入金方法">
+    <option value="">消込のみ</option><option value="usd">USDで入金</option>
+    <option value="converted">USD着金後に円転（A）</option><option value="jpy">JPYで着金（B）</option>
+  </select></label>
+  <div id="ledger-voucher-fields">
+    <label data-modes="usd">着金額（USD） <input name="depositUsd" form="settlement" type="number" min="0" step="0.01" required></label>
+    <label data-modes="usd converted">銀行手数料（USD） <input name="usdFee" form="settlement" type="number" min="0" step="0.01"></label>
+    <label data-modes="usd converted">社内レート（円/USD） <input name="rate" form="settlement" type="number" min="0" step="0.00001" value="155"></label>
+    <button data-modes="usd converted" id="ledger-rate-save" type="button">社内レートを登録</button>
+    <label data-modes="converted jpy">換算後金額（円） <input name="deposit" form="settlement" type="number" min="1" step="1" required></label>
+    <label data-modes="converted jpy">外為手数料（円） <input name="jpyFee" form="settlement" type="number" min="0" step="1"></label>
+    <label data-modes="jpy">外為受払手数料（円） <input name="handlingFee" form="settlement" type="number" min="0" step="1"></label>
+  </div>
+  <button type="button" id="ledger-voucher-preview">伝票を計算</button>
+  <div id="ledger-voucher-result"></div>
+  <p id="ledger-voucher-status" role="status"></p>
+  <button id="ledger-settlement-save" type="submit" form="settlement" disabled>この内容で消込を保存</button>
+</aside>
 <div id="detail-print-pages" hidden></div>
 </section>
 </main>
@@ -524,6 +543,7 @@
   <p id="kana-print-status" role="status"></p>
   <div id="kana-print-preview" hidden></div>
 </section>
+<div id="ledger-settle-toast" role="status" hidden></div>
 <section id="master-print" hidden></section>
 <section id="ledger-receipts-paper" aria-hidden="true"></section>
 <dialog id="invoice-mail-dialog" class="master-settings-panel" aria-labelledby="invoice-mail-title">
@@ -697,4 +717,5 @@
 <script src="gold-purchases.js"></script>
 <script src="order-delivery.js"></script>
 <script src="invoice-mail.js"></script>
+<script src="ledger-voucher.js"></script>
 </html>

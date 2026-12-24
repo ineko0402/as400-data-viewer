@@ -219,6 +219,9 @@ internal sealed partial class Viewer : Form
                 case "ledger-settle-undo":
                     UndoLedgerReceipt(request);
                     break;
+                case "ledger-settle-preview":
+                    SettleLedger(request, preview: true);
+                    break;
                 case "ledger-settle":
                     SettleLedger(request);
                     break;

@@ -170,7 +170,7 @@ function setBusy(busy) {
     input.disabled = busy || !ledgerData?.selectable[Number(input.value)];
   }
   for (const button of head.querySelectorAll('button')) button.disabled = busy;
-  settlement.querySelector('button').disabled = busy || selectedLedger.size === 0;
+  if (typeof refreshLedgerVoucherControls === 'function') refreshLedgerVoucherControls();
   for (const button of document.querySelectorAll('[data-action]')) {
     if (settling) button.disabled = true;
   }
@@ -210,6 +210,7 @@ function resetResults() {
   displayedLedgerRows = [];
   selectedLedger.clear();
   settlement.hidden = true;
+  document.querySelector('#ledger-voucher-panel').hidden = true;
   ledgerTools.hidden = true;
   receiptResult.hidden = true;
   document.querySelector('#ledger-receipts').hidden = true;
@@ -1309,6 +1310,7 @@ invoiceForm.addEventListener('submit', event => {
 });
 
 function refreshSettlementTotal() {
+  invalidateLedgerVoucher();
   const selected = [...selectedLedger].map(index => ledgerData.rows[index]);
   const yen = selected.reduce((total, row) => total + Number(row[10]), 0);
   const dollars = selected.reduce((total, row) => total + Number(row[6]), 0);
@@ -1387,6 +1389,7 @@ function renderLedgerDetails() {
   ledgerEditTools.hidden = currentTab !== 'list' || ledgerData.preview || !ledgerData.version ||
     !ledgerData.editable?.some(Boolean);
   settlement.hidden = !settling || !ledgerData.version;
+  document.querySelector('#ledger-voucher-panel').hidden = settlement.hidden;
   ledgerCustomer.parentElement.hidden = ledgerData.preview;
   document.querySelector('#invoice-mail-open').hidden = currentTab !== 'list' || ledgerData.preview || !ledgerData.version;
   summary.textContent = indices.length.toLocaleString('ja-JP') + '件';
@@ -1454,6 +1457,11 @@ function renderLedgerReceipts() {
           id: receipt.id, version: ledgerData.version });
       });
       row.cells[7].append(undo);
+      if (receipt.voucher) {
+        const detail = document.createElement('details');
+        detail.append(previewText('summary', '保存した伝票'), ledgerVoucherTable(receipt.voucher));
+        row.cells[7].append(detail);
+      }
       body.append(row);
       for (const month of receipt.displayMonths ?? []) {
         const detail = makeRow('td', ['', '', '', month.month, month.amount, month.usd ?? '—', month.rate ?? '—', '']);
@@ -1704,14 +1712,6 @@ ledgerCustomer.addEventListener('input', () => {
   ledgerEditIndex = null;
   renderLedgerDetails();
 });
-settlement.addEventListener('submit', event => {
-  event.preventDefault();
-  if (!selectedLedger.size) return;
-  if (!window.confirm('選択した ' + selectedLedger.size + ' 行の帳簿残を全額消し込みますか？')) return;
-  setBusy(true);
-  host.postMessage({ action: 'ledger-settle', date: settlement.elements.date.value,
-    version: ledgerData.version, indexes: [...selectedLedger] });
-});
 ledgerReport.addEventListener('submit', event => {
   event.preventDefault();
   const month = ledgerReport.elements.month.value + '-01';
@@ -1905,6 +1905,7 @@ host.addEventListener('message', ({ data }) => {
     }
     return;
   }
+  if (typeof handleLedgerVoucherResponse === 'function' && handleLedgerVoucherResponse(data)) return;
   if (typeof handleInvoiceMailResponse === 'function' && handleInvoiceMailResponse(data)) return;
   if (typeof handleOrderDeliveryResponse === 'function' && handleOrderDeliveryResponse(data)) return;
   if (typeof handleGoldPurchaseResponse === 'function' && handleGoldPurchaseResponse(data)) return;
