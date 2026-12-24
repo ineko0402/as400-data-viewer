@@ -97,6 +97,7 @@
   <button type="button" role="tab" id="tab-list" aria-controls="result-panel" aria-selected="true" data-tab="list">台帳一覧</button>
   <button type="button" role="tab" id="tab-invoice" aria-controls="result-panel" aria-selected="false" data-tab="invoice" tabindex="-1">インボイス登録</button>
   <button type="button" role="tab" id="tab-settle" aria-controls="result-panel" aria-selected="false" data-tab="settle" tabindex="-1">入金消込</button>
+  <button type="button" role="tab" id="tab-paid" aria-controls="result-panel" aria-selected="false" data-tab="paid" tabindex="-1">入金済み</button>
   <button type="button" role="tab" id="tab-report" aria-controls="result-panel" aria-selected="false" data-tab="report" tabindex="-1">月別集計</button>
 </div>
 <div id="archive-tabs" class="tabs" role="tablist" aria-label="保存済みデータ" hidden>
@@ -322,12 +323,11 @@
     <p id="settlement-total" role="status"></p>
   </form>
   <p id="receipt-result" hidden></p>
-  <details id="ledger-receipts" open hidden>
-    <summary>入金済みの確認</summary>
+  <section id="ledger-receipts" aria-label="入金済みの確認" hidden>
     <label>入金月（空欄は全期間） <input type="month" id="ledger-receipts-month"></label>
     <button type="button" id="ledger-receipts-print" disabled>印刷（A4縦・1ページ）</button>
     <div id="ledger-receipts-results"></div>
-  </details>
+  </section>
 </section>
 <nav id="ledger-import-review" aria-label="Excel取り込み内容の確認" hidden>
   <button type="button" id="ledger-save" disabled>台帳に保存</button>

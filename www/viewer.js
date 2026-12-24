@@ -153,7 +153,8 @@ function setBusy(busy) {
     const masterPrintAction = ordinaryRows?.master && ['pdf', 'print'].includes(button.dataset.action);
     const exportDisabled = Boolean(button.dataset.action) && (masterPrintAction
       ? !ordinaryRows.printRows?.length : !hasRows);
-    button.disabled = busy || exportDisabled || (button === ledgerSave && !ledgerPreviewReady);
+    button.disabled = busy || exportDisabled || (button === ledgerSave && !ledgerPreviewReady) ||
+      (button.id === 'ledger-receipts-print' && !document.querySelector('#ledger-receipts-results table'));
   }
   for (const input of body.querySelectorAll('.ledger-edit-select input')) input.disabled = busy || !ledgerData?.editable?.[Number(input.value)];
   for (const input of ledgerEditorParts.querySelectorAll('input, button')) input.disabled = busy;
@@ -1409,8 +1410,7 @@ function visibleLedgerReceipts() {
 }
 
 function renderLedgerReceipts() {
-  const receipts = ledgerData?.receipts ?? [];
-  ledgerReceipts.hidden = !settling || ledgerData.preview || !receipts.length;
+  ledgerReceipts.hidden = currentTab !== 'paid' || !ledgerData || ledgerData.preview;
   if (ledgerReceipts.hidden) return;
   const table = closingTable(['入金日・内訳', '得意先', 'インボイス', '売上月', '消込前の帳簿残（円）', '外貨（USD）', 'レート', '操作']);
   const days = new Map();
@@ -1444,9 +1444,9 @@ function renderLedgerReceipts() {
       const label = `入金 ${++receiptNumber}`;
       const row = makeRow('td', [label, [receipt.code, receipt.customer].filter(Boolean).join(' ／ '),
         receipt.invoices, '合計', receipt.amount, receipt.usd ?? '—', receipt.rate ?? '—', '']);
-      const undo = closingButton(receipt.importedGroup ? 'まとめを解除' : '消込を取り消す', () => {
+      const undo = closingButton(receipt.importedGroup ? 'まとめを削除' : '消込を取り消す', () => {
         const question = receipt.importedGroup
-          ? `${receipt.date} の取込分（${receipt.customer} ／ ${receipt.invoices}）のまとめを解除しますか？`
+          ? `${receipt.date} の取込分（${receipt.customer} ／ ${receipt.invoices}）のまとめを削除しますか？`
           : `${receipt.date} の消込（${receipt.customer} ／ ${receipt.invoices}）を未入金に戻しますか？`;
         if (!window.confirm(question)) return;
         setBusy(true);

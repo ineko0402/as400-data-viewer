@@ -298,7 +298,9 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #settlement > :is(label, button) { flex: 0 0 auto; }
 #settlement-total { margin: 0; min-width: 0; }
 #ledger-receipts { padding: 8px; }
-#ledger-receipts-results { overflow: auto; max-height: 32dvh; }
+#ledger-receipts-results { overflow: auto; max-height: 62dvh; margin-top: 8px; }
+#result-panel[aria-labelledby="tab-paid"] > .results,
+#result-panel[aria-labelledby="tab-paid"] .result-summary :is(#summary, .exports) { display: none; }
 #ledger-receipts-results table { min-width: 100%; }
 #ledger-receipts-results td:nth-child(n + 5):nth-child(-n + 7) { text-align: right; white-space: nowrap; }
 
