@@ -377,3 +377,10 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
   #result-panel[aria-labelledby="tab-settle"] > #ledger-voucher-panel { grid-area: voucher; min-width: 0; overflow: auto; }
 }
 @media print { #ledger-voucher-panel, #ledger-settle-toast { display: none !important; } }
+
+#detail-table tbody .ledger-aged-1 > td { background: #fff4ad; }
+#detail-table tbody .ledger-aged-2 > td { background: #ffd28a; }
+#detail-table tbody td.ledger-shipment-conflict { background: #f8d7e5; }
+.ledger-shipment-conflict button { color: #6b173e; text-decoration: underline; }
+#ledger-rule-rows fieldset { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-block: 5px; }
+#ledger-rule-rows input:not([name=Notes]) { width: 6em; }

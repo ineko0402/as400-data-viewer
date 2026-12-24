@@ -19,7 +19,7 @@ internal sealed partial class Viewer
         }
 
         using var buffer = new MemoryStream();
-        LedgerWorkbook.Write(buffer, items, month);
+        LedgerWorkbook.Write(buffer, items, month, ReadLedgerPreferences().Aging);
         var temp = Path.Combine(Path.GetDirectoryName(dialog.FileName)!, $".{Guid.NewGuid():N}.tmp");
         try
         {

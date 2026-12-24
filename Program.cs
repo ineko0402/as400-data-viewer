@@ -200,6 +200,21 @@ internal sealed partial class Viewer : Form
                 case "invoice-register":
                     RegisterInvoice(request);
                     break;
+                case "ledger-aging-save":
+                    UpdateLedgerPreferences(request, aging: true);
+                    break;
+                case "ledger-forecast":
+                    ShowPaymentForecast();
+                    break;
+                case "ledger-rules-save":
+                    UpdateLedgerPreferences(request, aging: false);
+                    break;
+                case "ledger-forecast-date":
+                    SavePaymentForecastDate(request);
+                    break;
+                case "ledger-shipment-date":
+                    CorrectLedgerShipment(request);
+                    break;
                 case "ledger-excel":
                     SaveLedgerWorkbook(request);
                     break;

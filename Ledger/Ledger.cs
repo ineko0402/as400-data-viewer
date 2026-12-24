@@ -100,6 +100,13 @@ internal sealed partial class Viewer
     {
         static string Number(decimal? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "";
         static string Date(DateOnly? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+        var aging = ReadLedgerPreferences().Aging;
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var shipmentConflicts = items.Select((row, index) => (row, index))
+            .Where(item => !IsUnknownInvoice(item.row))
+            .GroupBy(item => (LedgerMonthlyReport.CustomerKey(item.row), Invoice: item.row.Invoice.Trim().TrimStart('#').ToUpperInvariant()))
+            .Where(group => group.Select(item => item.row.ShipmentDate).Distinct().Skip(1).Any())
+            .SelectMany(group => group.Select(item => item.index)).ToHashSet();
         var details = items.Select(row => new[]
         {
             row.Customer, row.Code, Date(row.SalesDate), Number(row.BookAmount), row.Invoice,
@@ -118,6 +125,8 @@ internal sealed partial class Viewer
         Send(new
         {
             headers = LedgerHeaders, rows = details, ledger = true, preview, message,
+            aging, agingLevels = items.Select(row => row.Outstanding > 0 ? aging.Level(row.ShipmentDate, today) : 0),
+            shipmentConflicts = items.Select((_, index) => shipmentConflicts.Contains(index)),
             version, receiptMonths, receipts = preview ? [] : LedgerReceipts(items), selectable = items.Select(CanSettle),
             groupableImports = items.Select(CanGroupImportedReceipt), editable = items.Select(CanEditLedgerRow), editableBook = items.Select(CanEditLedgerBook),
             splittable = items.Select(CanSplitLedgerRow), total = items.Sum(row => row.Outstanding).ToString("N0", CultureInfo.InvariantCulture)

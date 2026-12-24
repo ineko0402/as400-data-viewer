@@ -6,8 +6,9 @@ internal static class LedgerWorkbook
     private const string WorkbookFont = "MS Pゴシック";
     private const string UsdAmountFormat = @"#,##0.00"" USD"";[Red]-#,##0.00"" USD""";
 
-    public static void Write(Stream output, List<LedgerRow> items, DateOnly month)
+    public static void Write(Stream output, List<LedgerRow> items, DateOnly month, LedgerAging? aging = null)
     {
+        aging ??= new();
         var cutoff = LedgerMonthlyReport.Cutoff(month);
         using var workbook = new XLWorkbook();
         var monthly = workbook.Worksheets.Add("得意先別・売上月別");
@@ -50,6 +51,10 @@ internal static class LedgerWorkbook
                 .Select(row => row.PaymentDate!.Value).Distinct().Order()
                 .Select(date => date.ToString("M/d", CultureInfo.InvariantCulture) +
                     (group.All(row => row.PaymentDate <= date && row.Balance == 0) ? "入金済" : "一部入金"));
+            var level = aging.Level(group.Min(row => row.ShipmentDate), cutoff);
+            if (level > 0)
+                outstanding.Range(rowNumber, 1, rowNumber, 7).Style.Fill.BackgroundColor =
+                    level == 2 ? XLColor.FromHtml("#FFC000") : XLColor.Yellow;
             outstanding.Cell(rowNumber++, 7).Value = string.Join("、", group.Any(row => row.PendingDeduction.HasValue) ? statuses.Append("売り下げ待ち・照合") : statuses);
         }
         FormatInvoiceSheet(outstanding, 7);

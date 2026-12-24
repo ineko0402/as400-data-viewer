@@ -212,6 +212,8 @@ function resetResults() {
   settlement.hidden = true;
   document.querySelector('#ledger-voucher-panel').hidden = true;
   ledgerTools.hidden = true;
+  document.querySelector('#ledger-forecast-tools').hidden = true;
+  document.querySelector('#ledger-aging-open').hidden = true;
   receiptResult.hidden = true;
   document.querySelector('#ledger-receipts').hidden = true;
   document.body.classList.remove('monthly-report', 'master-print-mode', 'detail-print-paginated');
@@ -596,6 +598,8 @@ function selectLedgerTab(tab) {
     resetResults();
     showTableMessage('インボイスに登録する売上明細を検索してください。');
     setBusy(false);
+  } else if (tab === 'forecast') {
+    search({ action: 'ledger-forecast' });
   } else if (tab === 'report') {
     search({ action: 'ledger-report', month: ledgerReport.elements.month.value + '-01' });
     ledgerTools.hidden = false;
@@ -1346,6 +1350,24 @@ function renderLedgerDetails() {
     const row = makeRow('td', values);
     formatNumberCells(row, values, ledgerAmountFormats);
     alignLedgerAmounts(row);
+    if (!ledgerData.preview && ['list', 'settle'].includes(currentTab)) {
+      const level = currentTab === 'list' ? ledgerData.agingLevels?.[index] : 0;
+      if (level) {
+        row.classList.add('ledger-aged-' + level);
+        row.title = `出荷日から${level === 2 ? ledgerData.aging.Orange : ledgerData.aging.Yellow}カ月以上`;
+      }
+      if (ledgerData.shipmentConflicts?.[index]) {
+        const shipment = row.cells[5];
+        const repair = closingButton(values[5] || '未登録', () => openLedgerDateEditor({
+          index, date: values[5], description: [values[0], values[4]].join(' ／ '), shipment: true,
+          version: ledgerData.version
+        }));
+        repair.title = '同じインボイスの出荷日が異なります。クリックして修正';
+        repair.setAttribute('aria-label', repair.textContent + ' 同じインボイスの出荷日が異なります。修正');
+        shipment.classList.add('ledger-shipment-conflict');
+        shipment.replaceChildren(repair);
+      }
+    }
     if (settling) {
       const cell = document.createElement('td');
       cell.className = 'payment-select';
@@ -1391,6 +1413,7 @@ function renderLedgerDetails() {
   settlement.hidden = !settling || !ledgerData.version;
   document.querySelector('#ledger-voucher-panel').hidden = settlement.hidden;
   ledgerCustomer.parentElement.hidden = ledgerData.preview;
+  document.querySelector('#ledger-aging-open').hidden = currentTab !== 'list' || ledgerData.preview;
   document.querySelector('#invoice-mail-open').hidden = currentTab !== 'list' || ledgerData.preview || !ledgerData.version;
   summary.textContent = indices.length.toLocaleString('ja-JP') + '件';
   renderFilterChips();
@@ -1951,6 +1974,7 @@ host.addEventListener('message', ({ data }) => {
     return;
   }
   if (typeof handleLedgerVoucherResponse === 'function' && handleLedgerVoucherResponse(data)) return;
+  if (typeof handleLedgerForecastResponse === 'function' && handleLedgerForecastResponse(data)) return;
   if (typeof handleInvoiceMailResponse === 'function' && handleInvoiceMailResponse(data)) return;
   if (typeof handleOrderDeliveryResponse === 'function' && handleOrderDeliveryResponse(data)) return;
   if (typeof handleGoldPurchaseResponse === 'function' && handleGoldPurchaseResponse(data)) return;

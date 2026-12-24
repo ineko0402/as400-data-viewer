@@ -5,7 +5,7 @@ internal sealed partial class Viewer
     private sealed record BusinessBackup(List<CustomerProfile>? Customers,
         AddressBookImport.Snapshot? AddressBook, List<LedgerRow>? Receivables,
         Dictionary<string, string>? SupplierCodes, string? SupplierCodeSeed,
-        string[]? SupplierPrintExclusions, Dictionary<string, string>? SupplierConfiguredCodes);
+        string[]? SupplierPrintExclusions, Dictionary<string, string>? SupplierConfiguredCodes, LedgerPreferences? ReceivablePreferences = null);
     private sealed record AutoBusinessBackup(int BackupVersion, BusinessBackup Business);
     private sealed record EnvironmentPackage(int Version, DatabaseSettings Settings, JsonElement? EnvelopeLayout, BusinessBackup? Business);
 
@@ -20,7 +20,8 @@ internal sealed partial class Viewer
             File.Exists(LedgerPath) ? ReadLedger().Rows : null,
             File.Exists(supplierPath) ? ReadManufacturingOverrides(supplierPath!) : null,
             File.Exists(SupplierCodeSeedPath) ? File.ReadAllText(SupplierCodeSeedPath) : null,
-            settings?.Masters?.SupplierPrintExcludedCodes, settings?.Masters?.SupplierManufacturingCodes);
+            settings?.Masters?.SupplierPrintExcludedCodes, settings?.Masters?.SupplierManufacturingCodes,
+            File.Exists(LedgerPreferencesPath) ? ReadLedgerPreferences() : null);
     }
 
     private static void SaveStartupBusinessBackup()
@@ -34,7 +35,7 @@ internal sealed partial class Viewer
 
         var data = ReadBusinessBackup(settings);
         if (data is { Customers: null, AddressBook: null, Receivables: null, SupplierCodes: null, SupplierCodeSeed: null,
-            SupplierPrintExclusions: null, SupplierConfiguredCodes: null }) return;
+            SupplierPrintExclusions: null, SupplierConfiguredCodes: null, ReceivablePreferences: null }) return;
         var folder = Path.Combine(LedgerDirectory, "business-backups");
         Directory.CreateDirectory(folder);
         using var updateLock = File.Open(Path.Combine(folder, "backup.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
@@ -75,7 +76,7 @@ internal sealed partial class Viewer
     }
 
     private static string[] BusinessPaths(DatabaseSettings settings) =>
-        [CustomerProfilesPath, AddressBookPath, LedgerPath, ManufacturingCodesPath(settings), SupplierCodeSeedPath];
+        [CustomerProfilesPath, AddressBookPath, LedgerPath, ManufacturingCodesPath(settings), SupplierCodeSeedPath, LedgerPreferencesPath];
 
     private void ImportEnvironment(JsonElement request)
     {
@@ -134,6 +135,7 @@ internal sealed partial class Viewer
             _ = ParseManufacturingCodes(seed);
             files.Add((paths[4], System.Text.Encoding.UTF8.GetBytes(seed), "仕入先の生産コード（初期値）"));
         }
+        Add(LedgerPreferencesPath, data?.ReceivablePreferences, "未入金台帳の設定");
         if (files.Any(item => File.Exists(item.Path)))
             throw new InvalidOperationException("移行先に同じ種類の業務データが存在します。設定だけの取り込みに切り替えるか、未登録のPCで取り込んでください。");
 

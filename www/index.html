@@ -98,6 +98,7 @@
   <button type="button" role="tab" id="tab-invoice" aria-controls="result-panel" aria-selected="false" data-tab="invoice" tabindex="-1">インボイス登録</button>
   <button type="button" role="tab" id="tab-settle" aria-controls="result-panel" aria-selected="false" data-tab="settle" tabindex="-1">入金消込</button>
   <button type="button" role="tab" id="tab-paid" aria-controls="result-panel" aria-selected="false" data-tab="paid" tabindex="-1">入金済み</button>
+  <button type="button" role="tab" id="tab-forecast" aria-controls="result-panel" aria-selected="false" data-tab="forecast" tabindex="-1">入金予定</button>
   <button type="button" role="tab" id="tab-report" aria-controls="result-panel" aria-selected="false" data-tab="report" tabindex="-1">月別集計</button>
 </div>
 <div id="archive-tabs" class="tabs" role="tablist" aria-label="保存済みデータ" hidden>
@@ -314,8 +315,13 @@
       <button type="button" id="ledger-edit-open" hidden>明細を編集</button>
       <button type="button" id="ledger-split-open" hidden>明細を分割</button>
     </div>
+    <button type="button" id="ledger-aging-open" hidden>長期未入金の設定</button>
     <button type="button" id="invoice-mail-open" aria-haspopup="dialog" hidden>未入金メール用テキスト</button>
     <button type="button" id="ledger-import-open" aria-haspopup="dialog" hidden>Excel取り込み</button>
+  </div>
+  <div id="ledger-forecast-tools" hidden>
+    <label>得意先名・コード <input type="search" id="ledger-forecast-search"></label>
+    <button type="button" id="ledger-rules-open">入金ルール</button>
   </div>
   <form id="settlement" hidden>
     <label>入金日 <input name="date" type="date" min="1950-01-01" max="2049-12-31" required></label>
@@ -593,6 +599,38 @@
     <button type="button" id="ledger-import-close">閉じる</button>
   </div>
 </dialog>
+<dialog id="ledger-aging-dialog" class="master-settings-panel" aria-labelledby="ledger-aging-title">
+  <h2 id="ledger-aging-title">長期未入金の設定</h2>
+  <form id="ledger-aging-form">
+    <label>黄色（月） <input name="yellow" type="number" min="1" max="119" required></label>
+    <label>オレンジ（月） <input name="orange" type="number" min="2" max="120" required></label>
+    <button>保存</button>
+    <button type="button" data-ledger-dialog-close>閉じる</button>
+    <p role="alert"></p>
+  </form>
+</dialog>
+<dialog id="ledger-rules-dialog" class="master-settings-panel" aria-labelledby="ledger-rules-title">
+  <h2 id="ledger-rules-title">入金ルール</h2>
+  <p>日数補正 → 月シフト → 日シフトの順に適用します。日シフトが0なら月末です。</p>
+  <form id="ledger-rules-form">
+    <div id="ledger-rule-rows"></div>
+    <button type="button" id="ledger-rule-add">＋ ルールを追加</button>
+    <button>保存</button>
+    <button type="button" data-ledger-dialog-close>閉じる</button>
+    <p role="alert"></p>
+  </form>
+</dialog>
+<dialog id="ledger-date-dialog" class="master-settings-panel" aria-labelledby="ledger-date-title">
+  <h2 id="ledger-date-title"></h2>
+  <p id="ledger-date-description"></p>
+  <form id="ledger-date-form">
+    <label>日付 <input name="date" type="date" min="1950-01-01" max="2049-12-31" required></label>
+    <button>保存</button>
+    <button type="button" id="ledger-date-clear"></button>
+    <button type="button" data-ledger-dialog-close>閉じる</button>
+    <p role="alert"></p>
+  </form>
+</dialog>
 <dialog id="ledger-editor" aria-labelledby="ledger-editor-title">
   <h2 id="ledger-editor-title"></h2>
   <p id="ledger-editor-target"></p>
@@ -746,4 +784,5 @@
 <script src="order-delivery.js"></script>
 <script src="invoice-mail.js"></script>
 <script src="ledger-voucher.js"></script>
+<script src="ledger-forecast.js"></script>
 </html>
