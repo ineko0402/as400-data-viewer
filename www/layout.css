@@ -300,7 +300,7 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #ledger-receipts { padding: 8px; }
 #ledger-receipts-results { overflow: auto; max-height: 32dvh; }
 #ledger-receipts-results table { min-width: 100%; }
-#ledger-receipts-results td:nth-child(n + 4):nth-child(-n + 6) { text-align: right; white-space: nowrap; }
+#ledger-receipts-results td:nth-child(n + 5):nth-child(-n + 7) { text-align: right; white-space: nowrap; }
 
 .ledger-receipt-day-total td { background: #edf2f6; font-weight: 700; }
 
@@ -345,3 +345,5 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
     transform-origin: top left;
   }
 }
+
+.ledger-receipt-month-detail td:nth-child(4) { padding-left: 14px; }

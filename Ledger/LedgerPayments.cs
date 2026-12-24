@@ -49,6 +49,7 @@ internal sealed partial class Viewer
 
     private static object[] LedgerReceipts(IEnumerable<LedgerRow> items)
     {
+        var oldestMonth = DateTime.Today.AddMonths(-4).ToString("yyyy-MM", CultureInfo.InvariantCulture);
         return items.Where(row => !row.Advance && row.PaymentDate.HasValue && row.AppliedAmount != 0)
             .GroupBy(row => (row.ReceiptId, row.PaymentDate, Customer: LedgerMonthlyReport.CustomerKey(row),
                 ImportedInvoice: row.ReceiptId is null ? row.Invoice : ""))
@@ -66,27 +67,39 @@ internal sealed partial class Viewer
                     code = group.Key.Customer.Code,
                     customer = group.First().Customer,
                     invoices = string.Join("、", group.Select(row => row.Invoice).Where(invoice => invoice.Length > 0).Distinct().Order()),
-                    salesMonths = group.GroupBy(row => row.SalesDate.ToString("yyyy-MM", CultureInfo.InvariantCulture))
-                        .OrderBy(month => month.Key)
-                        .Select(month =>
-                        {
-                            var monthAmount = month.Sum(row => row.AppliedAmount);
-                            decimal? monthDollars = month.All(row => row.Balance == 0 && row.Dollars.HasValue)
-                                ? month.Sum(row => row.Dollars!.Value) : null;
-                            return new
-                            {
-                                month = month.Key,
-                                amount = monthAmount.ToString("N0", CultureInfo.InvariantCulture),
-                                usd = monthDollars?.ToString("N2", CultureInfo.InvariantCulture),
-                                rate = monthDollars is null or 0 ? null :
-                                    (monthAmount / monthDollars.Value).ToString("N0", CultureInfo.InvariantCulture)
-                            };
-                        }).ToArray(),
+                    salesMonths = ReceiptSalesMonths(group, null),
+                    displayMonths = ReceiptSalesMonths(group, oldestMonth),
                     amountValue = amount,
                     usdValue = dollars,
                     amount = amount.ToString("N0", CultureInfo.InvariantCulture),
                     usd = dollars?.ToString("N2", CultureInfo.InvariantCulture),
                     rate = dollars is null or 0 ? null : (amount / dollars.Value).ToString("N2", CultureInfo.InvariantCulture)
+                };
+            }).ToArray();
+    }
+
+    private static object[] ReceiptSalesMonths(IEnumerable<LedgerRow> rows, string? oldestMonth)
+    {
+        return rows.GroupBy(row =>
+            {
+                var month = row.SalesDate.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+                return oldestMonth is not null && string.CompareOrdinal(month, oldestMonth) <= 0
+                    ? oldestMonth + "以前" : month;
+            })
+            .OrderBy(month => month.Key, oldestMonth is null ? StringComparer.Ordinal :
+                Comparer<string>.Create((left, right) => string.CompareOrdinal(right, left)))
+            .Select(month =>
+            {
+                var amount = month.Sum(row => row.AppliedAmount);
+                decimal? dollars = month.All(row => row.Balance == 0 && row.Dollars.HasValue)
+                    ? month.Sum(row => row.Dollars!.Value) : null;
+                return (object)new
+                {
+                    month = month.Key,
+                    amount = amount.ToString("N0", CultureInfo.InvariantCulture),
+                    usd = dollars?.ToString("N2", CultureInfo.InvariantCulture),
+                    rate = dollars is null or 0 ? null : (amount / dollars.Value)
+                        .ToString(oldestMonth is null ? "N0" : "N2", CultureInfo.InvariantCulture)
                 };
             }).ToArray();
     }
