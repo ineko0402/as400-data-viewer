@@ -1,5 +1,6 @@
 const ledgerForecastTools = document.querySelector('#ledger-forecast-tools');
 const ledgerForecastSearch = document.querySelector('#ledger-forecast-search');
+const ledgerForecastRegistered = document.querySelector('#ledger-forecast-registered');
 const ledgerAgingForm = document.querySelector('#ledger-aging-form');
 const ledgerRulesForm = document.querySelector('#ledger-rules-form');
 const ledgerRuleRows = document.querySelector('#ledger-rule-rows');
@@ -90,7 +91,9 @@ document.querySelector('#ledger-date-clear').onclick = () => saveLedgerDate('');
 
 function renderPaymentForecast() {
   const term = normalizeCustomerTerm(ledgerForecastSearch.value);
+  const registered = new Set(paymentForecast.Rules.map(rule => normalizeCustomerTerm(rule.Code)));
   const groups = paymentForecast.groups.filter(group =>
+    (!ledgerForecastRegistered.checked || registered.has(normalizeCustomerTerm(group.Code))) &&
     [group.Code, group.Customer].some(value => normalizeCustomerTerm(value).includes(term)));
   head.replaceChildren(makeRow('th', ['得意先コード', '得意先名', '入金予定月', '帳簿残（円）', '外貨残（USD）', '明細']));
   body.replaceChildren();
@@ -134,9 +137,12 @@ function renderPaymentForecast() {
     subtotal.cells[4].classList.add('amount');
     body.append(subtotal);
   }
-  if (!groups.length) showTableMessage(term ? '該当する得意先がありません。' : '入金予定の対象明細がありません。');
+  if (!groups.length) showTableMessage(term ? '該当する得意先がありません。' :
+    ledgerForecastRegistered.checked ? 'ルール登録済みの得意先に入金予定の対象明細がありません。' :
+      '入金予定の対象明細がありません。');
 }
 ledgerForecastSearch.addEventListener('input', renderPaymentForecast);
+ledgerForecastRegistered.addEventListener('change', renderPaymentForecast);
 
 function handleLedgerForecastResponse(data) {
   if (ledgerSettingsPending && (data.error || data.ledger || data.ledgerForecast)) {
