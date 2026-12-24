@@ -3,7 +3,7 @@ using System.Text.Json;
 
 internal sealed partial class Viewer
 {
-    private static bool CanEditLedgerRow(LedgerRow row) => row.Sales is not { Length: > 0 } && row.ReceiptId is null && row.ImportedReceiptId is null;
+    private static bool CanEditLedgerRow(LedgerRow row) => row.Sales is not { Length: > 0 } && row.ReceiptId is null && row.ImportedReceiptId is null && row.SplitId is null && row.DeductionMatch is null;
     private static bool CanEditLedgerBook(LedgerRow row) => row.PaymentDate is null && !row.Advance && row.AppliedAmount == 0;
     private static bool CanSplitLedgerRow(LedgerRow row) => CanEditLedgerRow(row) && CanEditLedgerBook(row) &&
         row.BookAmount != 0 && row.Invoice is "" or "インボイス不明";

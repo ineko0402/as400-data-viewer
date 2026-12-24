@@ -1457,9 +1457,31 @@ function renderLedgerReceipts() {
           id: receipt.id, version: ledgerData.version });
       });
       row.cells[7].append(undo);
+      for (const deduction of receipt.deductions ?? []) {
+        const detail = document.createElement('details');
+        const status = deduction.matched ? '売り下げ照合済み' : '売り下げ待ち';
+        detail.append(previewText('summary', `${deduction.invoice} ${status} ／ ${integerFormat.format(deduction.yen)} 円`));
+        const foreign = deduction.usd == null ? '' : ` ／ ${twoDecimalFormat.format(deduction.usd)} USD`;
+        detail.append(previewText('p', `元インボイス ${deduction.originalInvoice} ／ ${deduction.reason}${foreign}`));
+        if (deduction.credit)
+          detail.append(previewText('p', `売り下げ ${deduction.credit.invoice} ／ ${deduction.credit.date} ／ ${integerFormat.format(deduction.credit.yen)} 円`));
+        if (deduction.matched) {
+          detail.append(closingButton('照合を取り消す', () => {
+            setBusy(true);
+            host.postMessage({ action: 'ledger-deduction-unmatch', index: deduction.index, version: ledgerData.version });
+          }));
+        } else {
+          detail.append(closingButton('円額を変更', () => openLedgerDeduction(deduction, false)),
+            closingButton('売り下げと照合', () => openLedgerDeduction(deduction, true)));
+        }
+        row.cells[7].append(detail);
+      }
       if (receipt.voucher) {
         const detail = document.createElement('details');
-        detail.append(previewText('summary', '保存した伝票'), ledgerVoucherTable(receipt.voucher));
+        detail.append(previewText('summary', '保存した伝票'));
+        if (receipt.voucher.DepositUsd != null)
+          detail.append(previewText('p', `着金 ${twoDecimalFormat.format(receipt.voucher.DepositUsd)} USD`));
+        detail.append(ledgerVoucherTable(receipt.voucher));
         row.cells[7].append(detail);
       }
       body.append(row);

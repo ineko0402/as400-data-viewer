@@ -46,11 +46,11 @@ internal static class LedgerWorkbook
             WriteInvoice(outstanding, rowNumber, first, group.Select(row => row.ShipmentDate));
             outstanding.Cell(rowNumber, 5).Value = group.Sum(row => LedgerMonthlyReport.OutstandingAt(row, cutoff));
             WriteNullableAmount(outstanding.Cell(rowNumber, 6), group.Select(row => row.Dollars));
-            var statuses = group.Where(row => row.PaymentDate > cutoff && row.AppliedAmount != 0)
+            var statuses = group.Where(row => row.DeductionMatch is null && row.PaymentDate > cutoff && row.AppliedAmount != 0)
                 .Select(row => row.PaymentDate!.Value).Distinct().Order()
                 .Select(date => date.ToString("M/d", CultureInfo.InvariantCulture) +
                     (group.All(row => row.PaymentDate <= date && row.Balance == 0) ? "入金済" : "一部入金"));
-            outstanding.Cell(rowNumber++, 7).Value = string.Join("、", statuses);
+            outstanding.Cell(rowNumber++, 7).Value = string.Join("、", group.Any(row => row.PendingDeduction.HasValue) ? statuses.Append("売り下げ待ち・照合") : statuses);
         }
         FormatInvoiceSheet(outstanding, 7);
         outstanding.Column(5).Style.NumberFormat.Format = "#,##0;[Red]-#,##0";
@@ -60,7 +60,7 @@ internal static class LedgerWorkbook
 
         var history = workbook.Worksheets.Add("入金履歴表");
         WriteHeaders(history, 1, ["コード", "客先名", "invoice", "出荷日", "入金日", "帳簿合計", "外貨合計"]);
-        var paid = items.Where(row => !row.Advance && row.PaymentDate is { } date && date <= cutoff && row.Balance == 0);
+        var paid = items.Where(row => !row.Advance && row.DeductionMatch is null && row.PaymentDate is { } date && date <= cutoff && row.Balance == 0);
         rowNumber = 2;
         foreach (var group in SortInvoices(paid.GroupBy(row => (Invoice: InvoiceKey(row), Date: row.PaymentDate!.Value))))
         {

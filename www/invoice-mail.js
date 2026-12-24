@@ -3,12 +3,14 @@ const invoiceMailCustomer = document.querySelector('#invoice-mail-customer');
 const invoiceMailText = document.querySelector('#invoice-mail-text');
 const invoiceMailStatus = document.querySelector('#invoice-mail-status');
 const invoiceMailCopy = document.querySelector('#invoice-mail-copy');
+const invoiceMailCurrency = document.querySelector('#invoice-mail-currency');
 let invoiceMailPending = false;
 
 function requestInvoiceMail(action, fields) {
   invoiceMailPending = true;
   setBusy(true);
   invoiceMailCustomer.disabled = true;
+  invoiceMailCurrency.disabled = true;
   host.postMessage({ action, ...fields });
 }
 
@@ -20,7 +22,7 @@ function previewInvoiceMail() {
     return;
   }
   invoiceMailStatus.textContent = '作成中…';
-  requestInvoiceMail('invoice-mail-preview', { index: Number(invoiceMailCustomer.value), version: ledgerData.version });
+  requestInvoiceMail('invoice-mail-preview', { index: Number(invoiceMailCustomer.value), version: ledgerData.version, currency: invoiceMailCurrency.value });
 }
 
 document.querySelector('#invoice-mail-open').addEventListener('click', () => {
@@ -39,6 +41,7 @@ document.querySelector('#invoice-mail-open').addEventListener('click', () => {
 });
 
 invoiceMailCustomer.addEventListener('change', previewInvoiceMail);
+invoiceMailCurrency.addEventListener('change', previewInvoiceMail);
 invoiceMailCopy.addEventListener('click', () => {
   if (busyNow || !invoiceMailText.value) return;
   requestInvoiceMail('invoice-mail-copy', { text: invoiceMailText.value });
@@ -51,6 +54,7 @@ function handleInvoiceMailResponse(data) {
   invoiceMailPending = false;
   setBusy(false);
   invoiceMailCustomer.disabled = false;
+  invoiceMailCurrency.disabled = false;
   if (typeof data.invoiceMail === 'string') invoiceMailText.value = data.invoiceMail;
   invoiceMailCopy.disabled = !invoiceMailText.value;
   invoiceMailStatus.textContent = data.error ?? (data.invoiceMailCopied ? 'コピーしました。' : data.invoiceMailStatus ?? '');

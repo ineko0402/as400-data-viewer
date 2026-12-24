@@ -371,6 +371,11 @@
     <option value="">消込のみ</option><option value="usd">USDで入金</option>
     <option value="converted">USD着金後に円転（A）</option><option value="jpy">JPYで着金（B）</option>
   </select></label>
+  <details id="ledger-allocation-panel" hidden>
+    <summary>一部入金・売り下げ待ち</summary>
+    <p>明細ごとに、入金後に残す金額を入力します。</p>
+    <div id="ledger-allocations"></div>
+  </details>
   <div id="ledger-voucher-fields">
     <label data-modes="usd">着金額（USD） <input name="depositUsd" form="settlement" type="number" min="0" step="0.01" required></label>
     <label data-modes="usd converted">銀行手数料（USD） <input name="usdFee" form="settlement" type="number" min="0" step="0.01"></label>
@@ -543,12 +548,24 @@
   <p id="kana-print-status" role="status"></p>
   <div id="kana-print-preview" hidden></div>
 </section>
+<dialog id="ledger-deduction-dialog" class="master-settings-panel" aria-labelledby="ledger-deduction-title">
+  <h2 id="ledger-deduction-title">売り下げ待ち</h2>
+  <form id="ledger-deduction-form">
+    <p id="ledger-deduction-description"></p>
+    <label>控除額（円） <input name="yen" type="number" min="1" step="1" required></label>
+    <label>売り下げ明細 <select name="credit" required></select></label>
+    <p id="ledger-deduction-difference" role="status"></p>
+    <button type="submit" id="ledger-deduction-save">保存</button>
+    <button type="button" id="ledger-deduction-close">閉じる</button>
+  </form>
+</dialog>
 <div id="ledger-settle-toast" role="status" hidden></div>
 <section id="master-print" hidden></section>
 <section id="ledger-receipts-paper" aria-hidden="true"></section>
 <dialog id="invoice-mail-dialog" class="master-settings-panel" aria-labelledby="invoice-mail-title">
   <h2 id="invoice-mail-title">未入金メール用テキスト</h2>
   <label>得意先 <select id="invoice-mail-customer" aria-label="得意先"></select></label>
+  <label>通貨 <select id="invoice-mail-currency"><option value="USD">USD（インボイス外貨）</option><option value="JPY">JPY（円の帳簿残）</option></select></label>
   <label for="invoice-mail-text">メール本文</label>
   <textarea id="invoice-mail-text" rows="9" readonly></textarea>
   <div class="ledger-editor-actions">

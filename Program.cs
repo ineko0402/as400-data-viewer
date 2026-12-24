@@ -216,6 +216,11 @@ internal sealed partial class Viewer : Form
                 case "ledger-import-receipt-ungroup":
                     ChangeImportedReceiptGroup(request, undo: true);
                     break;
+                case "ledger-deduction-edit":
+                case "ledger-deduction-match":
+                case "ledger-deduction-unmatch":
+                    ChangeLedgerDeduction(request, action);
+                    break;
                 case "ledger-settle-undo":
                     UndoLedgerReceipt(request);
                     break;

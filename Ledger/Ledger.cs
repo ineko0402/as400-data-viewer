@@ -105,7 +105,11 @@ internal sealed partial class Viewer
             row.Customer, row.Code, Date(row.SalesDate), Number(row.BookAmount), row.Invoice,
             Date(row.ShipmentDate), Number(row.Dollars), Number(row.Freight),
             row.Advance ? "仮受金" : Date(row.PaymentDate), Number(row.AppliedAmount),
-            Number(row.Balance), row.Notes, Number(row.Rate), Number(row.Outstanding),
+            Number(row.Balance), row.PendingDeduction.HasValue
+                ? string.Join(" ／ ", new[] { row.DeductionMatch.HasValue ? "売り下げ照合済み" : "売り下げ待ち", row.Notes }.Where(note => note.Length > 0))
+                : row.SplitId.HasValue && row.PaymentDate is null
+                    ? string.Join(" ／ ", new[] { "回収待ち", row.Notes }.Where(note => note.Length > 0))
+                    : row.Notes, Number(row.Rate), Number(row.Outstanding),
             string.Join("、", (row.Sales ?? []).Select(sale => sale.Qn))
         }).ToList();
         rows = preview ? [] : details;

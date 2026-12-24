@@ -13,6 +13,10 @@ internal sealed partial class Viewer
         var customer = rows[index];
         var key = LedgerMonthlyReport.CustomerKey(customer);
         var customerRows = rows.Where(row => LedgerMonthlyReport.CustomerKey(row) == key && !row.Advance).ToArray();
+        var yen = request.TryGetProperty("currency", out var currency) && currency.GetString() == "JPY";
+        customerRows = customerRows.Where(row => row.PendingDeduction is null).ToArray();
+        string Format(decimal amount) => yen
+            ? amount.ToString("N0", CultureInfo.InvariantCulture) + " JPY" : Usd(amount);
         var groups = customerRows.Where(row => !IsUnknownInvoice(row))
             .GroupBy(row => row.Invoice, StringComparer.OrdinalIgnoreCase)
             .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase);
@@ -25,8 +29,8 @@ internal sealed partial class Viewer
             var unpaid = group.Where(row => row.Outstanding != 0).ToArray();
             if (unpaid.Length == 0) continue;
             var latest = group.Max(row => row.ShipmentDate);
-            bool missingAmount = unpaid.Any(row => row.Dollars is null || row.AppliedAmount != 0);
-            var amount = unpaid.Sum(row => row.Dollars ?? 0);
+            bool missingAmount = !yen && unpaid.Any(row => row.Dollars is null || row.AppliedAmount != 0);
+            var amount = unpaid.Sum(row => yen ? row.Outstanding : row.Dollars ?? 0);
             if (!missingAmount)
             {
                 total += amount;
@@ -35,7 +39,7 @@ internal sealed partial class Viewer
             incomplete |= missingAmount;
             var number = "#" + group.Key.TrimStart('#');
             var date = latest?.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture) ?? "出荷日未登録";
-            lines.Add($"{number} {date} {(missingAmount ? "外貨残高要確認" : Usd(amount))}");
+            lines.Add($"{number} {date} {(missingAmount ? "外貨残高要確認" : Format(amount))}");
         }
         foreach (var row in customerRows.Where(row => IsUnknownInvoice(row) && row.Outstanding != 0)
             .OrderBy(row => row.SalesDate).ThenBy(row => row.ShipmentDate))
@@ -43,14 +47,20 @@ internal sealed partial class Viewer
             var date = row.ShipmentDate?.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture) ?? "出荷日未登録";
             var salesDate = row.SalesDate.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);
             var amount = "外貨額未登録";
-            if (row.AppliedAmount != 0) amount = "外貨残高要確認";
+            if (yen)
+            {
+                amount = Format(row.Outstanding);
+                total += row.Outstanding;
+                hasConfirmedAmount = true;
+            }
+            else if (row.AppliedAmount != 0) amount = "外貨残高要確認";
             else if (row.Dollars is decimal dollars)
             {
                 amount = Usd(dollars);
                 total += dollars;
                 hasConfirmedAmount = true;
             }
-            incomplete |= row.Dollars is null || row.AppliedAmount != 0;
+            incomplete |= !yen && (row.Dollars is null || row.AppliedAmount != 0);
             lines.Add($"インボイス不明 {date} {amount}（売上日 {salesDate}）");
         }
         if (lines.Count == 1)
@@ -59,7 +69,7 @@ internal sealed partial class Viewer
             return;
         }
 
-        lines.Add((incomplete ? "合計（外貨残高が確定した分） " : "合計 ") + (hasConfirmedAmount ? Usd(total) : "なし"));
+        lines.Add((incomplete ? "合計（外貨残高が確定した分） " : "合計 ") + (hasConfirmedAmount ? Format(total) : "なし"));
         Send(new { invoiceMail = string.Join("\r\n", lines),
             invoiceMailStatus = incomplete ? "外貨残高が確定できないインボイスがあります。" : "" });
     }
