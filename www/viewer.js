@@ -1421,37 +1421,67 @@ function renderLedgerReceipts() {
   table.tBodies[0].remove();
   for (const [date, entries] of days) {
     const body = table.createTBody();
-    const count = entries.filter(receipt => receipt.id).length;
-    const unidentified = entries.length - count;
+    const identified = entries.filter(receipt => receipt.id);
+    const imported = new Map();
+    for (const receipt of entries.filter(receipt => !receipt.id)) {
+      const name = ['', 'QA', 'QB', 'QG'].includes(receipt.code) ? receipt.customer : '';
+      const key = JSON.stringify([receipt.code, name]);
+      if (!imported.has(key)) imported.set(key, []);
+      imported.get(key).push(receipt);
+    }
     const amount = entries.reduce((sum, receipt) => sum + receipt.amountValue, 0);
     const knownUsd = entries.filter(receipt => receipt.usdValue != null);
     const dollars = knownUsd.reduce((sum, receipt) => sum + receipt.usdValue, 0);
-    const summary = makeRow('td', [date + ' 日計', '', `入金 ${count}件` +
-      (unidentified ? ` ／ IDなし ${unidentified}件` : ''), '', integerFormat.format(amount),
+    const summary = makeRow('td', [date + ' 日計', '', `入金 ${identified.length}件` +
+      (imported.size ? ` ／ 取込分 ${imported.size}組` : ''), '', integerFormat.format(amount),
       knownUsd.length ? twoDecimalFormat.format(dollars) +
         (knownUsd.length < entries.length ? '（判明分）' : '') : '—', '', '']);
     summary.className = 'ledger-receipt-day-total';
     body.append(summary);
 
     let receiptNumber = 0;
-    for (const receipt of entries) {
-      const label = receipt.id ? `入金 ${++receiptNumber}` : '入金IDなし';
+    for (const receipt of identified) {
+      const label = `入金 ${++receiptNumber}`;
       const row = makeRow('td', [label, [receipt.code, receipt.customer].filter(Boolean).join(' ／ '),
         receipt.invoices, '合計', receipt.amount, receipt.usd ?? '—', receipt.rate ?? '—', '']);
-      if (receipt.id) {
-        const undo = closingButton('消込を取り消す', () => {
-          if (!window.confirm(`${receipt.date} の消込（${receipt.customer} ／ ${receipt.invoices}）を未入金に戻しますか？`)) return;
-          setBusy(true);
-          host.postMessage({ action: 'ledger-settle-undo', id: receipt.id, version: ledgerData.version });
-        });
-        row.cells[7].append(undo);
-      } else row.cells[7].textContent = '台帳一覧で確認';
+      const undo = closingButton('消込を取り消す', () => {
+        if (!window.confirm(`${receipt.date} の消込（${receipt.customer} ／ ${receipt.invoices}）を未入金に戻しますか？`)) return;
+        setBusy(true);
+        host.postMessage({ action: 'ledger-settle-undo', id: receipt.id, version: ledgerData.version });
+      });
+      row.cells[7].append(undo);
       body.append(row);
       for (const month of receipt.displayMonths ?? []) {
         const detail = makeRow('td', ['', '', '', month.month, month.amount, month.usd ?? '—', month.rate ?? '—', '']);
         detail.className = 'ledger-receipt-month-detail';
         body.append(detail);
       }
+    }
+    for (const receipts of imported.values()) {
+      const first = receipts[0];
+      const known = receipts.filter(receipt => receipt.usdValue != null);
+      const total = receipts.reduce((sum, receipt) => sum + receipt.amountValue, 0);
+      const usd = known.reduce((sum, receipt) => sum + receipt.usdValue, 0);
+      const row = makeRow('td', ['取込分', [first.code, first.customer].filter(Boolean).join(' ／ '), '', '',
+        integerFormat.format(total), known.length ? twoDecimalFormat.format(usd) +
+          (known.length < receipts.length ? '（判明分）' : '') : '—', '—', '']);
+      const details = document.createElement('details');
+      details.append(previewText('summary', `インボイス内訳（${receipts.length}件）`));
+      const list = document.createElement('ul');
+      for (const receipt of receipts) {
+        const item = previewText('li', [receipt.invoices || '番号なし', receipt.amount + '円',
+          receipt.usd ? receipt.usd + ' USD' : ''].filter(Boolean).join(' ／ '));
+        const months = document.createElement('ul');
+        for (const month of receipt.displayMonths ?? []) {
+          months.append(previewText('li', [month.month, month.amount + '円',
+            month.usd ? month.usd + ' USD' : ''].filter(Boolean).join(' ／ ')));
+        }
+        if (months.children.length) item.append(months);
+        list.append(item);
+      }
+      details.append(list);
+      row.cells[2].append(details);
+      body.append(row);
     }
   }
   ledgerReceiptsPrint.disabled = !days.size;
