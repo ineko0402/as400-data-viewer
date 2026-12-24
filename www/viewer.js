@@ -1404,24 +1404,46 @@ function renderLedgerReceipts() {
   if (ledgerReceipts.hidden) return;
   const query = normalizeCustomerTerm(ledgerCustomer.value.trim());
   const month = ledgerReceiptsMonth.value;
-  const table = closingTable(['入金日', '得意先', 'インボイス', '消込前の帳簿残（円）', '外貨（USD）', 'レート', '操作']);
-  const lineItems = table.tBodies[0];
+  const table = closingTable(['入金日・内訳', '得意先', 'インボイス', '消込前の帳簿残（円）', '外貨（USD）', 'レート', '操作']);
+  const days = new Map();
   for (const receipt of receipts) {
     if ((month && !receipt.date.startsWith(month)) ||
         ![receipt.code, receipt.customer].some(value => normalizeCustomerTerm(value).includes(query))) continue;
-    const row = makeRow('td', [receipt.date, [receipt.code, receipt.customer].filter(Boolean).join(' ／ '),
-      receipt.invoices, receipt.amount, receipt.usd ?? '—', receipt.rate ?? '—', '']);
-    if (receipt.id) {
-      const undo = closingButton('消込を取り消す', () => {
-        if (!window.confirm(`${receipt.date} の消込（${receipt.customer} ／ ${receipt.invoices}）を未入金に戻しますか？`)) return;
-        setBusy(true);
-        host.postMessage({ action: 'ledger-settle-undo', id: receipt.id, version: ledgerData.version });
-      });
-      row.cells[6].append(undo);
-    } else row.cells[6].textContent = '台帳一覧で確認';
-    lineItems.append(row);
+    if (!days.has(receipt.date)) days.set(receipt.date, []);
+    days.get(receipt.date).push(receipt);
   }
-  if (lineItems.rows.length) ledgerReceiptsResults.replaceChildren(table);
+  table.tBodies[0].remove();
+  for (const [date, entries] of days) {
+    const body = table.createTBody();
+    const count = entries.filter(receipt => receipt.id).length;
+    const unidentified = entries.length - count;
+    const amount = entries.reduce((sum, receipt) => sum + receipt.amountValue, 0);
+    const knownUsd = entries.filter(receipt => receipt.usdValue != null);
+    const dollars = knownUsd.reduce((sum, receipt) => sum + receipt.usdValue, 0);
+    const summary = makeRow('td', [date + ' 日計', '', `入金 ${count}件` +
+      (unidentified ? ` ／ IDなし ${unidentified}件` : ''), integerFormat.format(amount),
+      knownUsd.length ? twoDecimalFormat.format(dollars) +
+        (knownUsd.length < entries.length ? '（判明分）' : '') : '—', '', '']);
+    summary.className = 'ledger-receipt-day-total';
+    body.append(summary);
+
+    let receiptNumber = 0;
+    for (const receipt of entries) {
+      const label = receipt.id ? `入金 ${++receiptNumber}` : '入金IDなし';
+      const row = makeRow('td', [label, [receipt.code, receipt.customer].filter(Boolean).join(' ／ '),
+        receipt.invoices, receipt.amount, receipt.usd ?? '—', receipt.rate ?? '—', '']);
+      if (receipt.id) {
+        const undo = closingButton('消込を取り消す', () => {
+          if (!window.confirm(`${receipt.date} の消込（${receipt.customer} ／ ${receipt.invoices}）を未入金に戻しますか？`)) return;
+          setBusy(true);
+          host.postMessage({ action: 'ledger-settle-undo', id: receipt.id, version: ledgerData.version });
+        });
+        row.cells[6].append(undo);
+      } else row.cells[6].textContent = '台帳一覧で確認';
+      body.append(row);
+    }
+  }
+  if (days.size) ledgerReceiptsResults.replaceChildren(table);
   else ledgerReceiptsResults.replaceChildren(previewText('p', '該当する入金済み明細がありません。'));
 }
 ledgerReceiptsMonth.addEventListener('input', renderLedgerReceipts);

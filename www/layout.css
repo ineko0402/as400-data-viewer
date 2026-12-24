@@ -301,3 +301,5 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #ledger-receipts-results { overflow: auto; max-height: 32dvh; }
 #ledger-receipts-results table { min-width: 100%; }
 #ledger-receipts-results td:nth-child(n + 4):nth-child(-n + 6) { text-align: right; white-space: nowrap; }
+
+.ledger-receipt-day-total td { background: #edf2f6; font-weight: 700; }

@@ -66,6 +66,8 @@ internal sealed partial class Viewer
                     code = group.Key.Customer.Code,
                     customer = group.First().Customer,
                     invoices = string.Join("、", group.Select(row => row.Invoice).Where(invoice => invoice.Length > 0).Distinct().Order()),
+                    amountValue = amount,
+                    usdValue = dollars,
                     amount = amount.ToString("N0", CultureInfo.InvariantCulture),
                     usd = dollars?.ToString("N2", CultureInfo.InvariantCulture),
                     rate = dollars is null or 0 ? null : (amount / dollars.Value).ToString("N2", CultureInfo.InvariantCulture)
