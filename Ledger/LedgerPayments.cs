@@ -66,6 +66,22 @@ internal sealed partial class Viewer
                     code = group.Key.Customer.Code,
                     customer = group.First().Customer,
                     invoices = string.Join("、", group.Select(row => row.Invoice).Where(invoice => invoice.Length > 0).Distinct().Order()),
+                    salesMonths = group.GroupBy(row => row.SalesDate.ToString("yyyy-MM", CultureInfo.InvariantCulture))
+                        .OrderBy(month => month.Key)
+                        .Select(month =>
+                        {
+                            var monthAmount = month.Sum(row => row.AppliedAmount);
+                            decimal? monthDollars = month.All(row => row.Balance == 0 && row.Dollars.HasValue)
+                                ? month.Sum(row => row.Dollars!.Value) : null;
+                            return new
+                            {
+                                month = month.Key,
+                                amount = monthAmount.ToString("N0", CultureInfo.InvariantCulture),
+                                usd = monthDollars?.ToString("N2", CultureInfo.InvariantCulture),
+                                rate = monthDollars is null or 0 ? null :
+                                    (monthAmount / monthDollars.Value).ToString("N0", CultureInfo.InvariantCulture)
+                            };
+                        }).ToArray(),
                     amountValue = amount,
                     usdValue = dollars,
                     amount = amount.ToString("N0", CultureInfo.InvariantCulture),

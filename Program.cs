@@ -296,6 +296,9 @@ internal sealed partial class Viewer : Form
                 case "fax-clear":
                     ClearFaxDocuments();
                     break;
+                case "ledger-receipts-print":
+                    web.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);
+                    break;
                 case "kana-print":
                     web.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);
                     Send(new { kanaPrint = true });

@@ -325,6 +325,7 @@
   <details id="ledger-receipts" open hidden>
     <summary>入金済みの確認</summary>
     <label>入金月（空欄は全期間） <input type="month" id="ledger-receipts-month"></label>
+    <button type="button" id="ledger-receipts-print" disabled>印刷（A4縦・1ページ）</button>
     <div id="ledger-receipts-results"></div>
   </details>
 </section>
@@ -524,6 +525,7 @@
   <div id="kana-print-preview" hidden></div>
 </section>
 <section id="master-print" hidden></section>
+<section id="ledger-receipts-paper" aria-hidden="true"></section>
 <dialog id="invoice-mail-dialog" class="master-settings-panel" aria-labelledby="invoice-mail-title">
   <h2 id="invoice-mail-title">未入金メール用テキスト</h2>
   <label>得意先 <select id="invoice-mail-customer" aria-label="得意先"></select></label>

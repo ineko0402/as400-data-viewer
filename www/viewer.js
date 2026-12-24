@@ -195,6 +195,7 @@ function showTableMessage(message, error = false) {
 }
 
 function resetResults() {
+  clearLedgerReceiptsPrint();
   hasRows = false;
   status.textContent = '';
   ledgerData = null;
@@ -1397,18 +1398,23 @@ function renderLedgerDetails() {
 const ledgerReceipts = document.querySelector('#ledger-receipts');
 const ledgerReceiptsMonth = document.querySelector('#ledger-receipts-month');
 const ledgerReceiptsResults = document.querySelector('#ledger-receipts-results');
+const ledgerReceiptsPrint = document.querySelector('#ledger-receipts-print');
+const ledgerReceiptsPaper = document.querySelector('#ledger-receipts-paper');
+
+function visibleLedgerReceipts() {
+  const query = normalizeCustomerTerm(ledgerCustomer.value.trim());
+  const month = ledgerReceiptsMonth.value;
+  return (ledgerData?.receipts ?? []).filter(receipt => (!month || receipt.date.startsWith(month)) &&
+    [receipt.code, receipt.customer].some(value => normalizeCustomerTerm(value).includes(query)));
+}
 
 function renderLedgerReceipts() {
   const receipts = ledgerData?.receipts ?? [];
   ledgerReceipts.hidden = !settling || ledgerData.preview || !receipts.length;
   if (ledgerReceipts.hidden) return;
-  const query = normalizeCustomerTerm(ledgerCustomer.value.trim());
-  const month = ledgerReceiptsMonth.value;
   const table = closingTable(['入金日・内訳', '得意先', 'インボイス', '消込前の帳簿残（円）', '外貨（USD）', 'レート', '操作']);
   const days = new Map();
-  for (const receipt of receipts) {
-    if ((month && !receipt.date.startsWith(month)) ||
-        ![receipt.code, receipt.customer].some(value => normalizeCustomerTerm(value).includes(query))) continue;
+  for (const receipt of visibleLedgerReceipts()) {
     if (!days.has(receipt.date)) days.set(receipt.date, []);
     days.get(receipt.date).push(receipt);
   }
@@ -1443,10 +1449,52 @@ function renderLedgerReceipts() {
       body.append(row);
     }
   }
+  ledgerReceiptsPrint.disabled = !days.size;
   if (days.size) ledgerReceiptsResults.replaceChildren(table);
   else ledgerReceiptsResults.replaceChildren(previewText('p', '該当する入金済み明細がありません。'));
 }
 ledgerReceiptsMonth.addEventListener('input', renderLedgerReceipts);
+
+function clearLedgerReceiptsPrint() {
+  if (document.body.classList.contains('ledger-receipts-print-mode')) masterPaper.textContent = '';
+  document.body.classList.remove('ledger-receipts-print-mode');
+  ledgerReceiptsPaper.replaceChildren();
+}
+
+ledgerReceiptsPrint.addEventListener('click', () => {
+  const receipts = visibleLedgerReceipts().slice().sort((a, b) => a.date.localeCompare(b.date));
+  if (busyNow || !receipts.length) return;
+  const table = closingTable(['入金日', 'コード', '未入金集計', '帳簿', '外貨', 'レート', 'Invoice']);
+  table.tBodies[0].remove();
+  for (const receipt of receipts) {
+    const body = table.createTBody();
+    const date = receipt.date.replaceAll('-', '/').replaceAll('/0', '/');
+    for (const month of receipt.salesMonths) {
+      body.append(makeRow('td', [date, receipt.code, month.month, month.amount, month.usd ?? '', month.rate ?? '', '']));
+    }
+    const invoices = receipt.invoices.replaceAll('、', ',');
+    const total = makeRow('td', ['', `【${receipt.code || receipt.customer}合計】`, '', receipt.amount,
+      receipt.usd ?? '', '', invoices ? `【${invoices}】` : '']);
+    total.className = 'ledger-receipt-day-total';
+    body.append(total);
+  }
+  const month = ledgerReceiptsMonth.value || '全期間';
+  const customer = ledgerCustomer.value.trim();
+  const heading = previewText('h1', '入金済みの確認');
+  const filters = previewText('p', [month, customer].filter(Boolean).join(' ／ '));
+  const content = document.createElement('div');
+  content.append(heading, filters, table);
+  ledgerReceiptsPaper.replaceChildren(content);
+  const height = content.getBoundingClientRect().height;
+  // A4 portrait less 8 mm on both sides leaves 281 mm vertically.
+  const scale = Math.min(1, 1048 / height);
+  ledgerReceiptsPaper.style.setProperty('--ledger-receipts-print-scale', String(scale));
+  ledgerReceiptsPaper.style.setProperty('--ledger-receipts-print-height', height * scale + 'px');
+  masterPaper.textContent = '@media print { @page { size: A4 portrait; margin: 8mm; } }';
+  document.body.classList.add('ledger-receipts-print-mode');
+  host.postMessage({ action: 'ledger-receipts-print' });
+});
+window.addEventListener('afterprint', clearLedgerReceiptsPrint);
 
 function refreshLedgerEditControls() {
   const selected = ledgerEditIndex !== null && ledgerData?.editable?.[ledgerEditIndex];

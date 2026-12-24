@@ -303,3 +303,45 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #ledger-receipts-results td:nth-child(n + 4):nth-child(-n + 6) { text-align: right; white-space: nowrap; }
 
 .ledger-receipt-day-total td { background: #edf2f6; font-weight: 700; }
+
+
+#ledger-receipts-paper {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  width: 192mm;
+  color: #000;
+  background: #fff;
+  font: 9pt/1.2 "MS Pゴシック", "Yu Gothic UI", sans-serif;
+}
+#ledger-receipts-paper h1 { margin: 0 0 2mm; font-size: 13pt; }
+#ledger-receipts-paper p { margin: 0 0 2mm; }
+#ledger-receipts-paper table { table-layout: fixed; width: 100%; border-collapse: collapse; }
+#ledger-receipts-paper :is(td, th) {
+  padding: 3px;
+  border-bottom: 1px solid #aaa;
+  color: #000;
+  background: #fff;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+#ledger-receipts-paper :is(td, th):nth-child(n + 4):nth-child(-n + 6) { text-align: right; }
+#ledger-receipts-paper th:last-child { width: 31%; }
+#ledger-receipts-paper th:nth-child(6) { width: 8%; }
+#ledger-receipts-paper .ledger-receipt-day-total td { background: #eee; }
+@media print {
+  body.ledger-receipts-print-mode > :not(#ledger-receipts-paper) { display: none !important; }
+  body.ledger-receipts-print-mode #ledger-receipts-paper {
+    display: block;
+    position: relative;
+    left: auto;
+    height: var(--ledger-receipts-print-height);
+    overflow: hidden;
+  }
+  body.ledger-receipts-print-mode #ledger-receipts-paper > div {
+    position: absolute;
+    width: 100%;
+    transform: scale(var(--ledger-receipts-print-scale));
+    transform-origin: top left;
+  }
+}
