@@ -357,9 +357,16 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #ledger-voucher-result table { width: 100%; }
 #ledger-settle-toast { position: fixed; z-index: 20; right: 1rem; bottom: 1rem; padding: 10px 16px; border-radius: 6px; color: white; background: var(--nav); }
 @media screen and (min-width: 1100px) {
-  #result-panel[aria-labelledby="tab-settle"] { display: grid; grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: max-content minmax(100px, 1fr); gap: 8px; }
-  #result-panel[aria-labelledby="tab-settle"] > :not(.results, #ledger-voucher-panel) { grid-column: 1 / -1; }
-  #result-panel[aria-labelledby="tab-settle"] > .results { grid-column: 1; min-width: 0; }
-  #ledger-voucher-panel { grid-column: 2; overflow: auto; }
+  #result-panel[aria-labelledby="tab-settle"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 330px;
+    grid-template-rows: auto auto minmax(100px, 1fr);
+    grid-template-areas: "metrics metrics" "tools tools" "details voucher";
+    gap: 8px;
+  }
+  #result-panel[aria-labelledby="tab-settle"] > #ledger-cards { grid-area: metrics; }
+  #result-panel[aria-labelledby="tab-settle"] > .toolbar { grid-area: tools; }
+  #result-panel[aria-labelledby="tab-settle"] > .results { grid-area: details; min-width: 0; }
+  #result-panel[aria-labelledby="tab-settle"] > #ledger-voucher-panel { grid-area: voucher; min-width: 0; overflow: auto; }
 }
 @media print { #ledger-voucher-panel, #ledger-settle-toast { display: none !important; } }
