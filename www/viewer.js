@@ -114,7 +114,7 @@ const ledgerEditorError = document.querySelector('#ledger-editor-error');
 const ledgerEditorTotal = document.querySelector('#ledger-editor-total');
 const ledgerEditorSave = document.querySelector('#ledger-editor-save');
 const ledgerEditorAdd = document.querySelector('#ledger-editor-add');
-const ledgerEditorRemainder = document.querySelector('#ledger-editor-remainder');
+const ledgerEditorOriginal = document.querySelector('#ledger-editor-original');
 let ledgerEditing = false;
 let ledgerEditIndex = null;
 let ledgerSplit = false;
@@ -1629,11 +1629,20 @@ function openLedgerEditor(split) {
   document.querySelector('#ledger-editor-target').textContent = [row[0], row[1], row[2]].filter(Boolean).join(' ／ ');
   ledgerEditorParts.replaceChildren();
   const values = { invoice: row[4], shipment: row[5], book: row[3], dollars: row[6], freight: row[7], notes: row[11] };
-  if (split) ledgerEditorPart({ notes: row[11] });
-  ledgerEditorPart(split ? { ...values, invoice: 'インボイス不明' } : values);
+  ledgerEditorOriginal.hidden = !split;
+  if (split) {
+    const fields = [['インボイス番号', row[4]], ['出荷日', row[5]],
+      ['帳簿額（円）', formatOrderAmount(row[3])], ['外貨（USD）', row[6]], ['運賃（円）', row[7]], ['備考', row[11]]];
+    ledgerEditorOriginal.querySelector('dl').replaceChildren(...fields.map(([label, value]) => {
+      const field = document.createElement('div');
+      field.append(previewText('dt', label), previewText('dd', value || '—'));
+      return field;
+    }));
+    ledgerEditorPart({ ...values, invoice: row[4] === 'インボイス不明' ? '' : row[4], book: '', dollars: '', freight: '' });
+  }
+  ledgerEditorPart(values);
   if (!split) ledgerEditorParts.querySelector('[name=book]').readOnly = !ledgerData.editableBook[ledgerEditIndex];
   ledgerEditorAdd.hidden = !split;
-  ledgerEditorRemainder.hidden = !split;
   ledgerEditorError.textContent = '';
   ledgerEditor.showModal();
   updateLedgerEditorTotal();
@@ -1645,7 +1654,7 @@ function readLedgerEditorParts() {
 }
 
 function ledgerEditCents(value) {
-  const match = /^(-?)([0-9]+)(?:\.([0-9]*))?$/.exec(value);
+  const match = /^([+-]?)([0-9]+)(?:\.([0-9]*))?$/.exec(value);
   const fraction = match?.[3]?.replace(/0+$/, '') ?? '';
   if (!match || fraction.length > 2) return null;
   return BigInt(match[1] + match[2] + fraction.padEnd(2, '0'));
@@ -1663,19 +1672,53 @@ function updateLedgerEditorTotal() {
     ledgerEditorSave.disabled = busyNow;
     return;
   }
-  const parts = readLedgerEditorParts();
-  const amounts = parts.map(part => ledgerEditCents(part.book));
-  const original = ledgerEditCents(ledgerData.rows[ledgerEditIndex][3]);
-  const sum = amounts.reduce((total, amount) => total + (amount ?? 0n), 0n);
-  const unknown = parts.filter(part => !part.invoice.trim() || part.invoice.trim() === 'インボイス不明').length;
-  const matched = original !== null && sum === original && amounts.every(amount =>
-    amount !== null && amount !== 0n && (amount < 0n) === (original < 0n));
-  ledgerEditorTotal.textContent = '元の帳簿額 ' + formatOrderAmount(ledgerData.rows[ledgerEditIndex][3]) +
-    '円 ／ 分割後 ' + formatOrderAmount(formatLedgerEditCents(sum)) + '円';
-  ledgerEditorSave.disabled = busyNow || !matched || parts.length < 2 || unknown > 1 || unknown === parts.length;
-  for (const [index, part] of [...ledgerEditorParts.children].entries()) {
-    part.querySelector('legend').textContent = '明細 ' + (index + 1);
-    part.querySelector('.ledger-editor-remove').disabled = busyNow || parts.length <= 2;
+  const fields = [...ledgerEditorParts.children];
+  const original = ledgerData.rows[ledgerEditIndex];
+  const configs = [
+    ['book', original[3], '帳簿額', '円'],
+    ['dollars', original[6], '外貨', ' USD'],
+    ['freight', original[7], '運賃', '円']
+  ];
+  const summaries = [];
+  let amountsValid = true;
+  for (const [name, value, label, unit] of configs) {
+    const inputs = fields.map(part => part.querySelector(`[name=${name}]`));
+    const originalAmount = ledgerEditCents(value);
+    const residual = inputs[1];
+    residual.readOnly = value !== '';
+    if (residual.readOnly) {
+      const entered = inputs.filter(input => input !== residual)
+        .map(input => ledgerEditCents(input.value || '0'));
+      residual.value = originalAmount !== null && entered.every(amount => amount !== null)
+        ? formatLedgerEditCents(originalAmount - entered.reduce((total, amount) => total + amount, 0n)) : '';
+    }
+
+    const amounts = inputs.map(input => ledgerEditCents(input.value || (name === 'book' ? '' : '0')));
+    const sum = amounts.reduce((total, amount) => total + (amount ?? 0n), 0n);
+    amountsValid &&= amounts.every(amount => amount !== null);
+    if (value !== '') amountsValid &&= originalAmount !== null && sum === originalAmount;
+    if (name !== 'book' && originalAmount !== null) amountsValid &&= amounts.every(amount =>
+      amount === 0n || amount !== null && originalAmount !== 0n && (amount < 0n) === (originalAmount < 0n));
+    if (name === 'book') amountsValid &&= amounts.every(amount =>
+      amount !== null && amount !== 0n && (amount < 0n) === (originalAmount < 0n));
+    if (value !== '' || inputs.some(input => input.value !== '')) {
+      const format = amount => name === 'dollars' ? formatLedgerEditCents(amount)
+        : formatOrderAmount(formatLedgerEditCents(amount));
+      summaries.push(`${label}の合計 ${format(sum)}${unit}`);
+    }
+  }
+  const unknown = fields.filter(part => {
+    const invoice = part.querySelector('[name=invoice]').value.trim();
+    return !invoice || invoice === 'インボイス不明';
+  }).length;
+  ledgerEditorTotal.textContent = summaries.join(' ／ ') + (!amountsValid
+    ? '。元の金額の範囲で配分してください。'
+    : unknown > 1 || unknown === fields.length ? '。インボイス不明は1行にまとめてください。' : '');
+  ledgerEditorSave.disabled = busyNow || !amountsValid || unknown > 1 || unknown === fields.length;
+  for (const [index, part] of fields.entries()) {
+    part.querySelector('legend').textContent = '明細' + (index + 1) + (index === 1 ? '（残額を自動計算）' : '');
+    part.querySelector('.ledger-editor-remove').hidden = index < 2;
+    part.querySelector('.ledger-editor-remove').disabled = busyNow;
   }
 }
 
@@ -1690,26 +1733,6 @@ ledgerEditorAdd.addEventListener('click', () => {
   ledgerEditorPart({ notes: ledgerData.rows[ledgerEditIndex][11] });
   updateLedgerEditorTotal();
   ledgerEditorParts.lastElementChild.querySelector('input').focus();
-});
-ledgerEditorRemainder.addEventListener('click', () => {
-  const parts = readLedgerEditorParts();
-  const unknown = parts.map((part, index) => [part, index]).filter(([part]) =>
-    part.invoice.trim() === 'インボイス不明');
-  if (unknown.length !== 1) {
-    ledgerEditorError.textContent = '残りの1行のインボイス番号を「インボイス不明」にしてください。';
-    return;
-  }
-  const index = unknown[0][1];
-  const known = parts.filter((_, row) => row !== index).map(part => ledgerEditCents(part.book));
-  const original = ledgerEditCents(ledgerData.rows[ledgerEditIndex][3]);
-  if (original === null || known.some(amount => amount === null)) {
-    ledgerEditorError.textContent = '判明した行の帳簿額を入力してください。';
-    return;
-  }
-  ledgerEditorError.textContent = '';
-  ledgerEditorParts.children[index].querySelector('[name=book]').value =
-    formatLedgerEditCents(original - known.reduce((total, amount) => total + amount, 0n));
-  updateLedgerEditorTotal();
 });
 ledgerEditorForm.addEventListener('input', () => {
   ledgerEditorError.textContent = '';

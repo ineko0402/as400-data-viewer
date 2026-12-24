@@ -6,7 +6,7 @@ internal sealed partial class Viewer
     private static bool CanEditLedgerRow(LedgerRow row) => row.Sales is not { Length: > 0 } && row.ReceiptId is null && row.ImportedReceiptId is null && row.SplitId is null && row.DeductionMatch is null;
     private static bool CanEditLedgerBook(LedgerRow row) => row.PaymentDate is null && !row.Advance && row.AppliedAmount == 0;
     private static bool CanSplitLedgerRow(LedgerRow row) => CanEditLedgerRow(row) && CanEditLedgerBook(row) &&
-        row.BookAmount != 0 && row.Invoice is "" or "インボイス不明";
+        row.BookAmount != 0;
 
     private void EditLedgerRow(JsonElement request, bool split)
     {
@@ -33,7 +33,7 @@ internal sealed partial class Viewer
             else
             {
                 if (!CanSplitLedgerRow(original))
-                    throw new InvalidOperationException("分割できるのは未消込のインボイス不明明細です。");
+                    throw new InvalidOperationException("分割できるのは売上明細のひも付けがない未消込明細です。");
                 var replacements = parts.EnumerateArray().Select(part => ReadLedgerEditPart(part, original)).ToArray();
                 ValidateLedgerSplit(original, replacements);
                 items.RemoveAt(index);
@@ -55,10 +55,16 @@ internal sealed partial class Viewer
         if (parts.Any(row => row.BookAmount == 0 || Math.Sign(row.BookAmount) != Math.Sign(original.BookAmount)) ||
             parts.Sum(row => row.BookAmount) != original.BookAmount)
             throw new ArgumentException("分割後の帳簿額は元の金額と同じ符号で、合計を元の帳簿額と一致させてください。");
-        if (original.Dollars is { } dollars && dollars != 0 && parts.Sum(row => row.Dollars ?? 0) != dollars)
-            throw new ArgumentException("分割後の外貨額の合計を元の外貨額と一致させてください。");
-        if (original.Freight is { } freight && freight != 0 && parts.Sum(row => row.Freight ?? 0) != freight)
-            throw new ArgumentException("分割後の運賃の合計を元の運賃と一致させてください。");
+        ValidateAllocation(original.Dollars, parts.Select(row => row.Dollars), "外貨額");
+        ValidateAllocation(original.Freight, parts.Select(row => row.Freight), "運賃");
+    }
+
+    private static void ValidateAllocation(decimal? original, IEnumerable<decimal?> amounts, string label)
+    {
+        if (original is not { } total) return;
+        if (amounts.Sum() != total || amounts.Any(amount =>
+            amount.GetValueOrDefault() != 0 && Math.Sign(amount.GetValueOrDefault()) != Math.Sign(total)))
+            throw new ArgumentException($"分割後の{label}は元の金額の範囲で配分し、合計を一致させてください。");
     }
 
     private static LedgerRow ReadLedgerEditPart(JsonElement request, LedgerRow original)

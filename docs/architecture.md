@@ -36,6 +36,7 @@ flowchart LR
 | 請求書の先行FAX用PDF | `fax-pick`、`fax-preview`、`fax-save` | [FAX送付状の画面](../www/fax.js)、[PDF結合と保存](../Customers/InvoiceFaxPdf.cs) | 得意先情報の複数FAX送付先（`FaxDestinations`）、選んだスキャンPDF、出力先PDF |
 | 得意先・送付先のバックアップ | `customer-backup` | [ZIP出力](../Customers/CustomerDataBackup.cs) | 得意先情報と送付先住所録、出力先ZIP |
 | 未入金台帳・インボイス登録・消込 | `ledger-load`、`ledger-save`、`invoice-register`、`ledger-settle`、`ledger-settle-preview`、`ledger-settle-undo`、`ledger-import-receipt-group`、`ledger-import-receipt-ungroup`、`ledger-receipts-print` | [台帳](../Ledger/Ledger.cs)、[インボイス登録](../Ledger/InvoiceRegistration.cs)、[入金消込](../Ledger/LedgerPayments.cs) | 売上明細の参照、`receivables-ledger.json` |
+| 台帳一覧の明細編集・分割 | `ledger-edit`、`ledger-split` | [台帳明細の編集](../Ledger/LedgerEditing.cs) | 分割後の合計を検証し、`receivables-ledger.json` の元明細を置き換える |
 | 未入金の月別集計・Excel出力 | `ledger-report`、`ledger-excel` | [月別集計](../Ledger/LedgerMonthlyReport.cs)、[Excel出力の受付](../Ledger/LedgerWorkbookActions.cs) | `receivables-ledger.json`、出力先Excel |
 | 消費税申告用売上集計 | `tax-sales`、`tax-sales-export` | [期間集計とExcel出力](../Search/TaxSalesReport.cs) | 売掛残の明細と得意先マスターのTKGROP |
 | 一部入金の控除・売り下げ照合 | `ledger-deduction-edit`、`ledger-deduction-match`、`ledger-deduction-unmatch` | [控除と照合](../Ledger/LedgerDeductions.cs) | 入金IDに紐づけた帳簿残と台帳内のマイナス明細を `receivables-ledger.json` で管理 |

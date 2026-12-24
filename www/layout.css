@@ -194,6 +194,10 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #ledger-edit-mode[aria-pressed=true] { background: #eaf5f3; color: var(--accent); }
 :is(#ledger-editor, #ledger-import, .master-settings-panel) { max-width: min(720px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
 :is(#ledger-editor, #ledger-import, .master-settings-panel)::backdrop { background: #14283a80; }
+#ledger-editor-original { padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; }
+#ledger-editor-original h3 { margin: 0 0 4px; }
+#ledger-editor-original dl { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
+#ledger-editor-original dd { margin: 0; overflow-wrap: anywhere; }
 #ledger-editor-form { display: grid; align-items: stretch; margin-top: 8px; }
 #ledger-editor-parts { display: grid; gap: 8px; }
 #ledger-editor-parts fieldset { min-width: 0; display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; border: 1px solid var(--line); }

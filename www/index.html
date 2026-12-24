@@ -588,11 +588,14 @@
 <dialog id="ledger-editor" aria-labelledby="ledger-editor-title">
   <h2 id="ledger-editor-title"></h2>
   <p id="ledger-editor-target"></p>
+  <section id="ledger-editor-original" aria-labelledby="ledger-editor-original-title" hidden>
+    <h3 id="ledger-editor-original-title">元の明細</h3>
+    <dl></dl>
+  </section>
   <form id="ledger-editor-form">
     <div id="ledger-editor-parts"></div>
     <div class="ledger-editor-actions">
-      <button type="button" id="ledger-editor-add" hidden>行を追加</button>
-      <button type="button" id="ledger-editor-remainder" hidden>残額を反映</button>
+      <button type="button" id="ledger-editor-add" hidden>＋ 明細を追加</button>
       <button type="submit" id="ledger-editor-save">保存</button>
       <button type="button" id="ledger-editor-cancel">キャンセル</button>
     </div>
