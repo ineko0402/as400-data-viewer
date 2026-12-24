@@ -317,11 +317,16 @@
     <button type="button" id="ledger-import-open" aria-haspopup="dialog" hidden>Excel取り込み</button>
   </div>
   <form id="settlement" hidden>
-    <p id="settlement-total" role="status"></p>
     <label>入金日 <input name="date" type="date" min="1950-01-01" max="2049-12-31" required></label>
     <button>選択行を消し込む</button>
+    <p id="settlement-total" role="status"></p>
   </form>
   <p id="receipt-result" hidden></p>
+  <details id="ledger-receipts" open hidden>
+    <summary>入金済みの確認</summary>
+    <label>入金月（空欄は全期間） <input type="month" id="ledger-receipts-month"></label>
+    <div id="ledger-receipts-results"></div>
+  </details>
 </section>
 <nav id="ledger-import-review" aria-label="Excel取り込み内容の確認" hidden>
   <button type="button" id="ledger-save" disabled>台帳に保存</button>

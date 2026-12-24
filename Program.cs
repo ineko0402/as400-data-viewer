@@ -210,6 +210,9 @@ internal sealed partial class Viewer : Form
                 case "ledger-split":
                     EditLedgerRow(request, action == "ledger-split");
                     break;
+                case "ledger-settle-undo":
+                    UndoLedgerReceipt(request);
+                    break;
                 case "ledger-settle":
                     SettleLedger(request);
                     break;

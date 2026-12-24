@@ -210,6 +210,7 @@ function resetResults() {
   settlement.hidden = true;
   ledgerTools.hidden = true;
   receiptResult.hidden = true;
+  document.querySelector('#ledger-receipts').hidden = true;
   document.body.classList.remove('monthly-report', 'master-print-mode', 'detail-print-paginated');
   document.querySelector('#detail-print-pages').replaceChildren();
   masterPaper.textContent = '';
@@ -576,6 +577,7 @@ for (const button of navigation.querySelectorAll('button')) {
 function selectLedgerTab(tab) {
   currentTab = tab;
   settling = tab === 'settle';
+  document.querySelector('#ledger-receipts').hidden = true;
   ledgerImportOpen.hidden = tab !== 'list';
   ledgerImportReview.hidden = true;
   ledgerReport.hidden = tab !== 'report';
@@ -1308,8 +1310,10 @@ function refreshSettlementTotal() {
   const selected = [...selectedLedger].map(index => ledgerData.rows[index]);
   const yen = selected.reduce((total, row) => total + Number(row[10]), 0);
   const dollars = selected.reduce((total, row) => total + Number(row[6]), 0);
+  const hasDollars = selected.length > 0 && selected.every(row => row[6] !== '');
   settlementTotal.textContent = selected.length + '行 ／ 帳簿残 ' + integerFormat.format(yen) + '円' +
-    (selected.length > 0 && selected.every(row => row[6] !== '') ? ' ／ ' + twoDecimalFormat.format(dollars) + ' USD' : '');
+    (hasDollars ? ' ／ ' + twoDecimalFormat.format(dollars) + ' USD' : '') +
+    (hasDollars && dollars !== 0 ? ' ／ レート ' + twoDecimalFormat.format(yen / dollars) : '');
   setBusy(false);
 }
 
@@ -1385,9 +1389,42 @@ function renderLedgerDetails() {
   document.querySelector('#invoice-mail-open').hidden = currentTab !== 'list' || ledgerData.preview || !ledgerData.version;
   summary.textContent = indices.length.toLocaleString('ja-JP') + '件';
   renderFilterChips();
+  renderLedgerReceipts();
   if (settling) refreshSettlementTotal();
   else setBusy(busyNow);
 }
+
+const ledgerReceipts = document.querySelector('#ledger-receipts');
+const ledgerReceiptsMonth = document.querySelector('#ledger-receipts-month');
+const ledgerReceiptsResults = document.querySelector('#ledger-receipts-results');
+
+function renderLedgerReceipts() {
+  const receipts = ledgerData?.receipts ?? [];
+  ledgerReceipts.hidden = !settling || ledgerData.preview || !receipts.length;
+  if (ledgerReceipts.hidden) return;
+  const query = normalizeCustomerTerm(ledgerCustomer.value.trim());
+  const month = ledgerReceiptsMonth.value;
+  const table = closingTable(['入金日', '得意先', 'インボイス', '消込前の帳簿残（円）', '外貨（USD）', 'レート', '操作']);
+  const lineItems = table.tBodies[0];
+  for (const receipt of receipts) {
+    if ((month && !receipt.date.startsWith(month)) ||
+        ![receipt.code, receipt.customer].some(value => normalizeCustomerTerm(value).includes(query))) continue;
+    const row = makeRow('td', [receipt.date, [receipt.code, receipt.customer].filter(Boolean).join(' ／ '),
+      receipt.invoices, receipt.amount, receipt.usd ?? '—', receipt.rate ?? '—', '']);
+    if (receipt.id) {
+      const undo = closingButton('消込を取り消す', () => {
+        if (!window.confirm(`${receipt.date} の消込（${receipt.customer} ／ ${receipt.invoices}）を未入金に戻しますか？`)) return;
+        setBusy(true);
+        host.postMessage({ action: 'ledger-settle-undo', id: receipt.id, version: ledgerData.version });
+      });
+      row.cells[6].append(undo);
+    } else row.cells[6].textContent = '台帳一覧で確認';
+    lineItems.append(row);
+  }
+  if (lineItems.rows.length) ledgerReceiptsResults.replaceChildren(table);
+  else ledgerReceiptsResults.replaceChildren(previewText('p', '該当する入金済み明細がありません。'));
+}
+ledgerReceiptsMonth.addEventListener('input', renderLedgerReceipts);
 
 function refreshLedgerEditControls() {
   const selected = ledgerEditIndex !== null && ledgerData?.editable?.[ledgerEditIndex];

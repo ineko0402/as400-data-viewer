@@ -47,6 +47,52 @@ internal sealed partial class Viewer
         }
     }
 
+    private static object[] LedgerReceipts(IEnumerable<LedgerRow> items)
+    {
+        return items.Where(row => !row.Advance && row.PaymentDate.HasValue && row.AppliedAmount != 0)
+            .GroupBy(row => (row.ReceiptId, row.PaymentDate, Customer: LedgerMonthlyReport.CustomerKey(row),
+                ImportedInvoice: row.ReceiptId is null ? row.Invoice : ""))
+            .OrderByDescending(group => group.Key.PaymentDate)
+            .ThenBy(group => LedgerMonthlyReport.CodeSortKey(group.Key.Customer.Code), StringComparer.Ordinal)
+            .Select(group =>
+            {
+                var amount = group.Sum(row => row.AppliedAmount);
+                decimal? dollars = group.All(row => row.Balance == 0 && row.Dollars.HasValue)
+                    ? group.Sum(row => row.Dollars!.Value) : null;
+                return (object)new
+                {
+                    id = group.Key.ReceiptId,
+                    date = group.Key.PaymentDate!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    code = group.Key.Customer.Code,
+                    customer = group.First().Customer,
+                    invoices = string.Join("、", group.Select(row => row.Invoice).Where(invoice => invoice.Length > 0).Distinct().Order()),
+                    amount = amount.ToString("N0", CultureInfo.InvariantCulture),
+                    usd = dollars?.ToString("N2", CultureInfo.InvariantCulture),
+                    rate = dollars is null or 0 ? null : (amount / dollars.Value).ToString("N2", CultureInfo.InvariantCulture)
+                };
+            }).ToArray();
+    }
+
+    private void UndoLedgerReceipt(JsonElement request)
+    {
+        var id = request.GetProperty("id").GetGuid();
+        var expected = request.GetProperty("version").GetString();
+        using var writeLock = LockLedger();
+        var (items, version) = ReadLedger();
+        if (version is null || version != expected)
+            throw new InvalidOperationException("台帳が更新されました。未入金台帳を開き直してください。");
+
+        var group = items.Where(row => row.ReceiptId == id).ToArray();
+        if (group.Length == 0 || group.Any(row => row.Advance || row.PaymentDate is null || row.Balance != 0))
+            throw new InvalidOperationException("取り消しできる消込を選び直してください。");
+        var restored = items.Select(row => row.ReceiptId == id
+            ? row with { AppliedAmount = 0, PaymentDate = null, ReceiptId = null }
+            : row).ToList();
+        WriteLedger(restored, version);
+        var (saved, savedVersion) = ReadLedger();
+        ShowLedger(saved, $"消込を取り消し、{group.Length:N0}行を未入金に戻しました。", false, savedVersion);
+    }
+
     private void ShowLedgerReport(JsonElement request)
     {
         var month = ParseSearchDate(request, "month");
