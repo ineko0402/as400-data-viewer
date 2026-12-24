@@ -59,7 +59,7 @@ internal sealed partial class Viewer
             var (saved, version) = ReadLedger();
             if (version != pendingVersion)
                 throw new IOException("別の画面で台帳が更新されました。もう一度プレビューしてください。");
-            if (saved.Any(row => row.Sales is { Length: > 0 } || row.ReceiptId.HasValue))
+            if (saved.Any(row => row.Sales is { Length: > 0 } || row.ReceiptId.HasValue || row.ImportedReceiptId.HasValue))
                 throw new InvalidOperationException("ひも付けや消込を登録済みのため、Excelから台帳全体を上書きできません。");
             WriteLedger(items, version);
         }
@@ -115,7 +115,7 @@ internal sealed partial class Viewer
         {
             headers = LedgerHeaders, rows = details, ledger = true, preview, message,
             version, receiptMonths, receipts = preview ? [] : LedgerReceipts(items), selectable = items.Select(CanSettle),
-            editable = items.Select(CanEditLedgerRow), editableBook = items.Select(CanEditLedgerBook),
+            groupableImports = items.Select(CanGroupImportedReceipt), editable = items.Select(CanEditLedgerRow), editableBook = items.Select(CanEditLedgerBook),
             splittable = items.Select(CanSplitLedgerRow), total = items.Sum(row => row.Outstanding).ToString("N0", CultureInfo.InvariantCulture)
         });
     }

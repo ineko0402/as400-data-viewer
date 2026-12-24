@@ -51,8 +51,9 @@ internal sealed partial class Viewer
     {
         var oldestMonth = DateTime.Today.AddMonths(-4).ToString("yyyy-MM", CultureInfo.InvariantCulture);
         return items.Where(row => !row.Advance && row.PaymentDate.HasValue && row.AppliedAmount != 0)
-            .GroupBy(row => (row.ReceiptId, row.PaymentDate, Customer: LedgerMonthlyReport.CustomerKey(row),
-                ImportedInvoice: row.ReceiptId is null ? row.Invoice : ""))
+            .GroupBy(row => (ID: row.ReceiptId ?? row.ImportedReceiptId, IsImportedGroup: row.ImportedReceiptId.HasValue,
+                row.PaymentDate, Customer: LedgerMonthlyReport.CustomerKey(row),
+                ImportedInvoice: row.ReceiptId is null && row.ImportedReceiptId is null ? row.Invoice : ""))
             .OrderByDescending(group => group.Key.PaymentDate)
             .ThenBy(group => LedgerMonthlyReport.CodeSortKey(group.Key.Customer.Code), StringComparer.Ordinal)
             .Select(group =>
@@ -62,7 +63,8 @@ internal sealed partial class Viewer
                     ? group.Sum(row => row.Dollars!.Value) : null;
                 return (object)new
                 {
-                    id = group.Key.ReceiptId,
+                    id = group.Key.ID,
+                    importedGroup = group.Key.IsImportedGroup,
                     date = group.Key.PaymentDate!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     code = group.Key.Customer.Code,
                     customer = group.First().Customer,
@@ -102,6 +104,46 @@ internal sealed partial class Viewer
                         .ToString(oldestMonth is null ? "N0" : "N2", CultureInfo.InvariantCulture)
                 };
             }).ToArray();
+    }
+
+    private static bool CanGroupImportedReceipt(LedgerRow row) => row.ReceiptId is null &&
+        row.ImportedReceiptId is null && !row.Advance && row.PaymentDate.HasValue && row.AppliedAmount != 0;
+
+    private void ChangeImportedReceiptGroup(JsonElement request, bool undo)
+    {
+        using var writeLock = LockLedger();
+        var (items, version) = ReadLedger();
+        if (version is null || request.GetProperty("version").GetString() != version)
+            throw new InvalidOperationException("台帳が更新されました。未入金台帳を開き直してください。");
+
+        string message;
+        if (undo)
+        {
+            var id = request.GetProperty("id").GetGuid();
+            if (!items.Any(row => row.ImportedReceiptId == id))
+                throw new InvalidOperationException("解除する取込分を選び直してください。");
+            items = items.Select(row => row.ImportedReceiptId == id ? row with { ImportedReceiptId = null } : row).ToList();
+            message = "取込分のまとめを解除しました。";
+        }
+        else
+        {
+            var indexes = request.GetProperty("indexes").EnumerateArray().Select(item => item.GetInt32()).Distinct().ToArray();
+            if (indexes.Length == 0 || indexes.Any(index => index < 0 || index >= items.Count || !CanGroupImportedReceipt(items[index])))
+                throw new InvalidOperationException("取込分の明細を選び直してください。");
+            var first = items[indexes[0]];
+            var customer = LedgerMonthlyReport.CustomerKey(first);
+            if (indexes.Any(index => items[index].PaymentDate != first.PaymentDate ||
+                LedgerMonthlyReport.CustomerKey(items[index]) != customer))
+                throw new InvalidOperationException("同じ入金日・得意先の明細を選んでください。");
+
+            var id = Guid.NewGuid();
+            foreach (var index in indexes) items[index] = items[index] with { ImportedReceiptId = id };
+            message = $"{indexes.Length:N0}行を同じ入金としてまとめました。";
+        }
+
+        WriteLedger(items, version);
+        var (saved, savedVersion) = ReadLedger();
+        ShowLedger(saved, message, false, savedVersion);
     }
 
     private void UndoLedgerReceipt(JsonElement request)

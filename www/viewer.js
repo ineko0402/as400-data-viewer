@@ -1444,10 +1444,14 @@ function renderLedgerReceipts() {
       const label = `入金 ${++receiptNumber}`;
       const row = makeRow('td', [label, [receipt.code, receipt.customer].filter(Boolean).join(' ／ '),
         receipt.invoices, '合計', receipt.amount, receipt.usd ?? '—', receipt.rate ?? '—', '']);
-      const undo = closingButton('消込を取り消す', () => {
-        if (!window.confirm(`${receipt.date} の消込（${receipt.customer} ／ ${receipt.invoices}）を未入金に戻しますか？`)) return;
+      const undo = closingButton(receipt.importedGroup ? 'まとめを解除' : '消込を取り消す', () => {
+        const question = receipt.importedGroup
+          ? `${receipt.date} の取込分（${receipt.customer} ／ ${receipt.invoices}）のまとめを解除しますか？`
+          : `${receipt.date} の消込（${receipt.customer} ／ ${receipt.invoices}）を未入金に戻しますか？`;
+        if (!window.confirm(question)) return;
         setBusy(true);
-        host.postMessage({ action: 'ledger-settle-undo', id: receipt.id, version: ledgerData.version });
+        host.postMessage({ action: receipt.importedGroup ? 'ledger-import-receipt-ungroup' : 'ledger-settle-undo',
+          id: receipt.id, version: ledgerData.version });
       });
       row.cells[7].append(undo);
       body.append(row);
@@ -1480,6 +1484,38 @@ function renderLedgerReceipts() {
         list.append(item);
       }
       details.append(list);
+      const eligible = (ledgerData.groupableImports ?? []).flatMap((allowed, index) => {
+        if (!allowed) return [];
+        const candidate = ledgerData.rows[index];
+        const matchName = ['', 'QA', 'QB', 'QG'].includes(first.code);
+        return candidate[1] === first.code && candidate[8] === first.date && (!matchName || candidate[0] === first.customer)
+          ? [{ index, candidate }] : [];
+      });
+      if (eligible.length) {
+        const choices = document.createElement('fieldset');
+        choices.append(previewText('legend', '同じ振込の明細を選択'));
+        const selected = new Set();
+        const group = closingButton('同じ入金としてまとめる', () => {
+          if (!selected.size || !window.confirm(`選択した${selected.size}行を同じ入金としてまとめますか？`)) return;
+          setBusy(true);
+          host.postMessage({ action: 'ledger-import-receipt-group', version: ledgerData.version, indexes: [...selected] });
+        });
+        group.disabled = true;
+        for (const { index, candidate } of eligible) {
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.addEventListener('change', () => {
+            if (checkbox.checked) selected.add(index);
+            else selected.delete(index);
+            group.disabled = !selected.size;
+          });
+          const label = document.createElement('label');
+          label.append(checkbox, [candidate[4] || '番号なし', candidate[2], integerFormat.format(Number(candidate[9])) + '円'].join(' ／ '));
+          choices.append(label);
+        }
+        choices.append(group);
+        details.append(choices);
+      }
       row.cells[2].append(details);
       body.append(row);
     }
