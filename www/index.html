@@ -564,8 +564,16 @@
 <section id="ledger-receipts-paper" aria-hidden="true"></section>
 <dialog id="invoice-mail-dialog" class="master-settings-panel" aria-labelledby="invoice-mail-title">
   <h2 id="invoice-mail-title">未入金メール用テキスト</h2>
+  <label>得意先名・コードで検索 <input id="invoice-mail-search" type="search"></label>
   <label>得意先 <select id="invoice-mail-customer" aria-label="得意先"></select></label>
   <label>通貨 <select id="invoice-mail-currency"><option value="USD">USD（インボイス外貨）</option><option value="JPY">JPY（円の帳簿残）</option></select></label>
+  <fieldset id="invoice-mail-selection" hidden>
+    <legend>メールに載せる明細</legend>
+    <button type="button" id="invoice-mail-all">すべて選択</button>
+    <button type="button" id="invoice-mail-none">選択を解除</button>
+    <span id="invoice-mail-count"></span>
+    <div id="invoice-mail-choices"></div>
+  </fieldset>
   <label for="invoice-mail-text">メール本文</label>
   <textarea id="invoice-mail-text" rows="9" readonly></textarea>
   <div class="ledger-editor-actions">

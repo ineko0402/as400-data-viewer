@@ -297,6 +297,9 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #order-delivery-results th { position: sticky; top: 0; white-space: nowrap; }
 #order-delivery-results td:last-child { text-align: right; }
 
+#invoice-mail-selection { margin: 8px 0; border: 1px solid var(--line); }
+#invoice-mail-choices { max-height: 180px; overflow: auto; margin-top: 6px; }
+#invoice-mail-choices label { display: block; padding: 3px 0; overflow-wrap: anywhere; }
 #invoice-mail-text { display: block; width: 100%; margin: 6px 0; }
 
 #settlement > :is(label, button) { flex: 0 0 auto; }
