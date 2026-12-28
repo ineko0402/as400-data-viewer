@@ -3,7 +3,18 @@ using static AddressBookImport;
 
 internal sealed partial class Viewer
 {
-    private sealed record InvoiceSite(string Name, Guid? PostalId, FaxDestination? Fax, InvoiceSiteMail? Mail);
+    [Flags]
+    private enum InvoiceMethods { None = 0, Postal = 1, Fax = 2, Mail = 4, BillOne = 8 }
+
+    private sealed record InvoiceSite(string Name, Guid? PostalId, FaxDestination? Fax, InvoiceSiteMail? Mail,
+        InvoiceMethods? Methods = null);
+
+    private static InvoiceMethods ReadInvoiceMethods(JsonElement value)
+    {
+        if (!value.TryGetInt32(out var methods) || methods is < 0 or > 15)
+            throw new ArgumentException("請求書の送付方法を選び直してください。");
+        return (InvoiceMethods)methods;
+    }
     private sealed record InvoiceSiteMail(string To, string Cc, string Subject, string Body);
 
     private static InvoiceSite[] ReadInvoiceSites(JsonElement request, CustomerProfile? existing, string code)
@@ -40,9 +51,9 @@ internal sealed partial class Viewer
                     || mail.To.Contains('\n') || mail.To.Contains('\r') || mail.Cc.Contains('\n') || mail.Cc.Contains('\r'))
                     throw new ArgumentException("メールの宛先と入力項目（2,000文字以内）を確認してください。");
             }
-            if (postalId is null && fax is null && mail is null)
-                throw new ArgumentException("拠点ごとに郵送先・FAX・メールのいずれかを登録してください。");
-            return new InvoiceSite(name, postalId, fax, mail);
+            InvoiceMethods? methods = item.TryGetProperty("Methods", out var selection) && selection.ValueKind != JsonValueKind.Null
+                ? ReadInvoiceMethods(selection) : null;
+            return new InvoiceSite(name, postalId, fax, mail, methods);
         }).ToArray();
         if (sites.Select(site => ExcelNameKey(site.Name)).Distinct().Count() != sites.Length)
             throw new ArgumentException("同じ得意先の拠点名は重複できません。");

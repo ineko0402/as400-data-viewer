@@ -15,17 +15,16 @@ function chosenInvoiceDispatchTarget() {
   return index === '' ? null : invoiceDispatchTargets[Number(index)];
 }
 
-function invoiceDispatchChoices() {
-  return envelopeCandidates.flatMap(({ customer }) => {
-    if (customer.InvoiceSites?.length) return customer.InvoiceSites
-      .map(site => ({ customer, site, label: site.Name, fax: site.Fax, mail: site.Mail }));
-    const choices = [
-      ...(customer.FaxDestinations ?? []).map(fax => ({ customer, label: fax.Label, fax })),
-      ...(customer.InvoiceMail ?? []).filter(mail => mail.Target === '対象' && mail.To)
-        .map(mail => ({ customer, label: mail.Addressee, mail }))
-    ];
-    return [{ customer, label: '' }, ...choices];
-  });
+function invoiceDispatchChoices(customer) {
+  if (customer.InvoiceSites?.length) return customer.InvoiceSites
+    .map(site => ({ customer, site, label: site.Name, fax: site.Fax, mail: site.Mail }));
+  const templates = (customer.InvoiceMail ?? []).filter(mail => mail.Target === '対象' && mail.To);
+  const mailChoices = templates.length ? templates : customer.Email?.trim() ? [{ To: customer.Email }] : [];
+  return [
+    { customer, label: '' },
+    ...(customer.FaxDestinations ?? []).map(fax => ({ customer, label: fax.Label, fax })),
+    ...mailChoices.map(mail => ({ customer, label: mail.Addressee || mail.To, mail }))
+  ];
 }
 
 function refreshInvoiceDispatchControls() {
@@ -72,9 +71,9 @@ function invalidateInvoiceDispatch() {
   refreshInvoiceDispatchControls();
 }
 
-function openInvoiceDispatch(customer, site, mode = 'billone') {
+function openInvoiceDispatch(customer, site, mode = 'billone', fixedTarget = null) {
   if (busyNow) return;
-  invoiceDispatchTargets = invoiceDispatchChoices();
+  invoiceDispatchTargets = fixedTarget ? [fixedTarget] : envelopeCandidates.flatMap(({ customer }) => invoiceDispatchChoices(customer));
   invoiceDispatchForm.reset();
   const fields = invoiceDispatchFields;
   const remembered = (() => {

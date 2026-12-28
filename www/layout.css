@@ -395,3 +395,6 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #invoice-dispatch-form fieldset label, #invoice-dispatch-settings label { display: block; margin-block: 6px; }
 #invoice-dispatch-form textarea { display: block; width: min(640px, 100%); }
 #invoice-dispatch-filename input { width: min(500px, 70vw); }
+
+.invoice-method-fields label { display: inline-flex; align-items: center; margin-inline-end: 12px; }
+.closing-method-actions button { margin: 2px 4px 2px 0; }

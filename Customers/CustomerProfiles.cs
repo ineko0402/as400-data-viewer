@@ -9,6 +9,7 @@ internal sealed partial class Viewer
         public InvoiceMailTemplate[] InvoiceMail { get; init; } = [];
         public FaxDestination[] FaxDestinations { get; init; } = [];
         public InvoiceSite[] InvoiceSites { get; init; } = [];
+        public InvoiceMethods? InvoiceDeliveryMethods { get; init; }
     }
 
     private sealed record FaxDestination(string Label, string Recipient, string Department, string Honorific, string Number);
@@ -78,7 +79,9 @@ internal sealed partial class Viewer
         {
             InvoiceMail = existing?.InvoiceMail ?? [],
             FaxDestinations = faxDestinations,
-            InvoiceSites = sites
+            InvoiceSites = sites,
+            InvoiceDeliveryMethods = request.TryGetProperty("invoiceDeliveryMethods", out var methodValue)
+                ? ReadInvoiceMethods(methodValue) : existing?.InvoiceDeliveryMethods
         };
         if (existing is null) profiles.Add(saved);
         else profiles[profiles.IndexOf(existing)] = saved;

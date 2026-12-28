@@ -123,84 +123,103 @@ function renderClosingOrders(result) {
   closingOrdersStatus.textContent = `${result.rows.length}件 ／ 対象：${result.codes.join('、')}`;
 }
 
+const closingMethodFilter = document.querySelector('#closing-method-filter');
+closingMethodFilter.addEventListener('change', renderEnvelopeCandidates);
+
+function closingMethodsFor(customer, site) {
+  return site ? site.Methods ?? 0 : customer.InvoiceDeliveryMethods ?? legacyInvoiceMethods(customer.Delivery);
+}
+
+function closingMethodVisible(method, filter) {
+  return filter === 'all' || filter === method.key ||
+    (filter === 'digital' && ['mail', 'billone'].includes(method.key));
+}
+
+function closingDestinationActions(cell, customer, site, destinations, method) {
+  const setup = () => openCustomerProfiles(false, customer.Code);
+  if (method.key === 'postal') {
+    const postal = site ? destinations.filter(item => item.item.DestinationUuid === site.PostalId) : destinations;
+    if (!postal.length) cell.append(closingButton('郵送先を登録', setup));
+    for (const item of postal) {
+      const key = item.item.DestinationUuid;
+      const label = postal.length > 1 ? '郵送 ' + item.number : '郵送';
+      const button = closingButton(queuedDestinations.has(key) ? label + '追加済み' : label, () => {
+        queuedDestinations.set(key, { ...item, siteName: site?.Name });
+        button.textContent = label + '追加済み';
+        button.disabled = true;
+        refreshEnvelopeBatchSelection();
+      });
+      button.title = [item.item.Label, item.item.Address1].filter(Boolean).join(' ／ ');
+      button.disabled = queuedDestinations.has(key);
+      cell.append(button);
+    }
+    return;
+  }
+
+  if (method.key === 'billone') {
+    cell.append(closingButton(method.label, () => openInvoiceDispatch(customer, site, method.key,
+      { customer, site, label: site?.Name ?? '' })));
+    return;
+  }
+  const targets = invoiceDispatchChoices(customer).filter(item => item.site === site && item[method.key]);
+  if (!targets.length) {
+    cell.append(closingButton(method.key === 'fax' ? 'FAX送付先を登録' : 'メール宛先を登録', setup));
+    return;
+  }
+  for (const target of targets) {
+    const label = targets.length > 1 ? method.label + ' ' + (target.label || target.mail?.To) : method.label;
+    const button = closingButton(label, () => {
+      if (method.key === 'fax') {
+        const fax = target.fax;
+        const key = JSON.stringify([customer.Code, site?.Name ?? fax.Label, fax.Number, faxDestinationName(fax)]);
+        queuedFaxDestinations.set(key, { customer, destination: fax });
+        refreshEnvelopeBatchSelection();
+      }
+      openInvoiceDispatch(customer, site, method.key, target);
+    });
+    button.title = method.key === 'fax' ? target.fax.Number : method.key === 'mail' ? target.mail.To : '';
+    cell.append(button);
+  }
+}
+
 function renderEnvelopeCandidates() {
   const groups = envelopeCandidates.filter(group =>
     (!envelopeHideOverseas.checked || !group.overseas) && (envelopeCandidateFilter.value === 'all' || group.candidate));
-  const table = closingTable(['得意先', '次回請求高', '今回請求高', '送付先', '注文・QN', '操作']);
+  const table = closingTable(['得意先・拠点', '次回請求高', '今回請求高', '送付方法', '明細']);
   const body = table.tBodies[0];
   const amount = value => value == null ? '—' : integerFormat.format(value) + '円';
+  const filter = closingMethodFilter.value;
+  let count = 0;
 
   for (const { customer, destinations, groupKey, candidate, currentAmount, nextAmount } of groups) {
-    const choices = [
-      ...destinations.map(destination => ({
-        key: destination.item.DestinationUuid, queue: queuedDestinations, label: '封筒',
-        text: [destination.number, destination.item.Label || destination.item.CompanyName,
-          destination.item.Address1].filter(Boolean).join(' ／ '),
-        destination
-      })),
-      ...(customer.FaxDestinations ?? []).map(destination => ({
-        key: JSON.stringify([customer.Code, destination.Label, destination.Number, faxDestinationName(destination)]),
-        queue: queuedFaxDestinations, label: 'FAX',
-        text: [destination.Label, destination.Number].filter(Boolean).join(' ／ '),
-        destination: { customer, destination }
-      }))
-    ];
-    const title = [customer.Code, customer.Name, candidate, groupKey ? 'まとめ請求 ' + groupKey.trim() : '',
-      customer.Delivery].filter(Boolean).join(' ／ ');
-    if (customer.InvoiceSites?.length) {
-      for (const [index, site] of customer.InvoiceSites.entries()) {
-        const row = makeRow('td', [index === 0 ? title : '', index === 0 ? amount(nextAmount) : '',
-          index === 0 ? amount(currentAmount) : '', site.Name, '', '']);
-        if (index === 0) {
-          row.cells[4].append(closingButton('QN確認', () => openClosingOrders(customer, groupKey)));
-          row.cells[5].append(closingButton('拠点設定', () => openCustomerProfiles(false, customer.Code)));
-        }
-        const postal = choices.find(choice => choice.queue === queuedDestinations && choice.key === site.PostalId);
-        if (postal) addClosingSiteAction(row, { ...postal, destination: { ...postal.destination, siteName: site.Name } });
-        else if (site.PostalId) row.cells[3].append(previewText('span', ' ／ 郵送先要確認'));
-        if (site.Fax) addClosingSiteAction(row, {
-          key: JSON.stringify([customer.Code, site.Name, site.Fax.Number]),
-          queue: queuedFaxDestinations, label: 'FAX', text: site.Fax.Number,
-          destination: { customer, destination: site.Fax }
-        });
-        if (site.Mail) {
-          row.cells[3].append(previewText('span', ' ／ メール ' + site.Mail.To));
-          row.cells[5].append(closingButton('メール', () => openInvoiceDispatch(customer, site, "mail")));
-        }
-        body.append(row);
-      }
-      continue;
-    }
-    for (const [index, choice] of (choices.length ? choices : [null]).entries()) {
-      const row = makeRow('td', [index === 0 ? title : '', index === 0 ? amount(nextAmount) : '',
-        index === 0 ? amount(currentAmount) : '', choice?.text ?? '送付先未登録', '', '']);
-      if (index === 0) row.cells[4].append(closingButton('QN確認', () => openClosingOrders(customer, groupKey)));
-      if (!choice) row.cells[5].append(closingButton('登録する', () => openCustomerProfiles(false, customer.Code)));
-      else addClosingSiteAction(row, choice, false);
+    const sites = customer.InvoiceSites?.length ? customer.InvoiceSites : [undefined];
+    const title = [customer.Code, customer.Name, candidate, groupKey ? 'まとめ請求 ' + groupKey.trim() : '']
+      .filter(Boolean).join(' ／ ');
+    let shown = false;
+    for (const site of sites) {
+      const bits = closingMethodsFor(customer, site);
+      const methods = invoiceMethods.filter(method => (bits & method.bit) && closingMethodVisible(method, filter));
+      if (!methods.length && filter !== 'all') continue;
+      const row = makeRow('td', [[title, site?.Name].filter(Boolean).join(' ／ '),
+        !shown ? amount(nextAmount) : '', !shown ? amount(currentAmount) : '', '', '']);
+      if (!shown) row.cells[4].append(closingButton('QN確認', () => openClosingOrders(customer, groupKey)));
+      if (!shown && methods.length) row.cells[4].append(closingButton('送付設定', () => openCustomerProfiles(false, customer.Code)));
+      const actions = row.cells[3];
+      actions.className = 'closing-method-actions';
+      for (const method of methods) closingDestinationActions(actions, customer, site, destinations, method);
+      if (!methods.length) actions.append(closingButton('送付方法を設定', () => openCustomerProfiles(false, customer.Code)));
       body.append(row);
+      shown = true;
     }
+    if (shown) count++;
   }
   if (!body.rows.length) {
     const row = makeRow('td', ['該当する得意先がありません。']);
-    row.cells[0].colSpan = 6;
+    row.cells[0].colSpan = 5;
     body.append(row);
   }
   envelopeBatchResults.replaceChildren(table);
-  envelopeBatchStatus.textContent = `得意先 ${groups.length}件`;
-}
-
-function addClosingSiteAction(row, choice, showDestination = true) {
-  if (showDestination) row.cells[3].append(previewText('span', ' ／ ' + choice.label + ' ' + choice.text));
-  const added = choice.queue.has(choice.key);
-  const addedLabel = showDestination ? choice.label + '追加済み' : '追加済み';
-  const button = closingButton(added ? addedLabel : choice.label, () => {
-    choice.queue.set(choice.key, choice.destination);
-    button.textContent = addedLabel;
-    button.disabled = true;
-    refreshEnvelopeBatchSelection();
-  });
-  button.disabled = added;
-  row.cells[5].append(button);
+  envelopeBatchStatus.textContent = `得意先 ${count}件`;
 }
 
 function renderClosingLists() {

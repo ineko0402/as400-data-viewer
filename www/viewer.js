@@ -2825,7 +2825,8 @@ customerProfileForm.addEventListener('submit', event => {
   host.postMessage({ action: 'customer-profile-save', id: activeCustomerProfile?.Id || '',
     code: customerProfileCode.value, fields,
     originalFaxDestinations: activeCustomerProfile?.FaxDestinations ?? [], faxDestinations,
-    originalInvoiceSites: activeCustomerProfile?.InvoiceSites ?? [], invoiceSites });
+    originalInvoiceSites: activeCustomerProfile?.InvoiceSites ?? [], invoiceSites,
+    invoiceDeliveryMethods: readInvoiceMethodsFrom(document.querySelector('#customer-invoice-methods')) });
 });
 
 status.textContent = 'AS400への接続を確認しています…';

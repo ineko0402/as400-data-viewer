@@ -1,3 +1,38 @@
+const invoiceMethods = [
+  { bit: 1, key: 'postal', label: '郵送' }, { bit: 2, key: 'fax', label: '先行FAX' },
+  { bit: 4, key: 'mail', label: 'メール' }, { bit: 8, key: 'billone', label: 'Bill One' }
+];
+
+function legacyInvoiceMethods(value) {
+  switch (normalizeCustomerTerm(value ?? '').replace(/\s/g, '')) {
+    case '郵送': return 1;
+    case 'メール': return 4;
+    case 'billone': return 8;
+    default: return 0;
+  }
+}
+
+function invoiceMethodFields(value) {
+  const group = document.createElement('fieldset');
+  group.className = 'invoice-method-fields';
+  group.append(previewText('legend', '請求書の送付方法'));
+  for (const method of invoiceMethods) {
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.dataset.invoiceMethod = method.bit;
+    input.checked = Boolean(value & method.bit);
+    const label = document.createElement('label');
+    label.append(input, ' ' + method.label);
+    group.append(label);
+  }
+  return group;
+}
+
+function readInvoiceMethodsFrom(container) {
+  return [...container.querySelectorAll('[data-invoice-method]:checked')]
+    .reduce((bits, input) => bits | Number(input.dataset.invoiceMethod), 0);
+}
+
 const invoiceSitesEditor = document.querySelector('#customer-invoice-sites');
 
 function invoiceSiteField(key, labelText, value, maxLength, multiline = false) {
@@ -78,12 +113,14 @@ function addInvoiceSite(site = {}, open = false) {
         input.value = templates[Number(template.value)][input.dataset.siteField] ?? '';
     }));
   }
-  editor.append(heading, name, postal, fax, mail, closingButton('この拠点を削除', () => editor.remove()));
+  editor.append(heading, name, invoiceMethodFields(site.Methods ?? 0), postal, fax, mail, closingButton('この拠点を削除', () => editor.remove()));
   invoiceSitesEditor.append(editor);
   if (open) name.lastChild.focus();
 }
 
 function renderInvoiceSites(profile) {
+  const methods = profile?.InvoiceDeliveryMethods ?? legacyInvoiceMethods(profile?.Fields?.billingMethod);
+  document.querySelector('#customer-invoice-methods').replaceChildren(invoiceMethodFields(methods));
   invoiceSitesEditor.replaceChildren();
   for (const site of profile?.InvoiceSites ?? []) addInvoiceSite(site);
 }
@@ -93,7 +130,7 @@ function readInvoiceSites() {
     const field = Object.fromEntries([...editor.querySelectorAll('[data-site-field]')]
       .map(input => [input.dataset.siteField, input.value.trim()]));
     return {
-      Name: field.Name, PostalId: field.PostalId || null,
+      Name: field.Name, Methods: readInvoiceMethodsFrom(editor), PostalId: field.PostalId || null,
       Fax: [field.FaxNumber, field.FaxRecipient, field.FaxDepartment, field.FaxHonorific].some(Boolean) ? {
         Label: field.Name, Number: field.FaxNumber, Recipient: field.FaxRecipient,
         Department: field.FaxDepartment, Honorific: field.FaxHonorific

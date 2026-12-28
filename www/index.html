@@ -519,6 +519,7 @@
       <label>担当 <input name="contact"></label>
       <label>請求区分 <input name="billingCategory"></label>
       <label>請求方法 <input name="billingMethod"></label>
+      <div id="customer-invoice-methods"></div>
       <label>特記事項 <textarea name="billingNotes"></textarea></label>
       <label>照合資料 <input name="reconciliationDocument"></label>
       <label>備考 <textarea name="notes"></textarea></label>
@@ -685,6 +686,10 @@
       <button type="button" id="closing-next" aria-label="次の締日">›</button>
       <button type="button" id="closing-search">再取得</button>
       <button type="button" id="invoice-dispatch-open">請求書PDFの送付準備</button>
+      <label>作業 <select id="closing-method-filter">
+        <option value="all">すべて</option><option value="postal">封筒</option>
+        <option value="fax">先行FAX</option><option value="digital">メール・Bill One</option>
+      </select></label>
       <label>表示 <select id="envelope-candidate-filter"><option value="candidate">候補のみ</option><option value="all">全件</option></select></label>
       <label><span><input type="checkbox" id="envelope-hide-overseas" checked> 海外を非表示</span></label>
     </div>
