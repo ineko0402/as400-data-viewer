@@ -32,15 +32,32 @@ function updateFaxCover() {
   const selected = faxDestinations[Number(faxDestinationSelect.value) - 1];
   const hasHonorific = selected && addressee === faxDestinationName(selected) || /(御中|様|殿|各位)$/.test(addressee);
   const recipientText = hasHonorific ? addressee : addressee + '　御中';
-  const details = [
-    ['宛先', addressee ? recipientText : ''], ['FAX番号', fax.value], ['送信日', date.value],
-    ['送信元', sender.value], ['件名', subject.value], ['送付枚数', page ? '1枚（送付状と請求書）' : '']
-  ];
-  const list = document.createElement('dl');
-  for (const [label, value] of details) list.append(previewText('dt', label), previewText('dd', value));
-  faxPaper.replaceChildren(previewText('h1', 'FAX送付状'), list, previewText('p', message.value));
-  document.querySelector('#fax-cover-summary').textContent = details.filter(([, value]) => value)
-    .map(([label, value]) => label + '　' + value).concat(message.value).join('\n');
+  const cover = document.createElement('article');
+  cover.className = 'fax-cover-layout';
+  const heading = document.createElement('header');
+  const meta = document.createElement('div');
+  meta.className = 'fax-cover-meta';
+  meta.append(previewText('p', date.value.replaceAll('-', '/')),
+    previewText('p', page ? '全1枚（送付状・請求書）' : ''));
+  heading.append(previewText('h1', '連絡書'), meta);
+
+  const parties = document.createElement('div');
+  parties.className = 'fax-cover-parties';
+  const target = document.createElement('div');
+  target.append(previewText('p', addressee ? recipientText : ''),
+    previewText('p', fax.value ? '宛先FAX：' + fax.value : ''));
+  const senderBlock = document.createElement('div');
+  senderBlock.className = 'fax-cover-sender';
+  senderBlock.append(previewText('strong', '発信元'), previewText('p', sender.value));
+  parties.append(target, senderBlock);
+
+  const subjectLine = previewText('p', '件名：' + subject.value);
+  subjectLine.className = 'fax-cover-subject';
+  const closing = previewText('p', '以上');
+  closing.className = 'fax-cover-closing';
+  cover.append(heading, parties, subjectLine, previewText('p', message.value), closing);
+  faxPaper.replaceChildren(cover);
+  document.querySelector('#fax-cover-summary').replaceChildren(cover.cloneNode(true));
   return page;
 }
 

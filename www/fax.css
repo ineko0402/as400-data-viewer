@@ -5,7 +5,18 @@
 #fax-file, #fax-status { overflow-wrap: anywhere; }
 #fax-status[data-error] { color: #9a2331; }
 .fax-cover-preview { margin-top: 10px; padding: 10px; background: #f1f5f8; }
-#fax-cover-summary { white-space: pre-line; overflow-wrap: anywhere; }
+.fax-cover-layout { white-space: pre-wrap; overflow-wrap: anywhere; color: #000; }
+.fax-cover-layout header, .fax-cover-parties { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 1.5em; }
+.fax-cover-layout header { align-items: end; border-bottom: 1px solid currentColor; padding-bottom: 0.3em; }
+.fax-cover-layout h1 { font-size: 1.15em; font-weight: 650; margin: 0; }
+.fax-cover-meta, .fax-cover-sender, .fax-cover-closing { text-align: right; }
+.fax-cover-meta { font-size: 0.9em; font-variant-numeric: tabular-nums; }
+.fax-cover-parties { padding-block: 0.65em; align-items: start; }
+.fax-cover-subject { border-block: 1px solid currentColor; padding-block: 0.4em; margin-bottom: 0.7em; }
+.fax-cover-closing { margin-top: 0.7em; }
+.fax-cover-preview { background: white; border: 1px solid var(--line); }
+#fax-form textarea[name=sender] { min-height: 4.5em; }
+
 #fax-paper { display: none; }
 .fax-crop { padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
 .fax-crop-fields { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
@@ -14,11 +25,5 @@
   @page fax-cover { size: 210mm 148.5mm; margin: 0; }
   body.fax-print-mode { page: fax-cover; display: block; margin: 0; padding: 0; background: white; color: black; }
   body.fax-print-mode > :not(#fax-paper) { display: none !important; }
-  body.fax-print-mode #fax-paper { display: block; padding: 8mm 12mm; font: 11pt/1.35 "Yu Gothic UI", sans-serif; }
-  #fax-paper h1 { text-align: center; font-size: 17pt; margin: 0 0 5mm; }
-  #fax-paper dl { display: grid; grid-template-columns: 32mm 1fr; }
-  #fax-paper :is(dt, dd) { padding: 1.4mm 0; border-bottom: 1px solid #aaa; }
-  #fax-paper dd { margin: 0; }
-  #fax-paper :is(dd, p) { overflow-wrap: anywhere; white-space: pre-wrap; }
-  #fax-paper p { margin-top: 4mm; }
+  body.fax-print-mode #fax-paper { display: block; padding: 8mm 15mm; font: 11pt/1.35 "Yu Gothic UI", sans-serif; }
 }

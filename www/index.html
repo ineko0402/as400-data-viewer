@@ -845,8 +845,8 @@
     <label>送付先の宛名 <input name="recipient" maxlength="140" required></label>
     <label>FAX番号 <input name="fax" type="tel" maxlength="40" required></label>
     <label>送信日 <input name="date" type="date" required></label>
-    <label>送信元 <input name="sender" maxlength="140" required></label>
-    <label>件名 <input name="subject" maxlength="140" value="請求書送付の件" required></label>
+    <label>送信元 <textarea name="sender" rows="3" maxlength="300" placeholder="会社名、住所、TEL・FAX、部署・担当者を改行して入力" required></textarea></label>
+    <label>件名 <input name="subject" maxlength="140" value="請求書の先行送付について" required></label>
     <label>本文 <textarea name="message" maxlength="800">請求書をお送りします。原本は別途郵送いたします。</textarea></label>
     <div class="fax-source">
       <button type="button" id="fax-pick">請求書PDFを選択</button>
@@ -871,7 +871,7 @@
   </form>
   <p id="fax-status" role="status"></p>
   <div class="fax-cover-preview">
-    <p id="fax-cover-summary"></p>
+    <div id="fax-cover-summary"></div>
   </div>
 </section>
 <div id="fax-paper" aria-hidden="true"></div>
