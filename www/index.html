@@ -192,14 +192,14 @@
     <button type="button" id="address-book-preview-open" hidden>送付先住所録</button>
   </section>
 </section>
-<section id="result-panel" class="result-panel" role="tabpanel" aria-labelledby="tab-lookup-sales">
+<section id="result-panel" data-view="orderLookup" class="result-panel" role="tabpanel" aria-labelledby="tab-lookup-sales">
 <section id="ledger-cards" class="metrics" aria-label="台帳の概要" hidden>
   <div><span>未入金合計</span><strong id="ledger-total"></strong></div>
   <div><span>未入金明細</span><strong id="ledger-open-count"></strong></div>
   <div><span>入金済み明細</span><strong id="ledger-paid-count"></strong></div>
 </section>
 <div class="toolbar">
-<form id="orders" hidden>
+<form id="orders" aria-label="受注残の検索" hidden>
   <label>客先コード・社名 <input name="customer" type="search" maxlength="64" data-party-suggest="customer" autocomplete="off"></label>
   <button>検索</button>
 </form>
@@ -209,7 +209,7 @@
   <label hidden>発注番号 <input name="purchaseNumber" type="search" maxlength="64" autocomplete="off" disabled></label>
   <button>検索</button>
 </form>
-<form id="purchase-orders" hidden>
+<form id="purchase-orders" aria-label="発注残の検索" hidden>
   <label>仕入先コード・仕入先名 <input name="supplier" type="search" maxlength="64" data-party-suggest="supplier" autocomplete="off"></label>
   <label>発注番号 <input name="purchaseNumber" type="search" maxlength="64" autocomplete="off"></label>
   <label>日付の種類

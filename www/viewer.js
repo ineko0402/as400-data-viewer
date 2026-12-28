@@ -69,7 +69,8 @@ const sortStates = {
   ledger: { label: 'invoice', direction: 1 }
 };
 let currentView = 'orderLookup';
-const balanceSearchHeaders = new Map();
+const detailSearchHeaders = new Map();
+const stableDetailSearchActions = new Set(['search', 'order-lookup', 'purchase-lookup', 'receivables', 'payables']);
 let currentTab = 'list';
 let displayedQuery = null;
 let ordinaryRows = null;
@@ -316,7 +317,7 @@ function renderFilterChips() {
     chip.type = 'button';
     chip.textContent = value + ' ×';
     chip.setAttribute('aria-label', '検索条件「' + value + '」を解除');
-    chip.onclick = clear;
+    chip.onclick = () => { if (!busyNow) clear(); };
     filters.append(chip);
   }
   if (ledgerData && !ledgerData.preview) appendChip(ledgerCustomer.value.trim(), () => {
@@ -674,6 +675,8 @@ function selectLookupTab(tab, searchAgain = true) {
     if (active) resultPanel.setAttribute('aria-labelledby', button.id);
   }
   resetResults();
+  const headers = detailSearchHeaders.get(purchases ? 'orderLookup:purchase-lookup' : 'orderLookup:order-lookup');
+  if (headers) head.replaceChildren(makeRow('th', headers));
   showTableMessage(orderPrompt());
   setBusy(false);
   if (searchAgain && (purchases ? purchaseNumber : qn).value.trim()) lookupForm.requestSubmit();
@@ -687,10 +690,10 @@ for (const button of lookupTabs.querySelectorAll('[role=tab]')) {
 
 function search(message) {
   resetResults();
-  const previousHeaders = balanceSearchHeaders.get(message.action);
+  const previousHeaders = detailSearchHeaders.get(currentView + ':' + message.action);
   if (previousHeaders) head.replaceChildren(makeRow('th', previousHeaders));
   if (['search', 'order-lookup', 'purchase-lookup', 'receivables', 'invoice-sales-search', 'payables', 'receivable-archive-search'].includes(message.action)) displayedQuery = message;
-  if (['receivables', 'payables'].includes(message.action)) {
+  if (stableDetailSearchActions.has(message.action)) {
     renderFilterChips();
     summary.textContent = [message.start, message.end].filter(Boolean).join(' ～ ');
   }
@@ -2119,8 +2122,8 @@ host.addEventListener('message', ({ data }) => {
     updateInvoicePreview();
   }
   if (data.rows) {
-    if (['receivables', 'payables'].includes(displayedQuery?.action))
-      balanceSearchHeaders.set(displayedQuery.action, data.headers);
+    if (stableDetailSearchActions.has(displayedQuery?.action))
+      detailSearchHeaders.set(currentView + ':' + displayedQuery.action, data.headers);
     hasRows = data.rows.length > 0 && !data.preview;
     const headers = makeRow('th', data.headers);
     if (!data.ledger && !data.report) {

@@ -457,19 +457,19 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
   #settlement #ledger-voucher-jump, #ledger-selection-jump {
     color: var(--ink); background: #fff; border-color: #c3d1de; font-weight: 600;
   }
-  #result-panel:is([data-view=receivables], [data-view=payables], [data-view=ledger]) #summary,
+  #result-panel:is([data-view=receivables], [data-view=payables], [data-view=ledger], [data-view=orders], [data-view=purchaseOrders], [data-view=orderLookup]) #summary,
   #ledger-cards strong, #settlement-total, #balances dd { font-variant-numeric: tabular-nums; }
-  #result-panel:is([data-view=receivables], [data-view=payables], [data-view=ledger]) .result-summary {
+  #result-panel:is([data-view=receivables], [data-view=payables], [data-view=ledger], [data-view=orders], [data-view=purchaseOrders], [data-view=orderLookup]) .result-summary {
     min-height: 38px; border-top: 1px solid var(--line); padding-top: 5px;
   }
-  #result-panel:is([data-view=receivables], [data-view=payables], [data-view=ledger]) #summary {
+  #result-panel:is([data-view=receivables], [data-view=payables], [data-view=ledger], [data-view=orders], [data-view=purchaseOrders], [data-view=orderLookup]) #summary {
     margin-inline-end: auto; overflow-wrap: anywhere;
   }
-  #result-panel:is([data-view=receivables], [data-view=payables], [data-view=ledger]) #filter-chips:empty { display: none; }
+  #result-panel:is([data-view=receivables], [data-view=payables], [data-view=ledger], [data-view=orders], [data-view=purchaseOrders], [data-view=orderLookup]) #filter-chips:empty { display: none; }
   #balances { border-top: 1px solid var(--line); padding-top: 6px; }
   #balances h2 { margin-bottom: 4px; }
-  #ledger-tabs { overflow-x: auto; }
-  #ledger-tabs button { flex: none; white-space: nowrap; }
+  #ledger-tabs, #lookup-tabs { overflow-x: auto; }
+  #ledger-tabs button, #lookup-tabs button { flex: none; white-space: nowrap; }
   #ledger-receipts-results { border: 1px solid var(--line); border-radius: 6px; }
   #settlement-total { min-width: 0; overflow-wrap: anywhere; }
   #ledger-voucher-panel h2 { display: inline-block; margin-inline-end: 8px; }
@@ -480,4 +480,10 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 @media screen and (max-width: 1099px) {
   #result-panel[aria-labelledby="tab-settle"] > .results { flex: 0 0 auto; max-height: 42dvh; }
   #result-panel[aria-labelledby="tab-settle"] > #ledger-voucher-panel { margin-top: 8px; }
+}
+
+@media screen {
+  :is(#orders, #purchase-orders, #order-lookup) input[type=search] { width: min(15rem, 75vw); }
+  #purchase-orders input[type=date] { width: 9.5rem; }
+  #order-lookup input[name=qn], #purchase-orders input[name=purchaseNumber] { width: 9rem; }
 }
