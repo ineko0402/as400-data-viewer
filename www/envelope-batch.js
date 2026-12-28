@@ -17,6 +17,8 @@ let envelopeClosingDays = null;
 let closingDay = '';
 let closingOrderCode = '';
 let envelopeCandidates = [];
+let loadedClosingDay = null;
+let closingCandidatesError = false;
 
 function closingButton(label, action) {
   const button = previewText('button', label);
@@ -39,8 +41,9 @@ function closingTable(headers) {
 
 function clearEnvelopeBatchResults() {
   envelopeCandidates = [];
-  envelopeBatchResults.replaceChildren();
-  envelopeBatchStatus.textContent = '';
+  loadedClosingDay = null;
+  closingCandidatesError = false;
+  renderEnvelopeCandidates();
   refreshEnvelopeBatchSelection();
 }
 
@@ -48,18 +51,25 @@ function requestEnvelopeBatch(action, fields = {}) {
   envelopeBatchPending = action;
   setBusy(true);
   (action === 'invoice-orders' ? closingOrdersStatus : envelopeBatchStatus).textContent = '読み込み中…';
+  if (action !== 'invoice-orders') {
+    envelopeBatchResults.setAttribute('aria-busy', 'true');
+    envelopeBatchResults.inert = true;
+    if (loadedClosingDay !== closingDay || !envelopeBatchResults.firstChild)
+      renderEnvelopeCandidates('読み込み中…');
+  }
   host.postMessage({ action, ...fields });
 }
 
 function searchClosingCandidates(refresh = false) {
   if (busyNow) return;
-  clearEnvelopeBatchResults();
+  closingCandidatesError = false;
   if (!envelopeClosingDays) {
     requestEnvelopeBatch('envelope-closing-days', { refresh });
     return;
   }
   if (!closingDay) {
-    envelopeBatchStatus.textContent = 'AS400の得意先情報に締日が見つかりませんでした。';
+    clearEnvelopeBatchResults();
+    renderEnvelopeCandidates('AS400の得意先情報に締日が見つかりませんでした。');
     return;
   }
   requestEnvelopeBatch('envelope-candidates', { closing: closingDay });
@@ -124,7 +134,7 @@ function renderClosingOrders(result) {
 }
 
 const closingMethodFilter = document.querySelector('#closing-method-filter');
-closingMethodFilter.addEventListener('change', renderEnvelopeCandidates);
+closingMethodFilter.addEventListener('change', () => { if (!envelopeBatchPending && !closingCandidatesError) renderEnvelopeCandidates(); });
 
 function closingMethodsFor(customer, site) {
   return site ? site.Methods ?? 0 : customer.InvoiceDeliveryMethods ?? legacyInvoiceMethods(customer.Delivery);
@@ -182,26 +192,30 @@ function closingDestinationActions(cell, customer, site, destinations, method) {
   }
 }
 
-function renderEnvelopeCandidates() {
-  const groups = envelopeCandidates.filter(group =>
+function renderEnvelopeCandidates(message = '') {
+  const groups = (message || loadedClosingDay !== closingDay ? [] : envelopeCandidates).filter(group =>
     (!envelopeHideOverseas.checked || !group.overseas) && (envelopeCandidateFilter.value === 'all' || group.candidate));
   const table = closingTable(['得意先・拠点', '次回請求高', '今回請求高', '送付方法', '明細']);
   const body = table.tBodies[0];
   const amount = value => value == null ? '—' : integerFormat.format(value) + '円';
-  const filter = closingMethodFilter.value;
+  const filter = closingMethodFilter.querySelector(':checked').value;
   let count = 0;
 
   for (const { customer, destinations, groupKey, candidate, currentAmount, nextAmount } of groups) {
     const sites = customer.InvoiceSites?.length ? customer.InvoiceSites : [undefined];
-    const title = [customer.Code, customer.Name, candidate, groupKey ? 'まとめ請求 ' + groupKey.trim() : '']
-      .filter(Boolean).join(' ／ ');
     let shown = false;
     for (const site of sites) {
       const bits = closingMethodsFor(customer, site);
       const methods = invoiceMethods.filter(method => (bits & method.bit) && closingMethodVisible(method, filter));
       if (!methods.length && filter !== 'all') continue;
-      const row = makeRow('td', [[title, site?.Name].filter(Boolean).join(' ／ '),
+      const row = makeRow('td', ['',
         !shown ? amount(nextAmount) : '', !shown ? amount(currentAmount) : '', '', '']);
+      const identity = row.cells[0];
+      identity.replaceChildren(previewText('strong', [customer.Code, customer.Name].filter(Boolean).join(' ／ ')));
+      const context = [site?.Name, !shown ? candidate : '', groupKey ? 'まとめ請求 ' + groupKey.trim() : ''].filter(Boolean);
+      if (context.length) identity.append(previewText('small', context.join(' ／ ')));
+      row.cells[1].classList.add('amount');
+      row.cells[2].classList.add('amount');
       if (!shown) row.cells[4].append(closingButton('QN確認', () => openClosingOrders(customer, groupKey)));
       if (!shown && methods.length) row.cells[4].append(closingButton('送付設定', () => openCustomerProfiles(false, customer.Code)));
       const actions = row.cells[3];
@@ -214,12 +228,14 @@ function renderEnvelopeCandidates() {
     if (shown) count++;
   }
   if (!body.rows.length) {
-    const row = makeRow('td', ['該当する得意先がありません。']);
+    const row = makeRow('td', [message || (loadedClosingDay === null ?
+      '締日を取得すると候補が表示されます。' : '条件に合う得意先がありません。')]);
+    row.className = 'table-message';
     row.cells[0].colSpan = 5;
     body.append(row);
   }
   envelopeBatchResults.replaceChildren(table);
-  envelopeBatchStatus.textContent = `得意先 ${count}件`;
+  envelopeBatchStatus.textContent = message || `得意先 ${count}件`;
 }
 
 function renderClosingLists() {
@@ -255,8 +271,17 @@ function handleEnvelopeBatchResponse(data) {
   const action = envelopeBatchPending;
   envelopeBatchPending = '';
   setBusy(false);
+  if (action !== 'invoice-orders') {
+    envelopeBatchResults.setAttribute('aria-busy', 'false');
+    envelopeBatchResults.inert = false;
+  }
   if (data.error) {
-    (action === 'invoice-orders' ? closingOrdersStatus : envelopeBatchStatus).textContent = data.error;
+    if (action === 'invoice-orders') closingOrdersStatus.textContent = data.error;
+    else {
+      closingCandidatesError = true;
+      renderEnvelopeCandidates('候補を取得できませんでした。上の「再取得」からやり直せます。');
+      envelopeBatchStatus.textContent = data.error;
+    }
   } else if (data.envelopeClosingDays) {
     envelopeClosingDays = data.envelopeClosingDays;
     let saved = closingDay;
@@ -267,6 +292,7 @@ function handleEnvelopeBatchResponse(data) {
     renderClosingOrders(data.invoiceOrders);
   } else {
     envelopeCandidates = data.envelopeCandidates;
+    loadedClosingDay = closingDay;
     renderEnvelopeCandidates();
   }
   refreshEnvelopeBatchSelection();
@@ -285,7 +311,7 @@ document.querySelector('#closing-search').addEventListener('click', () => {
   searchClosingCandidates(true);
 });
 for (const control of [envelopeCandidateFilter, envelopeHideOverseas])
-  control.addEventListener('change', () => { if (!envelopeBatchPending) renderEnvelopeCandidates(); });
+  control.addEventListener('change', () => { if (!envelopeBatchPending && !closingCandidatesError) renderEnvelopeCandidates(); });
 for (const tab of closingTabs.querySelectorAll('[role=tab]')) {
   tab.addEventListener('click', () => {
     for (const item of closingTabs.querySelectorAll('[role=tab]')) {

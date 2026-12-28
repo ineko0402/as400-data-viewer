@@ -679,22 +679,31 @@
   </div>
   <p id="envelope-batch-count" aria-live="polite"></p>
   <section id="envelope-candidate-panel" role="tabpanel" aria-labelledby="closing-selection-tab">
-    <div class="master-search-tools">
-      <span>AS400の締日</span>
-      <button type="button" id="closing-previous" aria-label="前の締日">‹</button>
-      <strong id="closing-day" aria-live="polite">—</strong>
-      <button type="button" id="closing-next" aria-label="次の締日">›</button>
-      <button type="button" id="closing-search">再取得</button>
+    <div class="closing-toolbar">
+      <div class="closing-date-control" role="group" aria-label="AS400の締日">
+        <span>AS400の締日</span>
+        <button type="button" id="closing-previous" aria-label="前の締日">‹</button>
+        <strong id="closing-day" aria-live="polite">—</strong>
+        <button type="button" id="closing-next" aria-label="次の締日">›</button>
+        <button type="button" id="closing-search">再取得</button>
+      </div>
       <button type="button" id="invoice-dispatch-open">請求書PDFの送付準備</button>
-      <label>作業 <select id="closing-method-filter">
-        <option value="all">すべて</option><option value="postal">封筒</option>
-        <option value="fax">先行FAX</option><option value="digital">メール・Bill One</option>
-      </select></label>
-      <label>表示 <select id="envelope-candidate-filter"><option value="candidate">候補のみ</option><option value="all">全件</option></select></label>
-      <label><span><input type="checkbox" id="envelope-hide-overseas" checked> 海外を非表示</span></label>
+    </div>
+    <div class="closing-toolbar closing-filters">
+      <fieldset id="closing-method-filter">
+        <legend class="visually-hidden">作業で絞り込み</legend>
+        <label><input type="radio" name="closing-method" value="all" checked><span>すべて</span></label>
+        <label><input type="radio" name="closing-method" value="postal"><span>封筒</span></label>
+        <label><input type="radio" name="closing-method" value="fax"><span>先行FAX</span></label>
+        <label><input type="radio" name="closing-method" value="digital"><span>メール・Bill One</span></label>
+      </fieldset>
+      <div class="closing-scope">
+        <label>表示 <select id="envelope-candidate-filter"><option value="candidate">候補のみ</option><option value="all">全件</option></select></label>
+        <label><input type="checkbox" id="envelope-hide-overseas" checked> 海外を非表示</label>
+      </div>
     </div>
     <p id="envelope-batch-status" role="status"></p>
-    <div id="envelope-batch-results"></div>
+    <div id="envelope-batch-results" role="region" aria-label="請求の送付先候補" tabindex="0"></div>
   </section>
   <section id="envelope-batch-queue" role="tabpanel" aria-labelledby="closing-queue-tab" hidden>
     <h3>封筒の印刷リスト</h3>
@@ -710,15 +719,19 @@
   </section>
 </section>
 <section id="invoice-dispatch" class="billing-page" hidden aria-labelledby="invoice-dispatch-title">
-  <h2 id="invoice-dispatch-title">請求書PDFの送付準備</h2>
+  <div class="invoice-dispatch-heading">
+    <h2 id="invoice-dispatch-title">請求書PDFの送付準備</h2>
+    <button type="button" id="invoice-dispatch-close">締日処理に戻る</button>
+  </div>
+  <p id="invoice-dispatch-context" hidden></p>
   <form id="invoice-dispatch-form">
-    <div class="master-search-tools">
+    <div class="invoice-dispatch-source">
       <button type="button" id="invoice-dispatch-pick">PDF原稿を選択</button>
       <span id="invoice-dispatch-file" aria-live="polite">原稿未選択</span>
       <label>ページ範囲 <input name="pages" placeholder="1-3,5" required></label>
     </div>
     <div class="master-search-tools">
-      <label>得意先・拠点 <select name="target" required></select></label>
+      <label id="invoice-dispatch-target">得意先・拠点 <select name="target" required></select></label>
       <label>請求年月 <input name="month" type="month" min="1900-01" required></label>
       <label>送付方法 <select name="mode"><option value="billone">Bill One用PDF</option>
         <option value="mail">クラシックOutlook</option><option value="fax">FAX用PDF</option></select></label>
@@ -738,13 +751,12 @@
       <label>Outlookの署名名 <input name="signature" placeholder="拡張子なし・任意"></label>
       <button type="button" id="invoice-dispatch-settings-save">設定を保存</button>
     </details>
-    <div class="ledger-editor-actions">
+    <div class="invoice-dispatch-actions">
+      <p id="invoice-dispatch-status" role="status"></p>
       <button type="submit" id="invoice-dispatch-preview">PDFをプレビュー</button>
       <button type="button" id="invoice-dispatch-finish" disabled>PDFを保存</button>
-      <button type="button" id="invoice-dispatch-close">締日処理に戻る</button>
     </div>
   </form>
-  <p id="invoice-dispatch-status" role="status"></p>
 </section>
 <dialog id="closing-orders" class="master-settings-panel" aria-labelledby="closing-orders-title">
   <h2 id="closing-orders-title">注文・QN確認</h2>

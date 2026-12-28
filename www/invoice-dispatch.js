@@ -75,6 +75,7 @@ function openInvoiceDispatch(customer, site, mode = 'billone', fixedTarget = nul
   if (busyNow) return;
   invoiceDispatchTargets = fixedTarget ? [fixedTarget] : envelopeCandidates.flatMap(({ customer }) => invoiceDispatchChoices(customer));
   invoiceDispatchForm.reset();
+  invoiceDispatchStatus.classList.remove('dispatch-error');
   const fields = invoiceDispatchFields;
   const remembered = (() => {
     try { return JSON.parse(localStorage.getItem(invoiceDispatchSettingsKey) || '{}') ?? {}; }
@@ -88,6 +89,11 @@ function openInvoiceDispatch(customer, site, mode = 'billone', fixedTarget = nul
       [item.customer.Code, item.customer.Name, item.label].filter(Boolean).join(' ／ '), String(index))));
   const selected = invoiceDispatchTargets.findIndex(item => item.customer === customer && item.site === site);
   if (selected >= 0) fields.target.selectedIndex = selected + 1;
+  const context = document.querySelector('#invoice-dispatch-context');
+  const fixed = Boolean(fixedTarget && selected >= 0);
+  context.hidden = !fixed;
+  context.textContent = fixed ? fields.target.selectedOptions[0].text : '';
+  document.querySelector('#invoice-dispatch-target').hidden = fixed;
   if (invoiceDispatchSource) fields.pages.value = invoiceDispatchSource.pages;
   fillInvoiceDispatchDefaults();
   invalidateInvoiceDispatch();
@@ -97,6 +103,7 @@ function openInvoiceDispatch(customer, site, mode = 'billone', fixedTarget = nul
 function requestInvoiceDispatch(action, fields = {}) {
   if (busyNow) return;
   invoiceDispatchPending = action;
+  invoiceDispatchStatus.classList.remove('dispatch-error');
   invoiceDispatchStatus.textContent = '処理中…';
   setBusy(true);
   for (const field of invoiceDispatchForm.elements) field.disabled = true;
@@ -164,6 +171,7 @@ function handleInvoiceDispatchResponse(data) {
     invoiceDispatchFields.fileName.value = data.fileName;
   }
   if (data.saved || data.error) invoiceDispatchPreviewId = null;
+  invoiceDispatchStatus.classList.toggle('dispatch-error', Boolean(data.error));
   invoiceDispatchStatus.textContent = data.error ?? (data.saved ?
     data.draft ? 'Outlookの下書きを開きました。宛先と添付を確認してください。' : '提出用PDFを保存しました。' :
     data.previewId ? `${data.pages}ページのプレビューを開きました。` : '');
