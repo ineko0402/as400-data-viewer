@@ -5,7 +5,7 @@ using System.Text.Json;
 internal sealed partial class Viewer
 {
     private sealed record EnvelopeCustomer(string Code, string Name, string AsClosing,
-        string BillingCategory, string Delivery, string Region, FaxDestination[] FaxDestinations);
+        string BillingCategory, string Delivery, string Region, FaxDestination[] FaxDestinations, InvoiceSite[] InvoiceSites);
 
     private EnvelopeCustomer[] ReadEnvelopeCustomers()
     {
@@ -24,7 +24,7 @@ internal sealed partial class Viewer
                 fax = [new("従来のFAX番号", recipient.Length > 0 ? recipient : name, "", "", Field("fax"))];
             }
             return new EnvelopeCustomer(pair.Key, name, NormalizeClosingDay(pair.Value.ClosingDay),
-                Field("billingCategory"), Field("billingMethod"), Field("region"), fax);
+                Field("billingCategory"), Field("billingMethod"), Field("region"), fax, profile?.InvoiceSites ?? []);
         }).ToArray();
     }
 

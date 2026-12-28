@@ -387,3 +387,8 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 
 .excel-postal-candidate { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px; }
 .excel-postal-candidate > input { margin-top: 10px; }
+
+#customer-invoice-sites > details { border: 1px solid var(--line); padding: 8px; margin-block: 6px; }
+#customer-invoice-sites fieldset { margin-block: 6px; }
+#invoice-site-mail-fields label { display: block; margin-block: 8px; }
+#invoice-site-mail-fields textarea { display: block; width: min(500px, 75vw); }

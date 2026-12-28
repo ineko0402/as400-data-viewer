@@ -489,6 +489,11 @@
       <button type="button" id="customer-destination-add">郵送先を追加</button>
       <div></div>
     </fieldset>
+    <fieldset id="customer-profile-invoice-sites">
+      <legend>拠点ごとの固定宛先</legend>
+      <div id="customer-invoice-sites"></div>
+      <button type="button" id="customer-invoice-site-add">拠点を追加</button>
+    </fieldset>
     <fieldset id="customer-profile-fax-destinations">
       <legend>FAX送付先<span id="customer-profile-fax-count"></span></legend>
       <div id="customer-profile-fax-list"></div>
@@ -632,6 +637,11 @@
     <button type="button" data-ledger-dialog-close>閉じる</button>
     <p role="alert"></p>
   </form>
+</dialog>
+<dialog id="invoice-site-mail" class="master-settings-panel" aria-labelledby="invoice-site-mail-title">
+  <h2 id="invoice-site-mail-title">請求書メール</h2>
+  <div id="invoice-site-mail-fields"></div>
+  <button type="button" id="invoice-site-mail-close">閉じる</button>
 </dialog>
 <dialog id="ledger-editor" aria-labelledby="ledger-editor-title">
   <h2 id="ledger-editor-title"></h2>
@@ -779,6 +789,7 @@
 <script src="viewer.js"></script>
 <script src="envelope.js"></script>
 <script src="envelope-batch.js"></script>
+<script src="invoice-sites.js"></script>
 <script src="fax.js"></script>
 <script src="kana-print.js"></script>
 <script src="tax-sales.js"></script>

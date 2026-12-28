@@ -147,22 +147,36 @@ function renderEnvelopeCandidates() {
     ];
     const title = [customer.Code, customer.Name, candidate, groupKey ? 'まとめ請求 ' + groupKey.trim() : '',
       customer.Delivery].filter(Boolean).join(' ／ ');
+    if (customer.InvoiceSites?.length) {
+      for (const [index, site] of customer.InvoiceSites.entries()) {
+        const row = makeRow('td', [index === 0 ? title : '', index === 0 ? amount(nextAmount) : '',
+          index === 0 ? amount(currentAmount) : '', site.Name, '', '']);
+        if (index === 0) {
+          row.cells[4].append(closingButton('QN確認', () => openClosingOrders(customer, groupKey)));
+          row.cells[5].append(closingButton('拠点設定', () => openCustomerProfiles(false, customer.Code)));
+        }
+        const postal = choices.find(choice => choice.queue === queuedDestinations && choice.key === site.PostalId);
+        if (postal) addClosingSiteAction(row, { ...postal, destination: { ...postal.destination, siteName: site.Name } });
+        else if (site.PostalId) row.cells[3].append(previewText('span', ' ／ 郵送先要確認'));
+        if (site.Fax) addClosingSiteAction(row, {
+          key: JSON.stringify([customer.Code, site.Name, site.Fax.Number]),
+          queue: queuedFaxDestinations, label: 'FAX', text: site.Fax.Number,
+          destination: { customer, destination: site.Fax }
+        });
+        if (site.Mail) {
+          row.cells[3].append(previewText('span', ' ／ メール ' + site.Mail.To));
+          row.cells[5].append(closingButton('メール', () => showInvoiceSiteMail(customer, site)));
+        }
+        body.append(row);
+      }
+      continue;
+    }
     for (const [index, choice] of (choices.length ? choices : [null]).entries()) {
       const row = makeRow('td', [index === 0 ? title : '', index === 0 ? amount(nextAmount) : '',
         index === 0 ? amount(currentAmount) : '', choice?.text ?? '送付先未登録', '', '']);
       if (index === 0) row.cells[4].append(closingButton('QN確認', () => openClosingOrders(customer, groupKey)));
       if (!choice) row.cells[5].append(closingButton('登録する', () => openCustomerProfiles(false, customer.Code)));
-      else {
-        const added = choice.queue.has(choice.key);
-        const button = closingButton(added ? '追加済み' : choice.label, () => {
-          choice.queue.set(choice.key, choice.destination);
-          button.textContent = '追加済み';
-          button.disabled = true;
-          refreshEnvelopeBatchSelection();
-        });
-        button.disabled = added;
-        row.cells[5].append(button);
-      }
+      else addClosingSiteAction(row, choice, false);
       body.append(row);
     }
   }
@@ -173,6 +187,20 @@ function renderEnvelopeCandidates() {
   }
   envelopeBatchResults.replaceChildren(table);
   envelopeBatchStatus.textContent = `得意先 ${groups.length}件`;
+}
+
+function addClosingSiteAction(row, choice, showDestination = true) {
+  if (showDestination) row.cells[3].append(previewText('span', ' ／ ' + choice.label + ' ' + choice.text));
+  const added = choice.queue.has(choice.key);
+  const addedLabel = showDestination ? choice.label + '追加済み' : '追加済み';
+  const button = closingButton(added ? addedLabel : choice.label, () => {
+    choice.queue.set(choice.key, choice.destination);
+    button.textContent = addedLabel;
+    button.disabled = true;
+    refreshEnvelopeBatchSelection();
+  });
+  button.disabled = added;
+  row.cells[5].append(button);
 }
 
 function renderClosingLists() {
@@ -190,8 +218,8 @@ function renderClosingLists() {
     }));
     return item;
   };
-  render('envelope-queue-destinations', queuedDestinations, ([key, { item, number, company }]) =>
-    removable(queuedDestinations, key, [number, company, item.Label, item.Address1].filter(Boolean).join(' ／ ')));
+  render('envelope-queue-destinations', queuedDestinations, ([key, { item, number, company, siteName }]) =>
+    removable(queuedDestinations, key, [number, company, siteName, item.Label, item.Address1].filter(Boolean).join(' ／ ')));
   const faxLabel = ({ customer, destination }) =>
     [customer.Code, customer.Name, destination.Label, destination.Number].filter(Boolean).join(' ／ ');
   render('closing-fax-queue', queuedFaxDestinations, ([key, value]) => removable(queuedFaxDestinations, key, faxLabel(value)));

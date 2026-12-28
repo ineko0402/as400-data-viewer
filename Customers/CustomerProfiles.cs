@@ -8,6 +8,7 @@ internal sealed partial class Viewer
     {
         public InvoiceMailTemplate[] InvoiceMail { get; init; } = [];
         public FaxDestination[] FaxDestinations { get; init; } = [];
+        public InvoiceSite[] InvoiceSites { get; init; } = [];
     }
 
     private sealed record FaxDestination(string Label, string Recipient, string Department, string Honorific, string Number);
@@ -70,10 +71,14 @@ internal sealed partial class Viewer
                 throw new InvalidOperationException("FAX送付先が変更されています。得意先情報を開き直してください。");
             faxDestinations = ReadFaxDestinations(faxList);
         }
+        using var addressLock = request.TryGetProperty("invoiceSites", out _)
+            ? new FileStream(AddressBookPath + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None) : null;
+        var sites = ReadInvoiceSites(request, existing, code);
         var saved = new CustomerProfile(existing?.Id ?? Guid.NewGuid(), code, fields)
         {
             InvoiceMail = existing?.InvoiceMail ?? [],
-            FaxDestinations = faxDestinations
+            FaxDestinations = faxDestinations,
+            InvoiceSites = sites
         };
         if (existing is null) profiles.Add(saved);
         else profiles[profiles.IndexOf(existing)] = saved;

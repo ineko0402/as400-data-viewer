@@ -1993,6 +1993,7 @@ host.addEventListener('message', ({ data }) => {
     closeBillingPage(addressBookEditor);
     profileInvoiceDestinations = data.profileInvoiceDestinations;
     renderProfileInvoiceDestinations();
+    refreshInvoiceSitePostal();
     renderCustomerProfiles();
     customerProfileStatus.textContent = data.addressBookPreview.message;
     setBusy(false);
@@ -2732,6 +2733,7 @@ function editCustomerProfile(profile) {
   customerProfileStatus.textContent = '';
   renderCustomerReference();
   renderProfileInvoiceDestinations();
+  renderInvoiceSites(profile);
   customerProfileForm.elements.namedItem('name').focus();
 }
 
@@ -2812,6 +2814,7 @@ customerProfilesDialog.addEventListener('cancel', event => {
 customerProfileForm.addEventListener('submit', event => {
   event.preventDefault();
   if (busyNow) return;
+  const invoiceSites = readInvoiceSites();
   const fields = Object.fromEntries(new FormData(customerProfileForm));
   delete fields.code;
   customerProfileStatus.textContent = '保存中…';
@@ -2820,7 +2823,8 @@ customerProfileForm.addEventListener('submit', event => {
     [...editor.querySelectorAll('[data-fax-field]')].map(input => [input.dataset.faxField, input.value.trim()])));
   host.postMessage({ action: 'customer-profile-save', id: activeCustomerProfile?.Id || '',
     code: customerProfileCode.value, fields,
-    originalFaxDestinations: activeCustomerProfile?.FaxDestinations ?? [], faxDestinations });
+    originalFaxDestinations: activeCustomerProfile?.FaxDestinations ?? [], faxDestinations,
+    originalInvoiceSites: activeCustomerProfile?.InvoiceSites ?? [], invoiceSites });
 });
 
 status.textContent = 'AS400への接続を確認しています…';
