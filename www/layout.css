@@ -503,3 +503,33 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
   #master-search-tools, #master-filter { min-width: 0; }
   #master-query, #customer-profile-query, #address-book-preview-query { max-width: 70vw; }
 }
+
+@media screen {
+  #customer-profile-list-status { grid-column: 1 / -1; }
+  #customer-profile-status:empty, #customer-profile-detail-status:has(> p:empty) { display: none; }
+  .customer-profile-editor-bar {
+    position: sticky; top: 46px; z-index: 2; display: grid; gap: 5px;
+    background: #fff; border-bottom: 1px solid var(--line); padding-block: 6px;
+  }
+  .customer-profile-editor-heading, .customer-profile-editor-actions, .customer-profile-jumps {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  }
+  .customer-profile-editor-heading { justify-content: space-between; }
+  .customer-profile-editor-heading h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .customer-profile-editor-bar button { min-height: 40px; }
+  .customer-profile-editor-bar button[type=button], #customer-fax-open {
+    color: var(--ink); background: #fff; border-color: #c3d1de;
+  }
+  .customer-profile-jumps { flex-wrap: nowrap; overflow-x: auto; padding: 3px; }
+  .customer-profile-jumps button { flex: none; white-space: nowrap; }
+  .customer-profile-section { display: grid; min-width: 0; gap: 8px; }
+  .customer-profile-section h3 { margin: 7px 0 0; font-size: 1rem; }
+  .customer-profile-section > fieldset { margin: 0; border: 1px solid var(--line); border-radius: 6px; }
+  .customer-profile-section > button { justify-self: start; }
+  #customer-profile-form .invoice-method-fields { display: flex; flex-wrap: wrap; }
+  #customer-profile-form .invoice-method-fields label { display: inline-flex; align-items: center; gap: 5px; }
+  #customer-profile-form .invoice-method-fields input { width: auto; }
+  #customer-profile-results button[aria-current=true] { border-color: var(--accent); background: #eef5f3; font-weight: 700; }
+  #customer-profile-invoice-sites > div, #customer-profile-invoice-mail > div { grid-column: 1 / -1; min-width: 0; }
+  #customer-profile-invoice-sites summary, #customer-profile-invoice-mail summary { overflow-wrap: anywhere; }
+}

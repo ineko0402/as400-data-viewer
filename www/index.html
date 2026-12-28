@@ -449,6 +449,7 @@
 </section>
 <section id="customer-profiles" class="billing-page" hidden aria-labelledby="customer-profiles-title">
   <h2 id="customer-profiles-title">得意先情報</h2>
+  <div id="customer-profile-list-status"><p id="customer-profile-status" role="status"></p></div>
   <button type="button" id="customer-profiles-close" hidden>締日処理に戻る</button>
   <section id="customer-profile-list">
     <p id="customer-fax-instructions" hidden>得意先を選び、詳細の「先行FAX」から送付状を作ります。</p>
@@ -471,69 +472,92 @@
       </tr></thead><tbody></tbody></table>
     </div>
   </section>
-  <form id="customer-profile-form" hidden>
-    <fieldset>
-      <legend>AS400より</legend>
-      <label>得意先コード <select name="code"></select></label>
-      <dl id="customer-as-reference"></dl>
-      <div id="customer-as-payment-note"></div>
-    </fieldset>
-    <fieldset>
-      <legend>会社情報</legend>
-      <label>正式名称 <input name="name"></label>
-      <label>略称 <input name="shortName"></label>
-      <label>ふりがな <input name="kana"></label>
-      <label>国内・海外 <select name="region"><option value="">未設定</option><option>国内</option><option>海外</option></select></label>
-      <label>法人番号（国内・任意） <input name="corporateNumber" inputmode="numeric"></label>
-    </fieldset>
-    <fieldset id="customer-profile-invoice-destinations">
-      <legend>請求書の送付先<span id="customer-profile-destination-count"></span></legend>
-      <button type="button" id="customer-destination-add">郵送先を追加</button>
-      <div></div>
-    </fieldset>
-    <fieldset id="customer-profile-invoice-sites">
-      <legend>拠点ごとの固定宛先</legend>
-      <div id="customer-invoice-sites"></div>
-      <button type="button" id="customer-invoice-site-add">拠点を追加</button>
-    </fieldset>
-    <fieldset id="customer-profile-fax-destinations">
-      <legend>FAX送付先<span id="customer-profile-fax-count"></span></legend>
-      <div id="customer-profile-fax-list"></div>
-      <button type="button" id="customer-fax-destination-add">FAX送付先を追加</button>
-    </fieldset>
-    <fieldset>
-      <legend>連絡先・予備の宛先</legend>
-      <label>宛名 <input name="recipient"></label>
-      <label>部署名 <input name="department"></label>
-      <label>敬称 <input name="honorific"></label>
-      <label>郵便番号 <input name="postalCode"></label>
-      <label>住所1 <input name="address"></label>
-      <label>住所2 <input name="address2"></label>
-      <label>電話番号 <input name="phone" type="tel"></label>
-      <label>従来のFAX番号 <input name="fax" type="tel"></label>
-      <label>メール <input name="email"></label>
-    </fieldset>
-    <fieldset>
-      <legend>請求・支払条件</legend>
-      <label>実際の締め日 <input name="closingDay"></label>
-      <label>実際の入金予定 <input name="paymentDay"></label>
-      <label>支払条件 <input name="paymentTerms"></label>
-      <label>担当 <input name="contact"></label>
-      <label>請求区分 <input name="billingCategory"></label>
-      <label>請求方法 <input name="billingMethod"></label>
+  <form id="customer-profile-form" aria-labelledby="customer-profile-active-name" hidden>
+    <header class="customer-profile-editor-bar">
+      <div class="customer-profile-editor-heading">
+        <h3 id="customer-profile-active-name" tabindex="-1"></h3>
+        <div class="customer-profile-editor-actions">
+          <button type="button" id="customer-profile-back">一覧に戻る</button>
+          <button type="submit">保存</button>
+        </div>
+      </div>
+      <nav class="customer-profile-jumps" aria-label="得意先情報の項目">
+        <button type="button" data-profile-section="profile-company">基本情報</button>
+        <button type="button" data-profile-section="profile-delivery">送付方法・宛先</button>
+        <button type="button" data-profile-section="profile-terms">請求・支払条件</button>
+        <button type="button" data-profile-section="profile-contact">連絡先・予備住所</button>
+      </nav>
+      <div id="customer-profile-detail-status"></div>
+    </header>
+    <section id="profile-company" class="customer-profile-section" aria-labelledby="profile-company-title">
+      <h3 id="profile-company-title" tabindex="-1">基本情報</h3>
+      <fieldset>
+        <legend>AS400より</legend>
+        <label>得意先コード <select name="code"></select></label>
+        <dl id="customer-as-reference"></dl>
+        <div id="customer-as-payment-note"></div>
+      </fieldset>
+      <fieldset>
+        <legend>会社情報</legend>
+        <label>正式名称 <input name="name"></label>
+        <label>略称 <input name="shortName"></label>
+        <label>ふりがな <input name="kana"></label>
+        <label>国内・海外 <select name="region"><option value="">未設定</option><option>国内</option><option>海外</option></select></label>
+        <label>法人番号（国内・任意） <input name="corporateNumber" inputmode="numeric"></label>
+      </fieldset>
+    </section>
+    <section id="profile-delivery" class="customer-profile-section" aria-labelledby="profile-delivery-title">
+      <h3 id="profile-delivery-title" tabindex="-1">送付方法・宛先</h3>
       <div id="customer-invoice-methods"></div>
-      <label>特記事項 <textarea name="billingNotes"></textarea></label>
-      <label>照合資料 <input name="reconciliationDocument"></label>
-      <label>備考 <textarea name="notes"></textarea></label>
-    </fieldset>
-    <fieldset id="customer-profile-invoice-mail" hidden><legend>請求書メール設定</legend><div></div></fieldset>
-    <div class="ledger-editor-actions">
-      <button type="submit">保存</button>
+      <fieldset id="customer-profile-invoice-destinations">
+        <legend>請求書の送付先<span id="customer-profile-destination-count"></span></legend>
+        <button type="button" id="customer-destination-add">郵送先を追加</button>
+        <div></div>
+      </fieldset>
+      <fieldset id="customer-profile-invoice-sites">
+        <legend>拠点ごとの固定宛先</legend>
+        <div id="customer-invoice-sites"></div>
+        <button type="button" id="customer-invoice-site-add">拠点を追加</button>
+      </fieldset>
+      <fieldset id="customer-profile-fax-destinations">
+        <legend>FAX送付先<span id="customer-profile-fax-count"></span></legend>
+        <div id="customer-profile-fax-list"></div>
+        <button type="button" id="customer-fax-destination-add">FAX送付先を追加</button>
+      </fieldset>
+      <fieldset id="customer-profile-invoice-mail" hidden><legend>請求書メール設定</legend><div></div></fieldset>
       <button type="button" id="customer-fax-open">先行FAX</button>
-      <button type="button" id="customer-profile-back">一覧に戻る</button>
-    </div>
+    </section>
+    <section id="profile-terms" class="customer-profile-section" aria-labelledby="profile-terms-title">
+      <h3 id="profile-terms-title" tabindex="-1">請求・支払条件</h3>
+      <fieldset>
+        <legend>請求・支払条件</legend>
+        <label>実際の締め日 <input name="closingDay"></label>
+        <label>実際の入金予定 <input name="paymentDay"></label>
+        <label>支払条件 <input name="paymentTerms"></label>
+        <label>担当 <input name="contact"></label>
+        <label>請求区分 <input name="billingCategory"></label>
+        <label>請求方法 <input name="billingMethod"></label>
+        <label>特記事項 <textarea name="billingNotes"></textarea></label>
+        <label>照合資料 <input name="reconciliationDocument"></label>
+        <label>備考 <textarea name="notes"></textarea></label>
+      </fieldset>
+    </section>
+    <section id="profile-contact" class="customer-profile-section" aria-labelledby="profile-contact-title">
+      <h3 id="profile-contact-title" tabindex="-1">連絡先・予備住所</h3>
+      <fieldset>
+        <legend>連絡先・予備の宛先</legend>
+        <label>宛名 <input name="recipient"></label>
+        <label>部署名 <input name="department"></label>
+        <label>敬称 <input name="honorific"></label>
+        <label>郵便番号 <input name="postalCode"></label>
+        <label>住所1 <input name="address"></label>
+        <label>住所2 <input name="address2"></label>
+        <label>電話番号 <input name="phone" type="tel"></label>
+        <label>従来のFAX番号 <input name="fax" type="tel"></label>
+        <label>メール <input name="email"></label>
+      </fieldset>
+    </section>
   </form>
-  <p id="customer-profile-status" role="status"></p>
 </section>
 <section id="kana-print" class="billing-page" hidden aria-labelledby="kana-print-title">
   <h2 id="kana-print-title">得意先名一覧（五十音順）</h2>

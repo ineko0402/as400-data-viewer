@@ -2585,6 +2585,9 @@ function renderCustomerProfiles() {
     const button = previewText('button', [code, name].filter(Boolean).join(' / '));
     button.type = 'button';
     button.dataset.profileKey = profile.Id ?? code;
+    if (!customerProfileForm.hidden && activeCustomerProfile &&
+        button.dataset.profileKey === (activeCustomerProfile.Id ?? activeCustomerProfile.Code))
+      button.setAttribute('aria-current', 'true');
     button.addEventListener('click', () => { if (!busyNow) editCustomerProfile(profile); });
     row.cells[1].replaceChildren(button);
     return [row];
@@ -2603,6 +2606,7 @@ for (const filter of [customerClosingSource, customerClosingFilter, customerDeli
 }
 
 function showCustomerProfileList(message = '') {
+  document.querySelector('#customer-profile-list-status').append(customerProfileStatus);
   customerProfileForm.hidden = true;
   customerProfileList.hidden = false;
   customerProfilesDialog.classList.remove('has-profile-detail');
@@ -2757,11 +2761,18 @@ function editCustomerProfile(profile) {
   customerProfileList.hidden = true;
   customerProfileForm.hidden = false;
   customerProfilesDialog.classList.add('has-profile-detail');
+  document.querySelector('#customer-profile-detail-status').append(customerProfileStatus);
   customerProfileStatus.textContent = '';
   renderCustomerReference();
   renderProfileInvoiceDestinations();
   renderInvoiceSites(profile);
-  customerProfileForm.elements.namedItem('name').focus();
+  const companyName = profile?.Fields?.name || customerReferences[code]?.FullName || customerReferences[code]?.Name;
+  const heading = document.querySelector('#customer-profile-active-name');
+  heading.textContent = [code, companyName].filter(Boolean).join(' ／ ') || '新しい得意先';
+  renderCustomerProfiles();
+  document.querySelector('main.workspace').scrollTop = 0;
+  heading.focus({ preventScroll: true });
+  if (!profile) customerProfileForm.elements.namedItem('name').focus();
 }
 
 function receiveCustomerProfiles(data) {
@@ -2800,6 +2811,7 @@ function openCustomerProfiles(forFax = false, registrationCode = '') {
   customerProfileForm.hidden = true;
   customerProfileList.hidden = true;
   customerProfilesDialog.classList.remove('has-profile-detail');
+  document.querySelector('#customer-profile-list-status').append(customerProfileStatus);
   customerProfileStatus.textContent = '読み込み中…';
   openBillingPage(customerProfilesDialog);
   setBusy(true);
@@ -2823,6 +2835,16 @@ customerProfileCode.addEventListener('change', () => {
   renderProfileInvoiceDestinations();
 });
 document.querySelector('#customer-profile-new').addEventListener('click', () => editCustomerProfile(null));
+for (const button of customerProfileForm.querySelectorAll('[data-profile-section]')) {
+  button.addEventListener('click', () => {
+    if (busyNow) return;
+    const heading = document.getElementById(button.dataset.profileSection + '-title');
+    const workspace = document.querySelector('main.workspace');
+    const bar = customerProfileForm.querySelector('.customer-profile-editor-bar');
+    heading.focus({ preventScroll: true });
+    workspace.scrollTop += heading.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 12;
+  });
+}
 document.querySelector('#customer-profile-back').addEventListener('click', () => {
   const previous = activeCustomerProfile;
   showCustomerProfileList();
