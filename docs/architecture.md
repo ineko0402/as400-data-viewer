@@ -34,7 +34,7 @@ flowchart LR
 | 五十音順得意先名一覧 | `customer-profiles`、`kana-print` | [一覧の印刷](../www/kana-print.js) | 保存済み得意先情報、AS400の参照値、WebView2の印刷レイアウト |
 | 長3封筒のプレビュー・印刷 | `envelope-closing-days`、`envelope-candidates`、`invoice-orders`、`envelope-print` | [締め日と売上候補](../Customers/InvoiceEnvelopeCandidates.cs)、[封筒プレビュー](../www/envelope.js)、[印刷画面の起動](../Program.cs) | AS400の今回・次回請求高、締め日、確認用の売上明細、請求書送付先、WebView2の印刷設定 |
 | 請求書PDFの送付準備 | `invoice-dispatch-pick`、`invoice-dispatch-signatures`、`invoice-dispatch-preview`、`invoice-dispatch-save`、`invoice-dispatch-draft`、`fax-use-scan` | [PDF選択とOutlook下書き](../Customers/InvoiceDispatch.cs)、[送付準備画面](../www/invoice-dispatch.js) | スキャン原稿、選択ページ、拠点の宛先・テンプレート、WebView2の送信者設定、Outlookのローカル署名 |
-| 請求書の先行FAX用PDF | `fax-pick`、`fax-preview`、`fax-save` | [FAX送付状の画面](../www/fax.js)、[PDF結合と保存](../Customers/InvoiceFaxPdf.cs) | 得意先情報の複数FAX送付先（`FaxDestinations`）、選んだスキャンPDF、出力先PDF |
+| 請求書の先行FAX用PDF | `fax-pick`、`fax-preview`、`fax-save` | [FAX送付状の画面](../www/fax.js)、[A4 1枚への配置と保存](../Customers/InvoiceFaxPdf.cs) | 得意先情報の複数FAX送付先（`FaxDestinations`）、選んだスキャンPDF、出力先PDF |
 | 得意先・送付先のバックアップ | `customer-backup` | [ZIP出力](../Customers/CustomerDataBackup.cs) | 得意先情報と送付先住所録、出力先ZIP |
 | 未入金台帳・インボイス登録・消込 | `ledger-load`、`ledger-save`、`invoice-register`、`ledger-settle`、`ledger-settle-preview`、`ledger-settle-undo`、`ledger-import-receipt-group`、`ledger-import-receipt-ungroup`、`ledger-receipts-print` | [台帳](../Ledger/Ledger.cs)、[インボイス登録](../Ledger/InvoiceRegistration.cs)、[入金消込](../Ledger/LedgerPayments.cs) | 売上明細の参照、`receivables-ledger.json` |
 | 台帳一覧の明細編集・分割 | `ledger-edit`、`ledger-split` | [台帳明細の編集](../Ledger/LedgerEditing.cs) | 分割後の合計を検証し、`receivables-ledger.json` の元明細を置き換える |

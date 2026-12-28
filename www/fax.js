@@ -13,21 +13,10 @@ let faxDestinations = [];
 const faxDestinationChoice = document.querySelector('#fax-destination-choice');
 const faxDestinationSelect = faxForm.elements.destination;
 
-function selectedFaxPages() {
-  const parts = faxForm.elements.pages.value.normalize('NFKC').split(',');
-  const pages = new Set();
-  for (const part of parts) {
-    const match = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(part);
-    if (!match) return null;
-    const first = Number(match[1]);
-    const last = Number(match[2] ?? match[1]);
-    if (first < 1 || last < first || last > faxPageCount) return null;
-    for (let page = first; page <= last; page++) {
-      if (pages.has(page)) return null;
-      pages.add(page);
-    }
-  }
-  return [...pages];
+function selectedFaxPage() {
+  const value = faxForm.elements.pages.value.normalize('NFKC').trim();
+  const page = Number(value);
+  return /^\d+$/.test(value) && page >= 1 && page <= faxPageCount ? page : null;
 }
 
 function faxControls() {
@@ -38,21 +27,21 @@ function faxControls() {
 
 function updateFaxCover() {
   const { recipient, fax, date, sender, subject, message } = faxForm.elements;
-  const pages = selectedFaxPages();
+  const page = selectedFaxPage();
   const addressee = recipient.value.trim();
   const selected = faxDestinations[Number(faxDestinationSelect.value) - 1];
   const hasHonorific = selected && addressee === faxDestinationName(selected) || /(御中|様|殿|各位)$/.test(addressee);
   const recipientText = hasHonorific ? addressee : addressee + '　御中';
   const details = [
     ['宛先', addressee ? recipientText : ''], ['FAX番号', fax.value], ['送信日', date.value],
-    ['送信元', sender.value], ['件名', subject.value], ['送付枚数', pages ? `${pages.length + 1}枚（送付状を含む）` : '']
+    ['送信元', sender.value], ['件名', subject.value], ['送付枚数', page ? '1枚（送付状と請求書）' : '']
   ];
   const list = document.createElement('dl');
   for (const [label, value] of details) list.append(previewText('dt', label), previewText('dd', value));
   faxPaper.replaceChildren(previewText('h1', 'FAX送付状'), list, previewText('p', message.value));
   document.querySelector('#fax-cover-summary').textContent = details.filter(([, value]) => value)
     .map(([label, value]) => label + '　' + value).concat(message.value).join('\n');
-  return pages;
+  return page;
 }
 
 function requestFax(action, fields = {}) {
@@ -72,7 +61,8 @@ function handleFaxResponse(data) {
     faxConfirmed = false;
     faxPageCount = data.pageCount;
     faxFile.textContent = `${data.file} ／ ${data.pageCount}ページ`;
-    faxForm.elements.pages.value = faxSharedPages || (data.pageCount === 1 ? '1' : `1-${data.pageCount}`);
+    const sharedPage = faxSharedPages.trim();
+    faxForm.elements.pages.value = /^\d+$/.test(sharedPage) ? sharedPage : data.pageCount === 1 ? '1' : '';
     updateFaxCover();
   }
   faxSharedPages = '';
@@ -82,7 +72,7 @@ function handleFaxResponse(data) {
     faxStatus.textContent = data.error;
   } else {
     faxStatus.textContent = data.saved ? 'FAX用PDFを保存しました。複合機やPC-FAXから送信してください。' :
-      data.previewed ? `PDFビューアーで${data.pages}ページの内容を確認してから保存してください。` : '';
+      data.previewed ? 'PDFビューアーで送付状と請求書が1枚に収まっていることを確認してください。' : '';
   }
   faxControls();
   return true;
@@ -152,17 +142,23 @@ document.querySelector('#fax-pick').addEventListener('click', () => requestFax('
 faxForm.addEventListener('submit', event => {
   event.preventDefault();
   if (busyNow) return;
-  const pages = updateFaxCover();
+  const page = updateFaxCover();
+  const crop = Object.fromEntries(['top', 'right', 'bottom', 'left'].map(key => [key, faxForm.elements[key].valueAsNumber]));
   const number = faxForm.elements.fax.value.normalize('NFKC').trim();
-  if ((faxDestinationSelect.required && !faxDestinationSelect.value) || !pages || !/^\+?[0-9() -]+$/.test(number) || number.replace(/\D/g, '').length < 6 ||
+  if ((faxDestinationSelect.required && !faxDestinationSelect.value) || !page || !/^\+?[0-9() -]+$/.test(number) || number.replace(/\D/g, '').length < 6 ||
       !faxForm.elements.recipient.value.trim() || !faxForm.elements.sender.value.trim()) {
     faxStatus.setAttribute('data-error', '');
-    faxStatus.textContent = '宛先、FAX番号、送信元、原稿のページ指定を確認してください。ページは重複せずに指定します。';
+    faxStatus.textContent = '宛先、FAX番号、送信元、原稿のページ指定を確認してください。原稿は1ページを指定します。';
+    return;
+  }
+  if (crop.top + crop.bottom >= 100 || crop.left + crop.right >= 100) {
+    faxStatus.setAttribute('data-error', '');
+    faxStatus.textContent = '上下、左右それぞれの切り取りの合計を100%未満にしてください。';
     return;
   }
   faxConfirmed = false;
   document.body.classList.add('fax-print-mode');
-  requestFax('fax-preview', { pages: pages.join(',') });
+  requestFax('fax-preview', { pages: String(page), ...crop });
 });
 faxSave.addEventListener('click', () => { if (!busyNow && faxConfirmed) requestFax('fax-save'); });
 document.querySelector('#fax-close').addEventListener('click', () => closeBillingPage(faxDialog));
