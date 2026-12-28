@@ -30,7 +30,7 @@ flowchart LR
 | 仕入先の生産コード | `supplier-code-save`、`supplier-production-audit` | [生産コード](../Masters/SupplierManufacturingCodes.cs)、[未登録コードの確認](../Masters/ProductionCodeAudit.cs) | AS400の生産コードとローカルの上書き設定 |
 | 請求書業務の得意先情報・請求条件一覧 | `customer-profiles`、`customer-profile-save`、`billing-references-refresh` | [得意先情報](../Customers/CustomerProfiles.cs) | `customer-profiles.json`、AS400の参照値 |
 | 送付先住所録の取込・編集 | `address-book-preview`、`address-book-add-new`、`address-book-edit`、`address-book-register` | [住所録の操作](../Customers/AddressBookPreview.cs)、[JSONの検証](../Customers/AddressBookImport.cs)、[差分判定](../Customers/AddressBookMerge.cs) | 住所録JSON v2、`invoice-address-book.json` |
-| Excel移行の確認・保存 | `excel-migration-preview`、`excel-migration-save` | [Excel移行プレビュー](../Customers/ExcelMigrationPreview.cs)、[保存処理](../Customers/ExcelMigrationSave.cs) | Excel移行JSON v1、`customer-profiles.json` |
+| Excel移行の確認・保存 | `excel-migration-preview`、`excel-migration-save`、`excel-migration-add-postal` | [Excel移行プレビュー](../Customers/ExcelMigrationPreview.cs)、[保存処理](../Customers/ExcelMigrationSave.cs) | Excel移行JSON v1、`customer-profiles.json`、`invoice-address-book.json` |
 | 五十音順得意先名一覧 | `customer-profiles`、`kana-print` | [一覧の印刷](../www/kana-print.js) | 保存済み得意先情報、AS400の参照値、WebView2の印刷レイアウト |
 | 長3封筒のプレビュー・印刷 | `envelope-closing-days`、`envelope-candidates`、`invoice-orders`、`envelope-print` | [締め日と売上候補](../Customers/InvoiceEnvelopeCandidates.cs)、[封筒プレビュー](../www/envelope.js)、[印刷画面の起動](../Program.cs) | AS400の今回・次回請求高、締め日、確認用の売上明細、請求書送付先、WebView2の印刷設定 |
 | 請求書の先行FAX用PDF | `fax-pick`、`fax-preview`、`fax-save` | [FAX送付状の画面](../www/fax.js)、[PDF結合と保存](../Customers/InvoiceFaxPdf.cs) | 得意先情報の複数FAX送付先（`FaxDestinations`）、選んだスキャンPDF、出力先PDF |
@@ -68,7 +68,7 @@ AS400の登録値とExcel由来の支払条件が異なるときは、詳細で�
 - AS400への照会では半角カナを含む元の2文字コードを使います。住所録の会社と送付先は別々のUUIDで識別し、1社に複数の送付先を持てます。
 - `CE0001` などは送付先を選ぶための表示番号です。QA・QB・QGは共通コードで、`QB0001` のように会社を区別します。注文の宛先を決めるときは、その取引の内容と送付先を照合します。
 - 住所録JSON v2はプレビューで照合してから「新規だけ追加」で保存します。専用コードが得意先情報と一致しても、住所録側で新規なら追加します。既存UUIDと同じ内容はスキップし、変更や表示番号の衝突は「要確認」に回します。元のJSONは選択時だけ読み込みます。
-- Excel移行JSON v1は得意先情報の空欄を補います。請求一覧の送付方法は照合用です。共通コード・複数候補・既存値との差分はプレビューで確認します。Excelの宛先が既存住所録と異なる場合は、現行の宛先を確認してから「送付先住所録」で編集します。
+- Excel移行JSON v1は得意先情報の空欄を補います。請求一覧の送付方法は照合用です。共通コード・複数候補・既存値との差分はプレビューで確認します。Excelの宛先は照合結果を確認して選択すると、新しい郵送先として追加できます。
 
 ## 保存と復元
 

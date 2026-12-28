@@ -148,9 +148,7 @@ internal sealed partial class Viewer
         }
 
         WriteCustomerProfiles(pending.Plan.Profiles);
-        pendingExcelMigration = null;
-        var savedPlan = PlanExcelMigration(pending.Groups, pending.Plan.Profiles, addressBook);
-        SendExcelMigration(pending.Groups, pending.Plan.Profiles, addressBook, savedPlan,
+        RefreshExcelMigration(pending.Groups, pending.Plan.Profiles, addressBook,
             $"得意先情報 {pending.Plan.Changed}件を保存しました。");
     }
 }

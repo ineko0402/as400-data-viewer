@@ -384,3 +384,6 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 .ledger-shipment-conflict button { color: #6b173e; text-decoration: underline; }
 #ledger-rule-rows fieldset { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-block: 5px; }
 #ledger-rule-rows input:not([name=Notes]) { width: 6em; }
+
+.excel-postal-candidate { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px; }
+.excel-postal-candidate > input { margin-top: 10px; }

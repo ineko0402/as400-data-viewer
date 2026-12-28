@@ -64,16 +64,23 @@ internal sealed partial class Viewer
 
         var profiles = ReadCustomerProfiles();
         var saved = ReadSavedAddressBook();
+        RefreshExcelMigration(groups, profiles, saved);
+    }
+
+    private void RefreshExcelMigration(Dictionary<string, Dictionary<string, JsonElement>[]> groups,
+        List<CustomerProfile> profiles, AddressBookImport.Snapshot saved, string? message = null)
+    {
         var plan = PlanExcelMigration(groups, profiles, saved);
         pendingExcelMigration = new PendingExcelMigration(groups, plan,
             JsonSerializer.Serialize(profiles), JsonSerializer.Serialize(saved));
-        SendExcelMigration(groups, profiles, saved, plan);
+        SendExcelMigration(groups, profiles, saved, plan, message);
     }
 
     private void SendExcelMigration(Dictionary<string, Dictionary<string, JsonElement>[]> groups,
         List<CustomerProfile> profiles, AddressBookImport.Snapshot saved, ExcelMigrationPlan plan, string? message = null)
     {
-        var groupsWithMatches = groups.ToDictionary(group => group.Key, group => group.Value.Select(fields =>
+        var postal = PlanExcelPostalDestinations(groups["customers"], profiles, saved);
+        var groupsWithMatches = groups.ToDictionary(group => group.Key, group => group.Value.Select((fields, index) =>
         {
             var code = fields.TryGetValue("as400_code", out var codeField) ? codeField.GetString()?.Trim() ?? "" : "";
             var local = code.Length == 0 ? Array.Empty<string>() : profiles
@@ -86,9 +93,12 @@ internal sealed partial class Viewer
                 : local.Length + addressMatches.Length > 1 ? "複数の照合候補・要確認"
                 : local.Length + addressMatches.Length == 1 ? "コード一致"
                 : customerReferences.ContainsKey(code) ? "AS400のコード一致" : "ローカルの照合候補なし";
-            return new { fields, review = plan.Status.GetValueOrDefault(fields, review), local, addressMatches, as400 = customerReferences.GetValueOrDefault(code) };
+            var destination = group.Key == "customers" ? postal[index] : null;
+            return new { fields, postalIndex = destination?.Index, postalStatus = destination?.Status,
+                postalCanAdd = destination?.Destination is not null, review = plan.Status.GetValueOrDefault(fields, review), local, addressMatches, as400 = customerReferences.GetValueOrDefault(code) };
         }));
         Send(new { excelMigrationPreview = groupsWithMatches, excelMigrationCanSave = plan.Changed > 0,
+            excelMigrationPostalCount = postal.Count(item => item.Destination is not null),
             excelMigrationChanged = plan.Changed, excelMigrationMessage = message });
     }
 }

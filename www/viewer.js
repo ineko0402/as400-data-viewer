@@ -160,6 +160,7 @@ function setBusy(busy) {
   for (const input of ledgerEditorParts.querySelectorAll('input, button')) input.disabled = busy;
   refreshLedgerEditControls();
   if (ledgerEditor.open) updateLedgerEditorTotal();
+  refreshExcelPostalButton();
   masterColumnsSave.disabled = busy || !masterColumnsLoaded;
   supplierPrintSave.disabled = busy || !supplierPrintDirty;
   masterPrintPreview.disabled = busy || !ordinaryRows?.printRows?.length;
@@ -2006,8 +2007,17 @@ host.addEventListener('message', ({ data }) => {
   }
   if (billingPages.some(entry => entry.page === addressBookPreviewDialog) && (data.addressBookPreview || data.excelMigrationPreview || data.addressBookPreviewCancelled || data.error)) {
     if (data.addressBookPreview?.destinationSaved && billingPages.some(entry => entry.page === addressBookEditor)) closeBillingPage(addressBookEditor);
+    if (excelPostalPending && data.error) {
+      excelPostalPending = false;
+      addressBookPreviewStatus.textContent = data.error;
+      setBusy(false);
+      return;
+    }
+    excelPostalPending = false;
+    excelPostalSelected.clear();
     addressBookPreview = data.addressBookPreview ?? null;
     excelMigrationPreview = data.excelMigrationPreview ?? null;
+    excelPostalAdd.hidden = !data.excelMigrationPostalCount;
     excelMigrationSave.hidden = !data.excelMigrationCanSave;
     renderAddressBookPreview();
     const totals = excelMigrationPreview ? Object.entries(excelMigrationGroups).map(([key, label]) =>
@@ -2019,6 +2029,7 @@ host.addEventListener('message', ({ data }) => {
       : '';
     addressBookPreviewStatus.textContent = data.error ?? (data.addressBookPreviewCancelled ? '移行JSONを選択してください。' :
       [data.excelMigrationMessage || addressBookPreview?.message, totals, changes,
+        data.excelMigrationPostalCount ? `郵送先の追加候補 ${data.excelMigrationPostalCount}件。追加する宛先を選択してください。` : '',
         data.excelMigrationCanSave ? `保存対象 ${data.excelMigrationChanged}件。既存の入力値は保持します。` : ''].filter(Boolean).join('\n'));
     setBusy(false);
     if (addressBookPreview || excelMigrationPreview) addressBookPreviewQuery.focus();
@@ -2236,6 +2247,15 @@ const addressBookPreviewQuery = document.querySelector('#address-book-preview-qu
 const addressBookPreviewResults = document.querySelector('#address-book-preview-results');
 const addressBookAdd = document.querySelector('#address-book-preview-add');
 const excelMigrationSave = document.querySelector('#excel-migration-save');
+const excelPostalAdd = document.querySelector('#excel-migration-postal');
+const excelPostalSelected = new Set();
+let excelPostalPending = false;
+
+function refreshExcelPostalButton() {
+  excelPostalAdd.disabled = busyNow || excelPostalSelected.size === 0;
+  excelPostalAdd.textContent = excelPostalSelected.size
+    ? `郵送先として追加（${excelPostalSelected.size}件）` : '郵送先として追加';
+}
 const addressBookSaved = document.querySelector('#address-book-preview-saved');
 const addressBookStates = { New: '新規', Unchanged: '変更なし', Review: '要確認' };
 let customerBackupPending = false;
@@ -2370,13 +2390,13 @@ function renderExcelMigrationPreview() {
   const fragment = document.createDocumentFragment();
   for (const [key, label] of Object.entries(excelMigrationGroups)) {
     const group = excelMigrationPreview[key].filter(({ fields }) => !term ||
-      [fields.as400_code, fields.name, fields.formal_name, fields.address1, fields.addressee]
+      [fields.as400_code, fields.name, fields.formal_name, fields.address1, fields.address2, fields.company_name, fields.addressee]
         .some(value => value && normalizeCustomerTerm(value).includes(term)));
     fragment.append(previewText('h3', `${label} ／ ${group.length}件`));
-    for (const { fields, review, local, addressMatches, as400 } of group) {
+    for (const { fields, review, local, addressMatches, as400, postalIndex, postalStatus, postalCanAdd } of group) {
       const details = document.createElement('details');
       details.append(previewText('summary', [fields.as400_code, fields.name || fields.formal_name,
-        `${fields.source_row}行目`, review].filter(Boolean).join(' ／ ')));
+        `${fields.source_row}行目`, review, postalCanAdd ? postalStatus : ''].filter(Boolean).join(' ／ ')));
       const article = document.createElement('article');
       if (as400) article.append(previewText('p', [`AS400　${as400.FullName || as400.Name}`,
         as400.ClosingDay && `締め日 ${as400.ClosingDay}`,
@@ -2386,8 +2406,25 @@ function renderExcelMigrationPreview() {
       for (const [field, fieldLabel] of Object.entries(excelMigrationLabels)) {
         if (fields[field]) article.append(previewText('p', fieldLabel + '　' + fields[field]));
       }
+      if (postalStatus) article.append(previewText('p', '郵送先　' + postalStatus));
       details.append(article);
-      fragment.append(details);
+      if (postalCanAdd) {
+        const entry = document.createElement('div');
+        entry.className = 'excel-postal-candidate';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = excelPostalSelected.has(postalIndex);
+        checkbox.setAttribute('aria-label', [fields.name, fields.address1, '郵送先として追加'].filter(Boolean).join(' ／ '));
+        checkbox.addEventListener('change', () => {
+          if (checkbox.checked) excelPostalSelected.add(postalIndex);
+          else excelPostalSelected.delete(postalIndex);
+          refreshExcelPostalButton();
+        });
+        entry.append(checkbox, details);
+        fragment.append(entry);
+      } else {
+        fragment.append(details);
+      }
     }
   }
   addressBookPreviewResults.append(fragment);
@@ -2408,6 +2445,13 @@ document.querySelector('#address-book-preview-file').addEventListener('click', (
   requestAddressBook('address-book-preview', '移行JSONを選択してください。'));
 document.querySelector('#excel-migration-preview-file').addEventListener('click', () =>
   requestAddressBook('excel-migration-preview', 'Excel移行JSONを選択してください。'));
+excelPostalAdd.addEventListener('click', () => {
+  if (busyNow || !excelPostalSelected.size) return;
+  excelPostalPending = true;
+  addressBookPreviewStatus.textContent = '郵送先を登録中…';
+  setBusy(true);
+  host.postMessage({ action: 'excel-migration-add-postal', indexes: [...excelPostalSelected] });
+});
 excelMigrationSave.addEventListener('click', () => requestAddressBook('excel-migration-save', '得意先情報を保存中…'));
 document.querySelector('#customer-backup').addEventListener('click', () => {
   customerBackupPending = true;
@@ -2425,6 +2469,8 @@ addressBookPreviewDialog.addEventListener('close', () => {
   addressBookPreview = null;
   excelMigrationPreview = null;
   excelMigrationSave.hidden = true;
+  excelPostalAdd.hidden = true;
+  excelPostalSelected.clear();
   addressBookPreviewQuery.value = '';
   renderAddressBookPreview();
 });
