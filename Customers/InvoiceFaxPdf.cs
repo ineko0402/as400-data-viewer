@@ -58,7 +58,7 @@ internal sealed partial class Viewer
     }
 
     internal static async Task<byte[]> ComposeFaxPageAsync(Stream coverStream, byte[] invoiceBytes, int pageNumber,
-        int trimTop, int trimRight, int trimBottom, int trimLeft)
+        int trimTop, int trimRight, int trimBottom, int trimLeft, double coverHeightMm = 105)
     {
         if (new[] { trimTop, trimRight, trimBottom, trimLeft }.Any(value => value is < 0 or > 99) ||
             trimLeft + trimRight >= 100 || trimTop + trimBottom >= 100)
@@ -73,7 +73,7 @@ internal sealed partial class Viewer
         using var cover = XPdfForm.FromStream(coverBuffer);
         using var invoice = XPdfForm.FromStream(invoiceStream);
         if (cover.PageCount != 1)
-            throw new InvalidOperationException("送付状が用紙の上半分に収まりません。本文を短くしてください。");
+            throw new InvalidOperationException("送付状が指定の範囲に収まりません。「上下半分」を選ぶか、文面を短くしてください。");
         if (pageNumber < 1 || pageNumber > invoice.PageCount)
             throw new ArgumentException("有効な原稿ページを1ページ指定してください。");
         invoice.PageNumber = pageNumber;
@@ -81,13 +81,13 @@ internal sealed partial class Viewer
         output.Info.Title = "FAX送付状・請求書";
         var page = output.AddPage();
         page.Size = PdfSharp.PageSize.A4;
-        var halfHeight = page.Height.Point / 2;
+        var coverHeight = XUnit.FromMillimeter(coverHeightMm).Point;
         var margin = XUnit.FromMillimeter(8).Point;
         using (var graphics = XGraphics.FromPdfPage(page))
         {
-            DrawFaxSection(graphics, cover, new XRect(0, 0, page.Width.Point, halfHeight), 0, 0, 0, 0);
-            DrawFaxSection(graphics, invoice, new XRect(margin, halfHeight + margin, page.Width.Point - margin * 2,
-                halfHeight - margin * 2), trimTop, trimRight, trimBottom, trimLeft);
+            DrawFaxSection(graphics, cover, new XRect(0, 0, page.Width.Point, coverHeight), 0, 0, 0, 0);
+            DrawFaxSection(graphics, invoice, new XRect(margin, coverHeight + margin / 2, page.Width.Point - margin * 2,
+                page.Height.Point - coverHeight - margin * 1.5), trimTop, trimRight, trimBottom, trimLeft);
         }
         using var result = new MemoryStream();
         output.Save(result, closeStream: false);
@@ -122,11 +122,12 @@ internal sealed partial class Viewer
         int Trim(string key) => request.TryGetProperty(key, out var value) ? value.GetInt32() : 0;
         var settings = web.CoreWebView2.Environment.CreatePrintSettings();
         settings.PageWidth = 210 / 25.4;
-        settings.PageHeight = 148.5 / 25.4;
+        var coverHeightMm = request.TryGetProperty("layout", out var layout) && layout.GetString() == "half" ? 148.5 : 105;
+        settings.PageHeight = coverHeightMm / 25.4;
         settings.MarginTop = settings.MarginBottom = settings.MarginLeft = settings.MarginRight = 0;
         settings.ShouldPrintHeaderAndFooter = false;
         using var cover = await web.CoreWebView2.PrintToPdfStreamAsync(settings);
-        var preview = await ComposeFaxPageAsync(cover, faxSource, pages[0], Trim("top"), Trim("right"), Trim("bottom"), Trim("left"));
+        var preview = await ComposeFaxPageAsync(cover, faxSource, pages[0], Trim("top"), Trim("right"), Trim("bottom"), Trim("left"), coverHeightMm);
         faxPreviewDirectory ??= Directory.CreateTempSubdirectory("as400-invoice-fax-").FullName;
         var path = Path.Combine(faxPreviewDirectory, Guid.NewGuid().ToString("N") + ".pdf");
         File.WriteAllBytes(path, preview);

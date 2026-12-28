@@ -160,7 +160,7 @@ invoiceDispatchForm.addEventListener('submit', event => {
   const fields = Object.fromEntries(new FormData(invoiceDispatchForm));
   const pages = fields.pages.normalize('NFKC').replaceAll('、', ',');
   if (fields.mode === 'fax') {
-    openFaxFromInvoiceDispatch(chosenInvoiceDispatchTarget().fax, pages, [fields.company, fields.sender].filter(Boolean).join('　'));
+    openFaxFromInvoiceDispatch(chosenInvoiceDispatchTarget().fax, pages, [fields.company, fields.sender].filter(Boolean).join('　'), fields.month);
     return;
   }
   invalidateInvoiceDispatch();

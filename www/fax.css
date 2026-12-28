@@ -1,7 +1,7 @@
 #fax-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
 #fax-form label { min-width: 0; }
 #fax-form input, #fax-form textarea { min-width: 0; width: 100%; }
-#fax-form :is(.fax-source, .fax-crop, .ledger-editor-actions, label:has(textarea)) { grid-column: 1 / -1; }
+#fax-form :is(.fax-source, .fax-sender-settings, .fax-crop, .ledger-editor-actions, label:has(textarea)) { grid-column: 1 / -1; }
 #fax-file, #fax-status { overflow-wrap: anywhere; }
 #fax-status[data-error] { color: #9a2331; }
 .fax-cover-preview { margin-top: 10px; padding: 10px; background: #f1f5f8; }
@@ -15,6 +15,8 @@
 .fax-cover-subject { border-block: 1px solid currentColor; padding-block: 0.4em; margin-bottom: 0.7em; }
 .fax-cover-closing { margin-top: 0.7em; }
 .fax-cover-preview { background: white; border: 1px solid var(--line); }
+.fax-sender-settings button { margin: 4px 8px 0 0; }
+#fax-sender-status { color: var(--muted); }
 #fax-form textarea[name=sender] { min-height: 4.5em; }
 
 #fax-paper { display: none; }
@@ -22,8 +24,10 @@
 .fax-crop-fields { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 #fax-form .fax-crop-fields input { width: 5rem; }
 @media print {
-  @page fax-cover { size: 210mm 148.5mm; margin: 0; }
+  @page fax-cover { size: 210mm 105mm; margin: 0; }
+  @page fax-cover-half { size: 210mm 148.5mm; margin: 0; }
   body.fax-print-mode { page: fax-cover; display: block; margin: 0; padding: 0; background: white; color: black; }
+  body.fax-print-mode.fax-print-half { page: fax-cover-half; }
   body.fax-print-mode > :not(#fax-paper) { display: none !important; }
   body.fax-print-mode #fax-paper { display: block; padding: 8mm 15mm; font: 11pt/1.35 "Yu Gothic UI", sans-serif; }
 }

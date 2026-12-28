@@ -9,6 +9,32 @@ let faxPageCount = 0;
 let faxConfirmed = false;
 let faxPending = false;
 let faxSharedPages = '';
+const faxSenderKey = 'invoice-fax-sender';
+const faxSenderStatus = document.querySelector('#fax-sender-status');
+let faxStandardMessage = '';
+
+function savedFaxSender() {
+  try { return localStorage.getItem(faxSenderKey) || ''; }
+  catch { return ''; }
+}
+
+function applyFaxStandardMessage() {
+  const month = faxForm.elements.invoiceMonth.value.split('-')[1];
+  const previous = faxStandardMessage;
+  faxStandardMessage = `いつもお世話になっております。\n${month ? Number(month) + '月分の' : ''}請求書をFAXにて送付いたします。\n原本は追って郵送いたします。お手数ですが、内容をご確認いただけますと幸いです。`;
+  if (!faxForm.elements.message.value || faxForm.elements.message.value === previous)
+    faxForm.elements.message.value = faxStandardMessage;
+}
+
+document.querySelector('#fax-save-sender').addEventListener('click', () => {
+  if (busyNow) return;
+  try {
+    localStorage.setItem(faxSenderKey, faxForm.elements.sender.value.trim());
+    faxSenderStatus.textContent = '発信元の設定を保存しました。';
+  } catch {
+    faxSenderStatus.textContent = '発信元を保存できませんでした。';
+  }
+});
 let faxDestinations = [];
 const faxDestinationChoice = document.querySelector('#fax-destination-choice');
 const faxDestinationSelect = faxForm.elements.destination;
@@ -72,7 +98,7 @@ function requestFax(action, fields = {}) {
 function handleFaxResponse(data) {
   if (!faxPending || (!data.fax && !data.error)) return false;
   faxPending = false;
-  document.body.classList.remove('fax-print-mode');
+  document.body.classList.remove('fax-print-mode', 'fax-print-half');
   setBusy(false);
   if (data.file) {
     faxConfirmed = false;
@@ -113,6 +139,9 @@ faxDestinationSelect.addEventListener('change', fillFaxDestination);
 function openFaxPreparation(queuedDestination = null) {
   if (busyNow) return;
   faxForm.reset();
+  faxForm.elements.sender.value = savedFaxSender();
+  faxSenderStatus.textContent = '';
+  applyFaxStandardMessage();
   faxPageCount = 0;
   faxConfirmed = false;
   faxStatus.textContent = '';
@@ -141,15 +170,18 @@ function openFaxPreparation(queuedDestination = null) {
   updateFaxCover();
   faxControls();
 }
-function openFaxFromInvoiceDispatch(destination, pages, sender) {
+function openFaxFromInvoiceDispatch(destination, pages, sender, invoiceMonth) {
   openFaxPreparation(destination);
-  faxForm.elements.sender.value = sender;
+  if (!faxForm.elements.sender.value) faxForm.elements.sender.value = sender;
+  faxForm.elements.invoiceMonth.value = invoiceMonth;
+  applyFaxStandardMessage();
   faxSharedPages = pages;
   requestFax('fax-use-scan');
 }
 
 document.querySelector('#customer-fax-open').addEventListener('click', () => openFaxPreparation());
-faxForm.addEventListener('input', () => {
+faxForm.addEventListener('input', event => {
+  if (event.target === faxForm.elements.invoiceMonth) applyFaxStandardMessage();
   faxConfirmed = false;
   updateFaxCover();
   faxControls();
@@ -175,7 +207,9 @@ faxForm.addEventListener('submit', event => {
   }
   faxConfirmed = false;
   document.body.classList.add('fax-print-mode');
-  requestFax('fax-preview', { pages: String(page), ...crop });
+  const layout = faxForm.elements.layout.value;
+  document.body.classList.toggle('fax-print-half', layout === 'half');
+  requestFax('fax-preview', { pages: String(page), layout, ...crop });
 });
 faxSave.addEventListener('click', () => { if (!busyNow && faxConfirmed) requestFax('fax-save'); });
 document.querySelector('#fax-close').addEventListener('click', () => closeBillingPage(faxDialog));
@@ -184,6 +218,6 @@ faxDialog.addEventListener('close', () => {
   faxConfirmed = false;
   faxPageCount = 0;
   faxPaper.replaceChildren();
-  document.body.classList.remove('fax-print-mode');
+  document.body.classList.remove('fax-print-mode', 'fax-print-half');
   host.postMessage({ action: 'fax-clear' });
 });

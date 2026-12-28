@@ -845,9 +845,15 @@
     <label>送付先の宛名 <input name="recipient" maxlength="140" required></label>
     <label>FAX番号 <input name="fax" type="tel" maxlength="40" required></label>
     <label>送信日 <input name="date" type="date" required></label>
-    <label>送信元 <textarea name="sender" rows="3" maxlength="300" placeholder="会社名、住所、TEL・FAX、部署・担当者を改行して入力" required></textarea></label>
+    <div class="fax-sender-settings">
+      <label>発信元 <textarea name="sender" rows="4" maxlength="300" placeholder="会社名、住所、TEL・FAX、部署・担当者を改行して入力" required></textarea></label>
+      <button type="button" id="fax-save-sender">発信元を保存</button>
+      <span id="fax-sender-status" role="status"></span>
+    </div>
     <label>件名 <input name="subject" maxlength="140" value="請求書の先行送付について" required></label>
-    <label>本文 <textarea name="message" maxlength="800">請求書をお送りします。原本は別途郵送いたします。</textarea></label>
+    <label>請求年月 <input name="invoiceMonth" type="month"></label>
+    <label>配置 <select name="layout"><option value="invoice">請求書を大きく</option><option value="half">上下半分</option></select></label>
+    <label>本文 <textarea name="message" maxlength="800"></textarea></label>
     <div class="fax-source">
       <button type="button" id="fax-pick">請求書PDFを選択</button>
       <span id="fax-file">原稿未選択</span>
@@ -855,7 +861,7 @@
     <label>載せる原稿ページ <input name="pages" inputmode="numeric" placeholder="例 2" required></label>
     <details class="fax-crop">
       <summary>請求書の切り取り範囲</summary>
-      <p>原稿の端から除く割合です。すべて0ならページ全体を下半分に縮小します。</p>
+      <p>原稿の端から除く割合です。すべて0ならページ全体を請求書の範囲に縮小します。</p>
       <div class="fax-crop-fields">
         <label>上（%） <input name="top" type="number" min="0" max="99" step="1" value="0" required></label>
         <label>下（%） <input name="bottom" type="number" min="0" max="99" step="1" value="0" required></label>
