@@ -748,7 +748,9 @@
       <summary>送信者・署名の設定</summary>
       <label>自社名 <input name="company"></label>
       <label>送信者名 <input name="sender"></label>
-      <label>Outlookの署名名 <input name="signature" placeholder="拡張子なし・任意"></label>
+      <label>Outlookの署名 <select name="signature" aria-label="Outlookの署名"><option value="">署名なし</option></select></label>
+      <button type="button" id="invoice-dispatch-signatures">署名を取得</button>
+      <p id="invoice-signature-status" role="status"></p>
       <button type="button" id="invoice-dispatch-settings-save">設定を保存</button>
     </details>
     <div class="invoice-dispatch-actions">

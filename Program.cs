@@ -316,6 +316,9 @@ internal sealed partial class Viewer : Form
                 case "envelope-candidates":
                     await ShowEnvelopeCandidatesAsync(request);
                     break;
+                case "invoice-dispatch-signatures":
+                    ShowInvoiceSignatures();
+                    break;
                 case "invoice-dispatch-pick":
                     PickInvoiceScan();
                     break;

@@ -9,6 +9,18 @@ let invoiceDispatchTargets = [];
 let invoiceDispatchSource;
 let invoiceDispatchPreviewId;
 let invoiceDispatchPending = '';
+let invoiceSignatures = null;
+const invoiceSignatureSettings = document.querySelector('#invoice-dispatch-settings');
+const invoiceSignatureStatus = document.querySelector('#invoice-signature-status');
+
+function renderInvoiceSignatures(selected) {
+  const signatures = invoiceSignatures ?? [];
+  const options = [new Option('署名なし', ''), ...signatures.map(name => new Option(name, name))];
+  const match = signatures.find(name => name.toLowerCase() === selected.toLowerCase());
+  if (selected && !match) options.push(new Option(selected + (invoiceSignatures ? '（このPCでは未検出）' : ''), selected));
+  invoiceDispatchFields.signature.replaceChildren(...options);
+  invoiceDispatchFields.signature.value = match ?? selected;
+}
 
 function chosenInvoiceDispatchTarget() {
   const index = invoiceDispatchFields.target.value;
@@ -81,7 +93,8 @@ function openInvoiceDispatch(customer, site, mode = 'billone', fixedTarget = nul
     try { return JSON.parse(localStorage.getItem(invoiceDispatchSettingsKey) || '{}') ?? {}; }
     catch { return {}; }
   })();
-  for (const key of ['company', 'sender', 'signature']) fields[key].value = remembered[key] ?? '';
+  for (const key of ['company', 'sender']) fields[key].value = remembered[key] ?? '';
+  renderInvoiceSignatures(remembered.signature ?? '');
   fields.month.value = dateText(new Date()).slice(0, 7);
   fields.mode.value = mode;
   fields.target.replaceChildren(new Option('得意先・拠点を選択', ''),
@@ -111,6 +124,11 @@ function requestInvoiceDispatch(action, fields = {}) {
 }
 
 document.querySelector('#invoice-dispatch-open').onclick = () => openInvoiceDispatch();
+document.querySelector('#invoice-dispatch-signatures').onclick = () => requestInvoiceDispatch('invoice-dispatch-signatures');
+invoiceSignatureSettings.addEventListener('toggle', () => {
+  if (invoiceSignatureSettings.open && invoiceSignatures === null)
+    requestInvoiceDispatch('invoice-dispatch-signatures');
+});
 document.querySelector('#invoice-dispatch-pick').onclick = () => requestInvoiceDispatch('invoice-dispatch-pick');
 document.querySelector('#invoice-dispatch-close').onclick = () => closeBillingPage(invoiceDispatchPage);
 
@@ -156,9 +174,23 @@ invoiceDispatchFinish.onclick = () => {
 
 function handleInvoiceDispatchResponse(data) {
   if (!invoiceDispatchPending || (!data.invoiceDispatch && !data.error)) return false;
+  const action = invoiceDispatchPending;
   invoiceDispatchPending = '';
   for (const field of invoiceDispatchForm.elements) field.disabled = false;
   setBusy(false);
+  if (action === 'invoice-dispatch-signatures') {
+    if (data.signatures) {
+      const selected = invoiceDispatchFields.signature.value;
+      invoiceSignatures = data.signatures;
+      renderInvoiceSignatures(selected);
+    }
+    invoiceSignatureStatus.textContent = data.error ?? (invoiceSignatures.length
+      ? `${invoiceSignatures.length}件の署名が見つかりました。`
+      : 'このPCにクラシックOutlookのテキスト署名が見つかりません。Outlookの下書きで署名を挿入できます。');
+    invoiceDispatchStatus.textContent = '';
+    refreshInvoiceDispatchControls();
+    return true;
+  }
   if (data.file) {
     const pages = data.pageCount === 1 ? '1' : `1-${data.pageCount}`;
     invoiceDispatchSource = { pages };

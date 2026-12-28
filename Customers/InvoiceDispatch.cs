@@ -113,13 +113,26 @@ internal sealed partial class Viewer
         return string.Join("; ", addresses);
     }
 
+    private static string InvoiceSignatureFolder() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Signatures");
+
+    private void ShowInvoiceSignatures()
+    {
+        var folder = InvoiceSignatureFolder();
+        var names = Directory.Exists(folder)
+            ? Directory.EnumerateFiles(folder, "*.txt", SearchOption.TopDirectoryOnly)
+                .Select(path => Path.GetFileNameWithoutExtension(path))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToArray()
+            : [];
+        Send(new { invoiceDispatch = true, signatures = names });
+    }
+
     private static string ReadInvoiceSignature(string name)
     {
         if (name.Length == 0) return "";
         if (name is "." or ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             throw new ArgumentException("Outlookの署名名を入力してください。");
-        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "Microsoft", "Signatures", name + ".txt");
+        var path = Path.Combine(InvoiceSignatureFolder(), name + ".txt");
         if (!File.Exists(path)) throw new InvalidOperationException("指定したOutlookの署名が見つかりません。署名名を確認してください。");
         using var reader = new StreamReader(path, Encoding.Unicode, detectEncodingFromByteOrderMarks: true);
         var signature = reader.ReadToEnd().Trim().TrimStart('\uFEFF');
