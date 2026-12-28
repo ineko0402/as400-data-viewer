@@ -101,8 +101,7 @@ function refreshLedgerVoucherControls() {
     const field = container.querySelector('input') ?? container;
     field.disabled = busyNow || !visible;
   }
-  ledgerVoucherPreview.hidden = !method;
-  ledgerVoucherPreview.disabled = busyNow || !hasSelection;
+  ledgerVoucherPreview.disabled = busyNow || !hasSelection || !method;
   ledgerSettlementSave.disabled = busyNow || !hasSelection ||
     Boolean(method && confirmedVoucher !== JSON.stringify(ledgerVoucherRequest()));
 }

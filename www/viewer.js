@@ -190,6 +190,37 @@ function makeRow(tag, values) {
   return row;
 }
 
+function setDetailHeaders(row) {
+  const stable = ['orderLookup', 'orders', 'purchaseOrders', 'receivables', 'payables', 'ledger'].includes(currentView)
+    && (currentView !== 'ledger' || ['list', 'settle'].includes(currentTab));
+  const table = head.closest('table');
+  table.classList.toggle('stable-detail-columns', stable);
+  if (stable) {
+    let width = 0;
+    for (const cell of row.cells) {
+      const label = cell.textContent.trim();
+      const size = cell.matches('.payment-select, .ledger-edit-select') ? 4 :
+        /仕様番号|注文書番号|品名|型名|客先名|仕入先名|備考|摘要|ひも付けたQN/.test(label) ? 12 :
+        /金額|単価|帳簿|外貨|消込額|未入金/.test(label) ? 10 :
+        /コード|状態|区分|単位/.test(label) ? 6 : 8;
+      width += size;
+      cell.style.setProperty('--detail-column', size + 'rem');
+    }
+    table.style.setProperty('--detail-table-width', width + 'rem');
+  }
+  head.replaceChildren(row);
+}
+
+function enableRowClick(row, control) {
+  row.classList.add('clickable-detail-row');
+  row.addEventListener('click', event => {
+    if (busyNow || control.disabled || event.target.closest('button, input, a, label, select, textarea, summary') ||
+        window.getSelection()?.type === 'Range') return;
+    control.focus({ preventScroll: true });
+    control.click();
+  });
+}
+
 function showTableMessage(message, error = false) {
   const row = makeRow('td', [message]);
   row.className = error ? 'table-message is-error' : 'table-message';
@@ -229,6 +260,7 @@ function resetResults() {
   selectedSales = [];
   invoiceForm.hidden = true;
   invoicePreview.textContent = '';
+  head.closest('table').classList.remove('stable-detail-columns');
   head.replaceChildren();
   body.replaceChildren();
   balances.hidden = true;
@@ -676,7 +708,7 @@ function selectLookupTab(tab, searchAgain = true) {
   }
   resetResults();
   const headers = detailSearchHeaders.get(purchases ? 'orderLookup:purchase-lookup' : 'orderLookup:order-lookup');
-  if (headers) head.replaceChildren(makeRow('th', headers));
+  if (headers) setDetailHeaders(makeRow('th', headers));
   showTableMessage(orderPrompt());
   setBusy(false);
   if (searchAgain && (purchases ? purchaseNumber : qn).value.trim()) lookupForm.requestSubmit();
@@ -691,7 +723,7 @@ for (const button of lookupTabs.querySelectorAll('[role=tab]')) {
 function search(message) {
   resetResults();
   const previousHeaders = detailSearchHeaders.get(currentView + ':' + message.action);
-  if (previousHeaders) head.replaceChildren(makeRow('th', previousHeaders));
+  if (previousHeaders) setDetailHeaders(makeRow('th', previousHeaders));
   if (['search', 'order-lookup', 'purchase-lookup', 'receivables', 'invoice-sales-search', 'payables', 'receivable-archive-search'].includes(message.action)) displayedQuery = message;
   if (stableDetailSearchActions.has(message.action)) {
     renderFilterChips();
@@ -1358,7 +1390,7 @@ function renderLedgerDetails() {
     selection.className = settling ? 'payment-select' : 'ledger-edit-select';
     headers.prepend(selection);
   }
-  head.replaceChildren(headers);
+  setDetailHeaders(headers);
   const query = ledgerCustomer.value.trim().normalize('NFKC').toLocaleLowerCase('ja-JP');
   const indices = ledgerData.rows.map((_, index) => index).filter(index => {
     if (ledgerData.preview) return true;
@@ -1408,6 +1440,7 @@ function renderLedgerDetails() {
       });
       cell.append(checkbox);
       row.prepend(cell);
+      enableRowClick(row, checkbox);
     }
     if (ledgerEditing) {
       const cell = row.insertCell(0);
@@ -2147,7 +2180,7 @@ host.addEventListener('message', ({ data }) => {
     ].map(([label, format]) => [data.headers.indexOf(label), format]).filter(([index]) => index >= 0) : [];
     for (const [index] of payableFormats) headers.cells[index].classList.add('amount');
     if (data.report) for (const cell of [...headers.cells].slice(1)) cell.classList.add('amount');
-    head.replaceChildren(headers);
+    setDetailHeaders(headers);
     const fragment = document.createDocumentFragment();
     for (const [index, values] of (data.ledger || data.master ? [] : data.rows).entries()) {
       const row = makeRow('td', values);
@@ -2590,6 +2623,7 @@ function renderCustomerProfiles() {
       button.setAttribute('aria-current', 'true');
     button.addEventListener('click', () => { if (!busyNow) editCustomerProfile(profile); });
     row.cells[1].replaceChildren(button);
+    enableRowClick(row, button);
     return [row];
   });
   customerProfileCount.textContent = `${rows.length}件`;

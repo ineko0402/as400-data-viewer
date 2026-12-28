@@ -367,14 +367,19 @@
   <p id="master-print-pages" aria-live="polite"></p>
   <p class="master-settings-status" role="status"></p>
 </dialog>
+</div>
+<div class="results" role="region" aria-label="明細表" tabindex="0"><table id="detail-table"><thead></thead><tbody><tr class="table-message"><td>QNか注文書番号を入力してください。</td></tr></tbody></table></div>
 <section id="balances" hidden aria-label="得意先マスターの残高・請求情報">
   <h2>得意先マスターの残高・請求情報</h2>
   <dl></dl>
 </section>
-</div>
-<div class="results" role="region" aria-label="明細表" tabindex="0"><table id="detail-table"><thead></thead><tbody><tr class="table-message"><td>QNか注文書番号を入力してください。</td></tr></tbody></table></div>
 <aside id="ledger-voucher-panel" hidden aria-label="入金内容">
-  <h2>入金内容</h2>
+  <div class="ledger-voucher-actions">
+    <h2>入金内容</h2>
+    <button type="button" id="ledger-voucher-preview">伝票を計算</button>
+    <button id="ledger-settlement-save" type="submit" form="settlement" disabled>この内容で消込を保存</button>
+  </div>
+  <div class="ledger-voucher-scroll" role="region" aria-label="入金入力・伝票明細" tabindex="0">
   <button type="button" id="ledger-selection-jump" class="ledger-narrow-action">明細選択へ</button>
   <label>入金方法 <select name="mode" form="settlement" aria-label="入金方法">
     <option value="">消込のみ</option><option value="usd">USDで入金</option>
@@ -394,10 +399,9 @@
     <label data-modes="converted jpy">外為手数料（円） <input name="jpyFee" form="settlement" type="number" min="0" step="1"></label>
     <label data-modes="jpy">外為受払手数料（円） <input name="handlingFee" form="settlement" type="number" min="0" step="1"></label>
   </div>
-  <button type="button" id="ledger-voucher-preview">伝票を計算</button>
-  <div id="ledger-voucher-result"></div>
   <p id="ledger-voucher-status" role="status"></p>
-  <button id="ledger-settlement-save" type="submit" form="settlement" disabled>この内容で消込を保存</button>
+  <div id="ledger-voucher-result"></div>
+  </div>
 </aside>
 <div id="detail-print-pages" hidden></div>
 </section>
