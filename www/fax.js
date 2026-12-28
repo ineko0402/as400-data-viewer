@@ -9,6 +9,34 @@ let faxPageCount = 0;
 let faxConfirmed = false;
 let faxPending = false;
 let faxSharedPages = '';
+const faxCropKey = 'invoice-fax-crop';
+const faxCropEdges = ['top', 'right', 'bottom', 'left'];
+const faxCropStatus = document.querySelector('#fax-crop-status');
+
+function readFaxCrop() {
+  return Object.fromEntries(faxCropEdges.map(key => [key, faxForm.elements[key].valueAsNumber]));
+}
+
+function validFaxCrop(crop) {
+  return crop && faxCropEdges.every(key => Number.isInteger(crop[key]) && crop[key] >= 0 && crop[key] <= 99) &&
+    crop.top + crop.bottom < 100 && crop.left + crop.right < 100;
+}
+
+document.querySelector('#fax-save-crop').addEventListener('click', () => {
+  if (busyNow) return;
+  const crop = readFaxCrop();
+  if (!validFaxCrop(crop)) {
+    faxCropStatus.textContent = '各辺は0〜99の整数で、上下・左右の合計はそれぞれ100%未満にしてください。';
+    return;
+  }
+  try {
+    localStorage.setItem(faxCropKey, JSON.stringify(crop));
+    faxCropStatus.textContent = '切り取り範囲を保存しました。';
+  } catch {
+    faxCropStatus.textContent = '切り取り範囲を保存できませんでした。';
+  }
+});
+
 const faxSenderKey = 'invoice-fax-sender';
 const faxSenderStatus = document.querySelector('#fax-sender-status');
 let faxStandardMessage = '';
@@ -139,6 +167,11 @@ faxDestinationSelect.addEventListener('change', fillFaxDestination);
 function openFaxPreparation(queuedDestination = null) {
   if (busyNow) return;
   faxForm.reset();
+  faxCropStatus.textContent = '';
+  try {
+    const crop = JSON.parse(localStorage.getItem(faxCropKey));
+    if (validFaxCrop(crop)) for (const key of faxCropEdges) faxForm.elements[key].value = crop[key];
+  } catch { /* Keep the default values when the saved settings cannot be read. */ }
   faxForm.elements.sender.value = savedFaxSender();
   faxSenderStatus.textContent = '';
   applyFaxStandardMessage();
@@ -181,6 +214,7 @@ function openFaxFromInvoiceDispatch(destination, pages, sender, invoiceMonth) {
 
 document.querySelector('#customer-fax-open').addEventListener('click', () => openFaxPreparation());
 faxForm.addEventListener('input', event => {
+  if (faxCropEdges.includes(event.target.name)) faxCropStatus.textContent = '';
   if (event.target === faxForm.elements.invoiceMonth) applyFaxStandardMessage();
   faxConfirmed = false;
   updateFaxCover();
@@ -192,7 +226,7 @@ faxForm.addEventListener('submit', event => {
   event.preventDefault();
   if (busyNow) return;
   const page = updateFaxCover();
-  const crop = Object.fromEntries(['top', 'right', 'bottom', 'left'].map(key => [key, faxForm.elements[key].valueAsNumber]));
+  const crop = readFaxCrop();
   const number = faxForm.elements.fax.value.normalize('NFKC').trim();
   if ((faxDestinationSelect.required && !faxDestinationSelect.value) || !page || !/^\+?[0-9() -]+$/.test(number) || number.replace(/\D/g, '').length < 6 ||
       !faxForm.elements.recipient.value.trim() || !faxForm.elements.sender.value.trim()) {
@@ -200,7 +234,7 @@ faxForm.addEventListener('submit', event => {
     faxStatus.textContent = '宛先、FAX番号、送信元、原稿のページ指定を確認してください。原稿は1ページを指定します。';
     return;
   }
-  if (crop.top + crop.bottom >= 100 || crop.left + crop.right >= 100) {
+  if (!validFaxCrop(crop)) {
     faxStatus.setAttribute('data-error', '');
     faxStatus.textContent = '上下、左右それぞれの切り取りの合計を100%未満にしてください。';
     return;
