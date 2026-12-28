@@ -487,3 +487,19 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
   #purchase-orders input[type=date] { width: 9.5rem; }
   #order-lookup input[name=qn], #purchase-orders input[name=purchaseNumber] { width: 9rem; }
 }
+
+@media screen {
+  #closing-customer-query { width: min(13rem, 70vw); }
+  #customer-profile-count, #address-book-preview-status { min-height: 1.6em; color: var(--muted); overflow-wrap: anywhere; }
+  #customer-profile-results, #address-book-preview-results {
+    border: 1px solid var(--line); border-radius: 6px; overscroll-behavior: contain;
+  }
+  #customer-profile-results td:nth-child(2) { white-space: normal; overflow-wrap: anywhere; }
+  #customer-profile-results td:nth-child(2) button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  #customer-profile-form { min-width: 0; }
+  #customer-profile-form fieldset { min-width: 0; }
+  #address-book-preview-results > :last-child { border-bottom: 0; }
+  #address-book-preview-results > p { padding: 8px 10px; }
+  #master-search-tools, #master-filter { min-width: 0; }
+  #master-query, #customer-profile-query, #address-book-preview-query { max-width: 70vw; }
+}

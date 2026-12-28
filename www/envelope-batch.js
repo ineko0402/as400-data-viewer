@@ -134,6 +134,10 @@ function renderClosingOrders(result) {
 }
 
 const closingMethodFilter = document.querySelector('#closing-method-filter');
+const closingCustomerQuery = document.querySelector('#closing-customer-query');
+closingCustomerQuery.addEventListener('input', () => {
+  if (!envelopeBatchPending && !closingCandidatesError) renderEnvelopeCandidates();
+});
 closingMethodFilter.addEventListener('change', () => { if (!envelopeBatchPending && !closingCandidatesError) renderEnvelopeCandidates(); });
 
 function closingMethodsFor(customer, site) {
@@ -199,12 +203,14 @@ function renderEnvelopeCandidates(message = '') {
   const body = table.tBodies[0];
   const amount = value => value == null ? '—' : integerFormat.format(value) + '円';
   const filter = closingMethodFilter.querySelector(':checked').value;
+  const query = normalizeCustomerTerm(closingCustomerQuery.value);
   let count = 0;
 
   for (const { customer, destinations, groupKey, candidate, currentAmount, nextAmount } of groups) {
     const sites = customer.InvoiceSites?.length ? customer.InvoiceSites : [undefined];
     let shown = false;
     for (const site of sites) {
+      if (query && ![customer.Code, customer.Name, site?.Name].some(value => normalizeCustomerTerm(value ?? '').includes(query))) continue;
       const bits = closingMethodsFor(customer, site);
       const methods = invoiceMethods.filter(method => (bits & method.bit) && closingMethodVisible(method, filter));
       if (!methods.length && filter !== 'all') continue;

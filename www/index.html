@@ -428,7 +428,7 @@
     <button type="button" id="customer-backup">バックアップを保存</button>
     <button type="button" id="address-book-preview-close" hidden>閉じる</button>
   </div>
-  <div id="address-book-preview-results"></div>
+  <div id="address-book-preview-results" role="region" aria-label="送付先住所録の一覧" tabindex="0"></div>
 </section>
 <section id="address-book-editor" class="billing-page" hidden aria-labelledby="address-book-editor-title">
   <h2 id="address-book-editor-title">送付先の編集</h2>
@@ -464,7 +464,7 @@
       <label>送付方法 <select id="customer-delivery-filter" aria-label="送付方法"><option value="">すべて</option></select></label>
     </div>
     <p id="customer-profile-count" aria-live="polite"></p>
-    <div id="customer-profile-results">
+    <div id="customer-profile-results" role="region" aria-label="得意先情報の一覧" tabindex="0">
       <table><thead><tr>
         <th scope="col">コード</th><th scope="col">得意先名</th><th scope="col">AS400締め日</th><th scope="col">実際の締め日</th>
         <th scope="col">AS400入金予定</th><th scope="col">実際の入金予定</th><th scope="col">支払条件</th><th scope="col">請求区分</th><th scope="col">送付方法</th>
@@ -700,6 +700,7 @@
         <label><input type="radio" name="closing-method" value="digital"><span>メール・Bill One</span></label>
       </fieldset>
       <div class="closing-scope">
+        <label>得意先・拠点 <input id="closing-customer-query" type="search" maxlength="100"></label>
         <label>表示 <select id="envelope-candidate-filter"><option value="candidate">候補のみ</option><option value="all">全件</option></select></label>
         <label><input type="checkbox" id="envelope-hide-overseas" checked> 海外を非表示</label>
       </div>
