@@ -224,13 +224,13 @@
   <label>終了日 <input type="date" name="end" min="2000-01-01" max="2099-12-31"></label>
   <button>検索</button>
 </form>
-<form id="receivables" hidden>
+<form id="receivables" aria-label="売掛残の検索" hidden>
   <label>QN <input name="qn" type="text" inputmode="numeric" maxlength="6"></label>
   <label>客先コード・社名 <input name="customer" type="search" maxlength="64" data-party-suggest="customer" autocomplete="off"></label>
   <label>開始日 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
   <label>終了日 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
-  <button>検索</button>
-  <button type="button" class="clear-sales-search">条件をクリア</button>
+  <div class="balance-search-actions"><button>検索</button>
+  <button type="button" class="clear-sales-search">条件をクリア</button></div>
 </form>
 <section id="receivable-archive-tools" hidden>
   <p id="receivable-archive-snapshot" role="status"></p>
@@ -254,12 +254,12 @@
   <button>検索</button>
   <button type="button" class="clear-sales-search">条件をクリア</button>
 </form>
-<form id="payables" hidden>
+<form id="payables" aria-label="買掛残の検索" hidden>
   <label>仕入先コード・仕入先名 <input name="supplier" type="search" maxlength="64" data-party-suggest="supplier" autocomplete="off"></label>
   <label>納入日 開始 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
   <label>納入日 終了 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
-  <button>検索</button>
-  <button type="button" id="payables-clear-period">期間をクリア</button>
+  <div class="balance-search-actions"><button>検索</button>
+  <button type="button" id="payables-clear-period">期間をクリア</button></div>
 </form>
 <div id="master-search-tools" class="master-search-tools" hidden>
 <form id="master-filter">
@@ -327,12 +327,13 @@
   <form id="settlement" hidden>
     <label>入金日 <input name="date" type="date" min="1950-01-01" max="2049-12-31" required></label>
     <p id="settlement-total" role="status"></p>
+    <button type="button" id="ledger-voucher-jump" class="ledger-narrow-action" disabled>入金内容へ</button>
   </form>
   <p id="receipt-result" hidden></p>
   <section id="ledger-receipts" aria-label="入金済みの確認" hidden>
     <label>入金月（空欄は全期間） <input type="month" id="ledger-receipts-month"></label>
     <button type="button" id="ledger-receipts-print" disabled>印刷（A4縦・1ページ）</button>
-    <div id="ledger-receipts-results"></div>
+    <div id="ledger-receipts-results" role="region" aria-label="入金済み明細表" tabindex="0"></div>
   </section>
 </section>
 <nav id="ledger-import-review" aria-label="Excel取り込み内容の確認" hidden>
@@ -374,6 +375,7 @@
 <div class="results" role="region" aria-label="明細表" tabindex="0"><table id="detail-table"><thead></thead><tbody><tr class="table-message"><td>QNか注文書番号を入力してください。</td></tr></tbody></table></div>
 <aside id="ledger-voucher-panel" hidden aria-label="入金内容">
   <h2>入金内容</h2>
+  <button type="button" id="ledger-selection-jump" class="ledger-narrow-action">明細選択へ</button>
   <label>入金方法 <select name="mode" form="settlement" aria-label="入金方法">
     <option value="">消込のみ</option><option value="usd">USDで入金</option>
     <option value="converted">USD着金後に円転（A）</option><option value="jpy">JPYで着金（B）</option>

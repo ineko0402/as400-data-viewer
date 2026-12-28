@@ -69,6 +69,7 @@ const sortStates = {
   ledger: { label: 'invoice', direction: 1 }
 };
 let currentView = 'orderLookup';
+const balanceSearchHeaders = new Map();
 let currentTab = 'list';
 let displayedQuery = null;
 let ordinaryRows = null;
@@ -499,6 +500,7 @@ for (const button of navigation.querySelectorAll('button')) {
     if (!canLeaveSupplierPrint()) return;
     if (currentView === 'billing') leaveBillingPages();
     currentView = button.dataset.view;
+    resultPanel.dataset.view = currentView;
     for (const item of navigation.querySelectorAll('button')) item.removeAttribute('aria-current');
     button.setAttribute('aria-current', 'page');
     setDrawer(false);
@@ -685,7 +687,13 @@ for (const button of lookupTabs.querySelectorAll('[role=tab]')) {
 
 function search(message) {
   resetResults();
+  const previousHeaders = balanceSearchHeaders.get(message.action);
+  if (previousHeaders) head.replaceChildren(makeRow('th', previousHeaders));
   if (['search', 'order-lookup', 'purchase-lookup', 'receivables', 'invoice-sales-search', 'payables', 'receivable-archive-search'].includes(message.action)) displayedQuery = message;
+  if (['receivables', 'payables'].includes(message.action)) {
+    renderFilterChips();
+    summary.textContent = [message.start, message.end].filter(Boolean).join(' ～ ');
+  }
   tableRequestPending = true;
   showTableMessage((message.action.startsWith('ledger-') || message.action.endsWith('-master')) ? '読み込み中…' : '検索中…');
   setBusy(true);
@@ -1317,6 +1325,7 @@ invoiceForm.addEventListener('submit', event => {
 function refreshSettlementTotal() {
   invalidateLedgerVoucher();
   const selected = [...selectedLedger].map(index => ledgerData.rows[index]);
+  document.querySelector('#ledger-voucher-jump').disabled = !selected.length;
   const yen = selected.reduce((total, row) => total + Number(row[10]), 0);
   const dollars = selected.reduce((total, row) => total + Number(row[6]), 0);
   const hasDollars = selected.length > 0 && selected.every(row => row[6] !== '');
@@ -1325,6 +1334,17 @@ function refreshSettlementTotal() {
     (hasDollars && dollars !== 0 ? ' ／ レート ' + twoDecimalFormat.format(yen / dollars) : '');
   setBusy(false);
 }
+
+document.querySelector('#ledger-voucher-jump').addEventListener('click', () => {
+  settlement.elements.mode.focus();
+  document.querySelector('#ledger-voucher-panel').scrollIntoView({ block: 'nearest' });
+});
+document.querySelector('#ledger-selection-jump').addEventListener('click', () => {
+  const target = body.querySelector('.payment-select input:checked') ??
+    body.querySelector('.payment-select input:not(:disabled)') ?? results;
+  target.focus();
+  target.scrollIntoView({ block: 'nearest' });
+});
 
 function renderLedgerDetails() {
   const headers = makeRow('th', ledgerData.headers);
@@ -1414,6 +1434,7 @@ function renderLedgerDetails() {
   settlement.hidden = !settling || !ledgerData.version;
   document.querySelector('#ledger-voucher-panel').hidden = settlement.hidden;
   ledgerCustomer.parentElement.hidden = ledgerData.preview;
+  if (currentTab === 'paid') summary.textContent = '';
   document.querySelector('#ledger-aging-open').hidden = currentTab !== 'list' || ledgerData.preview;
   document.querySelector('#invoice-mail-open').hidden = currentTab !== 'list' || ledgerData.preview || !ledgerData.version;
   summary.textContent = indices.length.toLocaleString('ja-JP') + '件';
@@ -2098,6 +2119,8 @@ host.addEventListener('message', ({ data }) => {
     updateInvoicePreview();
   }
   if (data.rows) {
+    if (['receivables', 'payables'].includes(displayedQuery?.action))
+      balanceSearchHeaders.set(displayedQuery.action, data.headers);
     hasRows = data.rows.length > 0 && !data.preview;
     const headers = makeRow('th', data.headers);
     if (!data.ledger && !data.report) {
