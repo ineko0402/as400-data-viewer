@@ -8,6 +8,7 @@ const faxFile = document.querySelector('#fax-file');
 let faxPageCount = 0;
 let faxConfirmed = false;
 let faxPending = false;
+let faxSharedPages = '';
 let faxDestinations = [];
 const faxDestinationChoice = document.querySelector('#fax-destination-choice');
 const faxDestinationSelect = faxForm.elements.destination;
@@ -71,9 +72,10 @@ function handleFaxResponse(data) {
     faxConfirmed = false;
     faxPageCount = data.pageCount;
     faxFile.textContent = `${data.file} ／ ${data.pageCount}ページ`;
-    faxForm.elements.pages.value = data.pageCount === 1 ? '1' : `1-${data.pageCount}`;
+    faxForm.elements.pages.value = faxSharedPages || (data.pageCount === 1 ? '1' : `1-${data.pageCount}`);
     updateFaxCover();
   }
+  faxSharedPages = '';
   if (data.previewed) faxConfirmed = true;
   if (data.error) {
     faxStatus.setAttribute('data-error', '');
@@ -132,6 +134,13 @@ function openFaxPreparation(queuedDestination = null) {
   updateFaxCover();
   faxControls();
 }
+function openFaxFromInvoiceDispatch(destination, pages, sender) {
+  openFaxPreparation(destination);
+  faxForm.elements.sender.value = sender;
+  faxSharedPages = pages;
+  requestFax('fax-use-scan');
+}
+
 document.querySelector('#customer-fax-open').addEventListener('click', () => openFaxPreparation());
 faxForm.addEventListener('input', () => {
   faxConfirmed = false;

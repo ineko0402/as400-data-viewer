@@ -50,7 +50,7 @@ internal sealed partial class Viewer : Form
         Width = 1200;
         Height = 750;
         Controls.Add(web);
-        FormClosed += (_, _) => ClearFaxDocuments();
+        FormClosed += (_, _) => { ClearFaxDocuments(); ClearInvoiceDispatch(); };
         Shown += async (_, _) =>
         {
             try
@@ -315,6 +315,19 @@ internal sealed partial class Viewer : Form
                     break;
                 case "envelope-candidates":
                     await ShowEnvelopeCandidatesAsync(request);
+                    break;
+                case "invoice-dispatch-pick":
+                    PickInvoiceScan();
+                    break;
+                case "invoice-dispatch-preview":
+                    PreviewInvoiceDispatch(request);
+                    break;
+                case "invoice-dispatch-save":
+                case "invoice-dispatch-draft":
+                    FinishInvoiceDispatch(request, action == "invoice-dispatch-draft");
+                    break;
+                case "fax-use-scan":
+                    UseInvoiceScanForFax();
                     break;
                 case "fax-pick":
                     PickFaxInvoice();

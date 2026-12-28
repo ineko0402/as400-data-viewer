@@ -390,5 +390,8 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 
 #customer-invoice-sites > details { border: 1px solid var(--line); padding: 8px; margin-block: 6px; }
 #customer-invoice-sites fieldset { margin-block: 6px; }
-#invoice-site-mail-fields label { display: block; margin-block: 8px; }
-#invoice-site-mail-fields textarea { display: block; width: min(500px, 75vw); }
+#invoice-dispatch-form { display: grid; gap: 10px; }
+#invoice-dispatch-form fieldset, #invoice-dispatch-settings { border: 1px solid var(--line); padding: 10px; }
+#invoice-dispatch-form fieldset label, #invoice-dispatch-settings label { display: block; margin-block: 6px; }
+#invoice-dispatch-form textarea { display: block; width: min(640px, 100%); }
+#invoice-dispatch-filename input { width: min(500px, 70vw); }

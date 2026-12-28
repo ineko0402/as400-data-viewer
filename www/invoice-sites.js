@@ -1,5 +1,4 @@
 const invoiceSitesEditor = document.querySelector('#customer-invoice-sites');
-const invoiceSiteMail = document.querySelector('#invoice-site-mail');
 
 function invoiceSiteField(key, labelText, value, maxLength, multiline = false) {
   const label = previewText('label', labelText);
@@ -106,22 +105,4 @@ function readInvoiceSites() {
   });
 }
 
-function showInvoiceSiteMail(customer, site) {
-  document.querySelector('#invoice-site-mail-title').textContent = [customer.Name, site.Name, '請求書メール'].join(' ／ ');
-  const fields = document.querySelector('#invoice-site-mail-fields');
-  fields.replaceChildren(...[['To', site.Mail.To], ['CC', site.Mail.Cc],
-    ['件名', site.Mail.Subject], ['本文', site.Mail.Body]].map(([title, value]) => {
-    const label = previewText('label', title);
-    const field = document.createElement('textarea');
-    field.readOnly = true;
-    field.rows = title === '本文' ? 6 : 1;
-    field.value = value;
-    field.addEventListener('focus', () => field.select());
-    label.append(field);
-    return label;
-  }));
-  invoiceSiteMail.showModal();
-}
-
 document.querySelector('#customer-invoice-site-add').onclick = () => { if (!busyNow) addInvoiceSite({}, true); };
-document.querySelector('#invoice-site-mail-close').onclick = () => invoiceSiteMail.close();

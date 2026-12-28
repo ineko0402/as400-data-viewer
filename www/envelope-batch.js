@@ -165,7 +165,7 @@ function renderEnvelopeCandidates() {
         });
         if (site.Mail) {
           row.cells[3].append(previewText('span', ' ／ メール ' + site.Mail.To));
-          row.cells[5].append(closingButton('メール', () => showInvoiceSiteMail(customer, site)));
+          row.cells[5].append(closingButton('メール', () => openInvoiceDispatch(customer, site, "mail")));
         }
         body.append(row);
       }
