@@ -466,12 +466,13 @@ const billingPages = [];
 function openBillingPage(page) {
   const workspace = document.querySelector('main.workspace');
   const current = billingPages.at(-1);
+  const returnFocus = document.activeElement;
   const tab = document.getElementById(billingTabs.querySelector('[aria-selected=true]').getAttribute('aria-controls'));
   if (current) {
     current.scroll = workspace.scrollTop;
     current.page.hidden = true;
   }
-  billingPages.push({ page, returnFocus: document.activeElement, scroll: 0 });
+  billingPages.push({ page, returnFocus, scroll: 0 });
   tab.append(page);
   page.hidden = false;
   workspace.scrollTop = 0;
@@ -1537,6 +1538,7 @@ function renderLedgerReceipts() {
         host.postMessage({ action: receipt.importedGroup ? 'ledger-import-receipt-ungroup' : 'ledger-settle-undo',
           id: receipt.id, version: ledgerData.version });
       });
+      undo.classList.add('danger-action');
       row.cells[7].append(undo);
       for (const deduction of receipt.deductions ?? []) {
         const detail = document.createElement('details');
@@ -2740,6 +2742,7 @@ function addFaxDestinationEditor(destination, open = false) {
   }
   const remove = previewText('button', 'この送付先を削除');
   remove.type = 'button';
+  remove.classList.add('danger-action');
   remove.addEventListener('click', () => {
     if (busyNow) return;
     details.remove();

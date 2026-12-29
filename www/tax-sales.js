@@ -11,8 +11,14 @@ function refreshTaxSalesControls() {
   taxSalesExport.disabled = busyNow || !taxSalesReport;
 }
 
-function setTaxSalesPeriod(months) {
+function selectTaxSalesPeriod(months) {
   taxSalesMonths = months;
+  document.querySelector('#tax-sales-quarter').setAttribute('aria-pressed', String(months === 3));
+  document.querySelector('#tax-sales-year').setAttribute('aria-pressed', String(months === 12));
+}
+
+function setTaxSalesPeriod(months) {
+  selectTaxSalesPeriod(months);
   const { start, end } = taxSalesForm.elements;
   if (start.value) {
     const [year, month, day] = start.value.split('-').map(Number);
@@ -93,7 +99,7 @@ taxSalesForm.elements.start.addEventListener('input', () => {
   }
 });
 taxSalesForm.elements.end.addEventListener('input', () => {
-  taxSalesMonths = 0;
+  selectTaxSalesPeriod(0);
   clearTaxSalesReport();
 });
 taxSalesForm.elements.overseasLimit.addEventListener('change', clearTaxSalesReport);

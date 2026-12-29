@@ -220,15 +220,19 @@
       <option value="HTHNDT">返品日</option>
     </select>
   </label>
-  <label>開始日 <input type="date" name="start" min="2000-01-01" max="2099-12-31"></label>
-  <label>終了日 <input type="date" name="end" min="2000-01-01" max="2099-12-31"></label>
+  <div class="search-period">
+    <label>開始日 <input type="date" name="start" min="2000-01-01" max="2099-12-31"></label>
+    <label>終了日 <input type="date" name="end" min="2000-01-01" max="2099-12-31"></label>
+  </div>
   <button>検索</button>
 </form>
 <form id="receivables" aria-label="売掛残の検索" hidden>
   <label>QN <input name="qn" type="text" inputmode="numeric" maxlength="6"></label>
   <label>客先コード・社名 <input name="customer" type="search" maxlength="64" data-party-suggest="customer" autocomplete="off"></label>
-  <label>開始日 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
-  <label>終了日 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
+  <div class="search-period">
+    <label>開始日 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
+    <label>終了日 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
+  </div>
   <div class="balance-search-actions"><button>検索</button>
   <button type="button" class="clear-sales-search">条件をクリア</button></div>
 </form>
@@ -242,22 +246,28 @@
   <label><span id="archive-party-label">得意先コード・客先名</span> <input name="archiveCustomer" type="search" maxlength="64"></label>
   <label>QN <input name="qn" inputmode="numeric" maxlength="6"></label>
   <label><span id="archive-number-label">注文番号</span> <input name="archiveNumber" type="search" maxlength="64"></label>
-  <label>開始日 <input name="start" type="date" min="1950-01-01" max="2049-12-31"></label>
-  <label>終了日 <input name="end" type="date" min="1950-01-01" max="2049-12-31"></label>
+  <div class="search-period">
+    <label>開始日 <input name="start" type="date" min="1950-01-01" max="2049-12-31"></label>
+    <label>終了日 <input name="end" type="date" min="1950-01-01" max="2049-12-31"></label>
+  </div>
   <button>控えを検索</button>
 </form>
 <form id="invoice-sales-search" hidden>
   <label>QN <input name="qn" type="text" inputmode="numeric" maxlength="6"></label>
   <label>客先コード・社名 <input name="customer" type="search" maxlength="64" data-party-suggest="customer" autocomplete="off"></label>
-  <label>開始日 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
-  <label>終了日 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
-  <button>検索</button>
-  <button type="button" class="clear-sales-search">条件をクリア</button>
+  <div class="search-period">
+    <label>開始日 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
+    <label>終了日 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
+  </div>
+  <div class="balance-search-actions"><button>検索</button>
+  <button type="button" class="clear-sales-search">条件をクリア</button></div>
 </form>
 <form id="payables" aria-label="買掛残の検索" hidden>
   <label>仕入先コード・仕入先名 <input name="supplier" type="search" maxlength="64" data-party-suggest="supplier" autocomplete="off"></label>
-  <label>納入日 開始 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
-  <label>納入日 終了 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
+  <div class="search-period">
+    <label>納入日 開始 <input type="date" name="start" min="1950-01-01" max="2049-12-31" required></label>
+    <label>納入日 終了 <input type="date" name="end" min="1950-01-01" max="2049-12-31" required></label>
+  </div>
   <div class="balance-search-actions"><button>検索</button>
   <button type="button" id="payables-clear-period">期間をクリア</button></div>
 </form>
@@ -862,7 +872,8 @@
       <button type="button" id="fax-pick">請求書PDFを選択</button>
       <span id="fax-file">原稿未選択</span>
     </div>
-    <label>載せる原稿ページ <input name="pages" inputmode="numeric" placeholder="例 2" required></label>
+    <label>載せる原稿ページ <input name="pages" inputmode="numeric" placeholder="例 2" aria-describedby="fax-page-note" required></label>
+    <p id="fax-page-note" hidden></p>
     <details class="fax-crop">
       <summary>請求書の切り取り範囲</summary>
       <p>原稿の端から除く割合です。すべて0ならページ全体を請求書の範囲に縮小します。</p>

@@ -132,7 +132,11 @@ function handleFaxResponse(data) {
     faxConfirmed = false;
     faxPageCount = data.pageCount;
     faxFile.textContent = `${data.file} ／ ${data.pageCount}ページ`;
-    const sharedPage = faxSharedPages.trim();
+    const sharedPage = faxSharedPages.normalize('NFKC').trim();
+    const note = document.querySelector('#fax-page-note');
+    note.hidden = data.pageCount <= 1 || /^\d+$/.test(sharedPage);
+    note.textContent = (sharedPage ? '送付準備で指定した範囲は ' + sharedPage + ' です。' : '') +
+      'FAXに載せる1ページの番号を入力してください。';
     faxForm.elements.pages.value = /^\d+$/.test(sharedPage) ? sharedPage : data.pageCount === 1 ? '1' : '';
     updateFaxCover();
   }
@@ -180,6 +184,7 @@ function openFaxPreparation(queuedDestination = null) {
   faxStatus.textContent = '';
   faxStatus.removeAttribute('data-error');
   faxFile.textContent = '原稿未選択';
+  document.querySelector('#fax-page-note').hidden = true;
   const profile = customerProfileForm.elements;
   faxDestinations = queuedDestination ? [queuedDestination] : activeCustomerProfile?.FaxDestinations ?? [];
   faxDestinationChoice.hidden = faxDestinations.length === 0;

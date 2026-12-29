@@ -577,3 +577,100 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
   #ledger-voucher-jump { grid-column: 1 / -1; justify-self: start; }
 }
 @media print { #balances { display: none !important; } }
+
+@media screen {
+  .sidebar { overflow-y: auto; overscroll-behavior: contain; }
+  .sidebar button { overflow-wrap: anywhere; }
+  .sidebar button:focus-visible, .topbar button:focus-visible {
+    outline-color: currentColor;
+    outline-offset: -4px;
+  }
+  .workspace :focus-visible, dialog :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    scroll-margin-block: 64px;
+  }
+  button:enabled:hover { box-shadow: inset 0 0 0 1px currentColor; }
+  :is(th, .tabs, .sidebar) button:enabled:hover { box-shadow: none; text-decoration: underline; }
+  button, input, select, .amount { font-variant-numeric: tabular-nums; }
+  form button[type=button], #ledger-report button[value=excel] {
+    color: var(--ink); background: white; border-color: #c3d1de; font-weight: 600;
+  }
+  #ledger-settlement-save, #ledger-save, #invoice-dispatch-finish:enabled,
+  #fax-save:enabled, #save-receivable-archive, #excel-migration-save {
+    background: var(--accent); color: white; border-color: var(--accent); font-weight: 650;
+  }
+  #invoice-dispatch-form:has(#invoice-dispatch-finish:enabled:not([hidden])) #invoice-dispatch-preview,
+  #fax-form:has(#fax-save:enabled) #fax-preview {
+    background: white; color: var(--ink); border-color: #c3d1de;
+  }
+  body button:is(.danger-action, .ledger-editor-remove), #ledger-rule-rows button,
+  #closing-fax-queue button, #envelope-queue-destinations button {
+    background: white; color: #982920; border-color: #ddbcb9;
+  }
+  #tax-sales-quarter[aria-pressed=true], #tax-sales-year[aria-pressed=true],
+  #ledger-edit-mode[aria-pressed=true] {
+    color: var(--accent); background: #eaf5f3; border-color: var(--accent);
+    box-shadow: inset 0 -2px var(--accent);
+  }
+
+  .search-period, .balance-search-actions, .ledger-search-row,
+  #ledger-forecast-tools, #master-search-tools {
+    display: flex; flex-wrap: wrap; align-items: end; gap: 6px 8px; min-width: 0;
+  }
+  .search-period input[type=date] { width: 9.5rem; }
+  #invoice-sales-search input[name=qn] { width: 7rem; }
+  #invoice-sales-search input[type=search] { width: min(16rem, 75vw); }
+  .toolbar form :is(input, select, button):not([type=checkbox], [type=radio]),
+  .master-search-tools button, .ledger-search-row button, #ledger-forecast-tools button {
+    min-height: 34px;
+  }
+  .toolbar :is(input, select), .billing-page :is(input, select, textarea) { max-width: 100%; }
+  .results, #ledger-receipts-results { scrollbar-gutter: stable; }
+  #detail-table.stable-detail-columns td.amount { font-variant-numeric: tabular-nums; }
+  #balances dl { margin: 0; }
+  #balances dl > div { display: flex; flex-wrap: wrap; gap: 6px; }
+  #balances dt { color: var(--muted); }
+  #ledger-editor-parts fieldset, #customer-profile-form fieldset,
+  #invoice-dispatch-form fieldset { border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
+  #ledger-editor-parts legend, #customer-profile-form legend,
+  #invoice-dispatch-form legend { font-weight: 650; padding-inline: 4px; }
+  #ledger-editor .ledger-editor-actions { border-top: 1px solid var(--line); padding-top: 8px; }
+  #ledger-editor-original, #invoice-dispatch-context { background: var(--page); padding: 8px 12px; }
+  #ledger-editor-total, #settlement-total { font-weight: 600; }
+  #ledger-receipts-results td { vertical-align: middle; }
+  #customer-profile-form .customer-profile-section { padding-top: 8px; }
+  #customer-profile-form .customer-profile-jumps button { min-height: 34px; }
+  #customer-profile-form :is(details, fieldset) { min-width: 0; overflow-wrap: anywhere; }
+  #customer-profile-form summary, #invoice-dispatch-settings summary { cursor: pointer; font-weight: 600; }
+  #envelope-batch-count { font-weight: 650; font-variant-numeric: tabular-nums; }
+  #envelope-batch-results .closing-method-actions button:enabled {
+    color: var(--accent); border-color: #a6d2c7; background: #eef7f5; font-weight: 600;
+  }
+  #envelope-batch-results td:last-child button { font-size: .95em; }
+  #invoice-dispatch-form > *, #invoice-dispatch-form fieldset { min-width: 0; }
+  #invoice-dispatch-form :is(input, select, textarea) { max-width: 100%; }
+  #invoice-dispatch-form :is(input, select, textarea):focus-visible { scroll-margin-bottom: 125px; }
+  .invoice-dispatch-actions { z-index: 1; }
+  #fax-form .ledger-editor-actions { border-top: 1px solid var(--line); padding-top: 8px; }
+}
+@media screen {
+  #fax-page-note { font-size: .95em; color: var(--muted); overflow-wrap: anywhere; }
+  #customer-profile-fax-list > details, #customer-profile-invoice-mail details {
+    padding: 8px 0; border-bottom: 1px solid var(--line);
+  }
+  #customer-profile-form details[open] > summary { margin-bottom: 8px; color: var(--accent); }
+  .search-period label { min-width: 0; }
+}
+@media screen and (min-width: 860px) and (max-width: 1140px) {
+  :is(#receivables, #payables, #invoice-sales-search, #purchase-orders) .search-period {
+    flex-basis: 20rem; flex-grow: 1;
+  }
+  :is(#receivables, #payables, #invoice-sales-search, #purchase-orders) > label:has(input[data-party-suggest]) {
+    flex-grow: 1;
+  }
+  :is(#receivables, #payables, #invoice-sales-search, #purchase-orders) > label input[data-party-suggest] {
+    width: 100%; min-width: 14rem;
+  }
+  #payables > label:first-child { flex-basis: 100%; max-width: 24rem; }
+}

@@ -182,15 +182,17 @@ function closingDestinationActions(cell, customer, site, destinations, method) {
   }
   for (const target of targets) {
     const label = targets.length > 1 ? method.label + ' ' + (target.label || target.mail?.To) : method.label;
+    const fax = method.key === 'fax' ? target.fax : null;
+    const key = fax && JSON.stringify([customer.Code, site?.Name ?? fax.Label, fax.Number, faxDestinationName(fax)]);
     const button = closingButton(label, () => {
-      if (method.key === 'fax') {
-        const fax = target.fax;
-        const key = JSON.stringify([customer.Code, site?.Name ?? fax.Label, fax.Number, faxDestinationName(fax)]);
+      if (fax) {
         queuedFaxDestinations.set(key, { customer, destination: fax });
+        button.textContent = label + '（リスト追加済み）';
         refreshEnvelopeBatchSelection();
       }
       openInvoiceDispatch(customer, site, method.key, target);
     });
+    if (fax && queuedFaxDestinations.has(key)) button.textContent = label + '（リスト追加済み）';
     button.title = method.key === 'fax' ? target.fax.Number : method.key === 'mail' ? target.mail.To : '';
     cell.append(button);
   }
