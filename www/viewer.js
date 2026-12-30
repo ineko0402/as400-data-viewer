@@ -1358,9 +1358,19 @@ invoiceForm.addEventListener('submit', event => {
   host.postMessage({ action: 'invoice-register', ...fields, lines: selectedSales });
 });
 
+let manualSettlementMode = false;
+settlement.elements.mode.addEventListener('change', () => {
+  manualSettlementMode = true;
+});
+
 function refreshSettlementTotal() {
-  invalidateLedgerVoucher();
   const selected = [...selectedLedger].map(index => ledgerData.rows[index]);
+  if (!selected.length) manualSettlementMode = false;
+  if (!manualSettlementMode) {
+    const yenOnly = selected.length > 0 && selected.every(row => row[6] !== '' && Number(row[6]) === 0);
+    settlement.elements.mode.value = yenOnly ? 'jpy' : '';
+  }
+  invalidateLedgerVoucher();
   document.querySelector('#ledger-voucher-jump').disabled = !selected.length;
   const yen = selected.reduce((total, row) => total + Number(row[10]), 0);
   const dollars = selected.reduce((total, row) => total + Number(row[6]), 0);
