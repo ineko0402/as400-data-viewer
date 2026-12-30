@@ -153,8 +153,9 @@ function setBusy(busy) {
   for (const input of document.querySelectorAll('.invoice-select input, #invoice-form input')) input.disabled = busy;
   for (const button of controls) {
     const masterPrintAction = ordinaryRows?.master && ['pdf', 'print'].includes(button.dataset.action);
+    const forecastPrint = button.dataset.action === 'print' && currentView === 'ledger' && currentTab === 'forecast';
     const exportDisabled = Boolean(button.dataset.action) && (masterPrintAction
-      ? !ordinaryRows.printRows?.length : !hasRows);
+      ? !ordinaryRows.printRows?.length : forecastPrint ? !body.querySelector('.forecast-count') : !hasRows);
     button.disabled = busy || exportDisabled || (button === ledgerSave && !ledgerPreviewReady) ||
       (button.id === 'ledger-receipts-print' && !document.querySelector('#ledger-receipts-results table'));
   }
@@ -1969,6 +1970,10 @@ for (const button of document.querySelectorAll('[data-action]')) {
     if (['pdf', 'print'].includes(action)) {
       if (ordinaryRows?.master) prepareMasterPrint(ordinaryRows);
       else fitDetailPrintWidth();
+    }
+    if (action === 'print' && currentView === 'ledger' && currentTab === 'forecast') {
+      host.postMessage({ action: 'ledger-forecast-print' });
+      return;
     }
     const indexes = ledgerData ? displayedLedgerRows :
       ordinaryRows ? [...body.querySelectorAll('tr[data-index]')].map(row => Number(row.dataset.index)) : null;

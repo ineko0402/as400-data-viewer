@@ -124,6 +124,8 @@ function renderPaymentForecast() {
         table.tBodies[0].append(detail);
       }
       details.append(table);
+      row.cells[5].classList.add('forecast-count');
+      row.cells[5].dataset.count = details.querySelector('summary').textContent;
       row.cells[5].append(details);
       body.append(row);
     }
@@ -137,6 +139,8 @@ function renderPaymentForecast() {
     subtotal.cells[4].classList.add('amount');
     body.append(subtotal);
   }
+  summary.textContent = '入金予定 ／ ' + customerGroups.size + '社 ／ ' + groups.length + '件';
+  setBusy(busyNow);
   if (!groups.length) showTableMessage(term ? '該当する得意先がありません。' :
     ledgerForecastRegistered.checked ? 'ルール登録済みの得意先に入金予定の対象明細がありません。' :
       '入金予定の対象明細がありません。');

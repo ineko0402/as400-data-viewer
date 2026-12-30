@@ -355,6 +355,10 @@ internal sealed partial class Viewer : Form
                     web.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);
                     Send(new { envelopePrint = true });
                     break;
+                case "ledger-forecast-print":
+                    web.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);
+                    Send(new { done = true });
+                    break;
                 case "print":
                     if (rows.Count > 0)
                         web.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);
