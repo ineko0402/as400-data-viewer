@@ -87,7 +87,12 @@ internal sealed partial class Viewer
         var message = $"{number} を売上月別に{monthly.Length}行登録しました。";
         if (monthly.Any(row => row.Dollars is null))
             message += "台帳一覧の「USD未入力」から商品代金を入力してください。";
-        Send(new { done = true, invoiceSaved = true, message });
+        if (invoiceUnregisteredOnly)
+        {
+            invoiceCandidates.RemoveAll(sale => keys.Contains(sale.Key));
+            invoiceCustomers.RemoveAll(group => group.Sales.Count == 0);
+        }
+        ShowInvoiceCustomer(customer, message);
     }
 
     private static decimal ReadProductDollars(JsonElement entry)

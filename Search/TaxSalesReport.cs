@@ -24,12 +24,9 @@ internal sealed partial class Viewer
         Send(new { taxSales = taxSalesResult });
     }
 
-    private static TaxSalesResult ReadTaxSales(DatabaseSettings settings, ReceivableSettings config, SignIn? credentials,
-        DateOnly start, DateOnly end, int overseasLimit)
+    private static Dictionary<string, (string Name, string Group)> ReadSalesCustomerGroups(
+        OdbcConnection connection, string schema, ReceivableSettings config)
     {
-        using var connection = CreateConnection(settings.Dsn!, credentials);
-        connection.Open();
-        var schema = SqlIdentifier(settings.Schema);
         var master = new Dictionary<string, (string Name, string Group)>(StringComparer.OrdinalIgnoreCase);
         using (var query = connection.CreateCommand())
         {
@@ -47,6 +44,18 @@ internal sealed partial class Viewer
             }
         }
 
+        return master;
+    }
+
+    private static bool IsOverseasGroup(string? group) => group is not ("F" or "K");
+
+    private static TaxSalesResult ReadTaxSales(DatabaseSettings settings, ReceivableSettings config, SignIn? credentials,
+        DateOnly start, DateOnly end, int overseasLimit)
+    {
+        using var connection = CreateConnection(settings.Dsn!, credentials);
+        connection.Open();
+        var schema = SqlIdentifier(settings.Schema);
+        var master = ReadSalesCustomerGroups(connection, schema, config);
         var monthCount = (end.Year - start.Year) * 12 + end.Month - start.Month + 1;
         var months = Enumerable.Range(0, monthCount)
             .Select(offset => new DateOnly(start.Year, start.Month, 1).AddMonths(offset).ToString("yyyy-MM")).ToArray();
@@ -56,7 +65,7 @@ internal sealed partial class Viewer
         foreach (var line in ReadReceivableRows(sales))
         {
             var code = line.Code.Trim().ToUpperInvariant();
-            bool exported = master.GetValueOrDefault(code).Group is not ("F" or "K");
+            bool exported = IsOverseasGroup(master.GetValueOrDefault(code).Group);
             var target = exported ? overseas : domestic;
             if (!exported && code.StartsWith('A')) code = "A0";
             if (!target.TryGetValue(code, out var amounts)) target[code] = amounts = new decimal[monthCount];

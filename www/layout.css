@@ -682,3 +682,10 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 #product-form .results { width: 100%; max-height: 52vh; }
 #product-form [role=alert] { width: 100%; color: #982920; }
 #product-lines input, .invoice-dollars { width: 9rem; text-align: right; }
+
+.invoice-scope, .invoice-scope label, #invoice-navigation {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+}
+.invoice-scope { width: 100%; gap: 8px 16px; }
+#invoice-party { width: min(22rem, 54vw); }
+#invoice-position { font-variant-numeric: tabular-nums; color: var(--muted); }

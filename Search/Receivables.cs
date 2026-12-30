@@ -33,13 +33,18 @@ internal sealed partial class Viewer
         var end = ParseSearchDate(request, "end");
         if (end < start) throw new ArgumentException("終了日は開始日以降を指定してください。");
 
+        if (invoice)
+        {
+            await SearchInvoiceCustomersAsync(request, start, end, qn, customer, term);
+            return;
+        }
+
         var result = await WithSignInAsync(credentials => ReadReceivables(customer, term, start, end, qn, credentials));
         if (result is null)
         {
             Send(new { error = "サインオンをキャンセルしました。" });
             return;
         }
-        if (invoice) invoiceCandidates = result.Sales;
         rows = result.Sales.Select(sale => sale.Cells).ToList();
         exportHeaders = ReceivableHeaders;
         exportName = "売掛残";

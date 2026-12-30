@@ -203,6 +203,9 @@ internal sealed partial class Viewer : Form
                 case "invoice-product-save":
                     CompleteProductDollars(request);
                     break;
+                case "invoice-customer":
+                    ShowInvoiceCustomer(request.GetProperty("code").GetString() ?? "");
+                    break;
                 case "invoice-register":
                     RegisterInvoice(request);
                     break;

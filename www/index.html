@@ -261,6 +261,16 @@
   </div>
   <div class="balance-search-actions"><button>検索</button>
   <button type="button" class="clear-sales-search">条件をクリア</button></div>
+  <div class="invoice-scope">
+    <label><input type="checkbox" id="invoice-overseas" checked>海外のみ</label>
+    <label><input type="checkbox" id="invoice-unregistered" checked>未登録の売上のみ</label>
+    <div id="invoice-navigation" hidden>
+      <button type="button" id="invoice-prev" aria-label="前の客先">＜</button>
+      <select id="invoice-party" aria-label="売上のある客先"></select>
+      <button type="button" id="invoice-next" aria-label="次の客先">＞</button>
+      <span id="invoice-position" role="status"></span>
+    </div>
+  </div>
 </form>
 <form id="payables" aria-label="買掛残の検索" hidden>
   <label>仕入先コード・仕入先名 <input name="supplier" type="search" maxlength="64" data-party-suggest="supplier" autocomplete="off"></label>

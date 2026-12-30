@@ -41,6 +41,12 @@ const archiveSnapshot = document.querySelector('#receivable-archive-snapshot');
 const archiveEstimate = document.querySelector('#receivable-archive-estimate');
 let existingArchive = false;
 const invoiceSearchForm = document.querySelector('#invoice-sales-search');
+const invoiceNavigation = document.querySelector('#invoice-navigation');
+const invoiceParty = document.querySelector('#invoice-party');
+const invoicePrev = document.querySelector('#invoice-prev');
+const invoiceNext = document.querySelector('#invoice-next');
+const invoiceOverseas = document.querySelector('#invoice-overseas');
+const invoiceUnregistered = document.querySelector('#invoice-unregistered');
 const payableForm = document.querySelector('#payables');
 const navigation = document.querySelector('#view');
 const drawer = document.querySelector('#drawer-toggle');
@@ -168,6 +174,9 @@ function setBusy(busy) {
   supplierPrintSave.disabled = busy || !supplierPrintDirty;
   masterPrintPreview.disabled = busy || !ordinaryRows?.printRows?.length;
   for (const field of masterPrintForm.querySelectorAll('input')) field.disabled = busy;
+  invoicePrev.disabled = busy || invoiceParty.selectedIndex <= 0;
+  invoiceNext.disabled = busy || invoiceParty.selectedIndex >= invoiceParty.options.length - 1;
+  for (const field of invoiceSearchForm.querySelectorAll('input, select')) field.disabled = busy;
   invoiceForm.querySelector('button').disabled = busy || selectedSales.length === 0;
   for (const input of settlement.querySelectorAll('input, select')) input.disabled = busy;
   for (const input of body.querySelectorAll('.payment-select input')) {
@@ -260,6 +269,7 @@ function resetResults() {
   pageTitle.textContent = navigation.querySelector('[aria-current]').textContent;
   selectedSales = [];
   invoiceForm.hidden = true;
+  invoiceNavigation.hidden = true;
   invoicePreview.textContent = '';
   head.closest('table').classList.remove('stable-detail-columns');
   head.replaceChildren();
@@ -914,8 +924,80 @@ for (const [form, action] of [[receivableForm, 'receivables'], [invoiceSearchFor
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (busyNow) return;
-    search({ action, ...partyQuery(customer), start: start.value, end: end.value, qn: qn.value.trim() });
+    const query = { action, ...partyQuery(customer), start: start.value, end: end.value, qn: qn.value.trim() };
+    if (form === invoiceSearchForm) {
+      if (!confirmInvoiceChange()) return;
+      query.overseasOnly = invoiceOverseas.checked;
+      query.unregisteredOnly = invoiceUnregistered.checked;
+    }
+    search(query);
   });
+}
+
+function confirmInvoiceChange() {
+  const dirty = selectedSales.length || ['number', 'shipment', 'freight', 'freightYen'].some(key => invoiceForm.elements[key].value)
+    || [...body.querySelectorAll('.invoice-dollars')].some(input => input.value);
+  return invoiceForm.hidden || !dirty || window.confirm('入力中のインボイスを破棄して表示を切り替えますか？');
+}
+
+function moveInvoiceCustomer(index) {
+  const choice = invoiceParty.options[index];
+  if (busyNow || !choice || !confirmInvoiceChange()) {
+    invoiceParty.value = ordinaryRows?.customerCode ?? '';
+    return;
+  }
+  displayedQuery.customer = choice.value;
+  displayedQuery.customerTerm = choice.text;
+  tableRequestPending = true;
+  setBusy(true);
+  host.postMessage({ action: 'invoice-customer', code: choice.value });
+}
+
+invoicePrev.onclick = () => moveInvoiceCustomer(invoiceParty.selectedIndex - 1);
+invoiceNext.onclick = () => moveInvoiceCustomer(invoiceParty.selectedIndex + 1);
+invoiceParty.onchange = () => moveInvoiceCustomer(invoiceParty.selectedIndex);
+invoiceSearchForm.addEventListener('input', event => {
+  if (event.target !== invoiceParty) invoiceNavigation.hidden = true;
+});
+for (const filter of [invoiceOverseas, invoiceUnregistered]) {
+  filter.onchange = () => {
+    if (!ordinaryRows?.invoice) return;
+    if (!confirmInvoiceChange()) {
+      filter.checked = !filter.checked;
+      invoiceNavigation.hidden = false;
+      return;
+    }
+    resetResults();
+    if (invoiceSearchForm.checkValidity()) invoiceSearchForm.requestSubmit();
+    else showTableMessage('売上日の期間を指定してください。');
+  };
+}
+
+function displayInvoiceCustomer(data) {
+  const options = data.invoiceCustomers.map(([code, name]) => new Option([code, name].filter(Boolean).join(': '), code));
+  invoiceParty.replaceChildren(...options);
+  invoiceParty.value = data.customerCode;
+  const { start, end, qn } = invoiceSearchForm.elements;
+  invoiceNavigation.hidden = options.length === 0 || start.value !== displayedQuery.start ||
+    end.value !== displayedQuery.end || qn.value.trim() !== displayedQuery.qn;
+  const position = invoiceParty.selectedIndex + 1;
+  document.querySelector('#invoice-position').textContent = position + ' / ' + options.length + '社';
+  const customer = invoiceSearchForm.elements.customer;
+  if (position && displayedQuery.customerTerm) {
+    customer.value = invoiceParty.selectedOptions[0].text;
+    customer.dataset.selectedCode = data.customerCode;
+    displayedQuery.customer = data.customerCode;
+    displayedQuery.customerTerm = customer.value;
+  }
+  if (data.invoiceSaved && !position) {
+    customer.value = '';
+    delete customer.dataset.selectedCode;
+    displayedQuery.customer = displayedQuery.customerTerm = '';
+  }
+  selectedSales = [];
+  invoicePreview.textContent = '';
+  results.scrollTop = 0;
+  for (const key of ['number', 'shipment', 'freight', 'freightYen']) invoiceForm.elements[key].value = '';
 }
 
 function selectArchiveTab(kind) {
@@ -2210,14 +2292,7 @@ host.addEventListener('message', ({ data }) => {
     masterColumnsForm.elements.filter.focus();
     return;
   }
-  if (data.invoiceSaved) {
-    invoiceForm.elements.number.value = '';
-    invoiceForm.elements.shipment.value = '';
-    invoiceForm.elements.freight.value = '';
-    invoiceForm.elements.freightYen.value = '';
-    for (const input of body.querySelectorAll('.invoice-select input[type="checkbox"]')) input.checked = false;
-    updateInvoicePreview();
-  }
+  if (data.invoiceCustomers) displayInvoiceCustomer(data);
   if (data.rows) {
     if (stableDetailSearchActions.has(displayedQuery?.action))
       detailSearchHeaders.set(currentView + ':' + displayedQuery.action, data.headers);
@@ -2238,7 +2313,7 @@ host.addEventListener('message', ({ data }) => {
       headers.prepend(column);
       invoiceForm.hidden = data.rows.length === 0;
       const code = data.customerCode;
-      invoiceForm.elements.customerName.value = ['QA', 'QB', 'QG'].includes(code) ? '' : data.balances?.[0] ?? '';
+      invoiceForm.elements.customerName.value = ['QA', 'QB', 'QG'].includes(code) ? '' : data.invoiceCustomerName ?? data.balances?.[0] ?? '';
     }
     const orderAmountColumn = data.headers.indexOf(data.amountLabel);
     if (orderAmountColumn >= 0) headers.cells[orderAmountColumn].classList.add('amount');
