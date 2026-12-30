@@ -3,7 +3,7 @@ using System.Text.Json;
 
 internal sealed partial class Viewer
 {
-    private static bool CanSettle(LedgerRow row) => !row.Advance && row.PendingDeduction is null && row.PaymentDate is null &&
+    private static bool CanSettle(LedgerRow row) => !NeedsProductDollars(row) && !row.Advance && row.PendingDeduction is null && row.PaymentDate is null &&
         row.AppliedAmount == 0 && row.Balance != 0 && row.Invoice is not ("" or "インボイス不明");
 
     private void SettleLedger(JsonElement request, bool preview = false)

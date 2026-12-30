@@ -679,6 +679,20 @@
     <p role="alert"></p>
   </form>
 </dialog>
+<dialog id="product-editor" class="master-settings-panel" aria-labelledby="product-title">
+  <h2 id="product-title">商品代金を入力</h2>
+  <p id="product-context"></p>
+  <form id="product-form">
+    <div class="results">
+      <table><thead><tr><th>QN</th><th>注文番号</th><th>売上日</th><th>売上金額（円）</th><th>商品代金（USD）</th></tr></thead>
+        <tbody id="product-lines"></tbody>
+      </table>
+    </div>
+    <p role="alert"></p>
+    <button type="submit">商品代金を保存</button>
+    <button type="button" data-ledger-dialog-close>キャンセル</button>
+  </form>
+</dialog>
 <dialog id="ledger-editor" aria-labelledby="ledger-editor-title">
   <h2 id="ledger-editor-title"></h2>
   <p id="ledger-editor-target"></p>

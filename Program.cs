@@ -200,6 +200,9 @@ internal sealed partial class Viewer : Form
                     rows = [];
                     await ShowPayablesAsync(request);
                     break;
+                case "invoice-product-save":
+                    CompleteProductDollars(request);
+                    break;
                 case "invoice-register":
                     RegisterInvoice(request);
                     break;

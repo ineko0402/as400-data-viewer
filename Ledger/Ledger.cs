@@ -128,6 +128,11 @@ internal sealed partial class Viewer
             aging, agingLevels = items.Select(row => row.Outstanding > 0 ? aging.Level(row.ShipmentDate, today) : 0),
             shipmentConflicts = items.Select((_, index) => shipmentConflicts.Contains(index)),
             version, receiptMonths, receipts = preview ? [] : LedgerReceipts(items), selectable = items.Select(CanSettle),
+            pendingProducts = items.Select(row => NeedsProductDollars(row) ? new {
+                freight = Number(row.FreightDollars),
+                lines = row.Sales!.Select(sale => new { qn = sale.Qn, order = sale.OrderNumber,
+                    date = Date(sale.SalesDate), book = Number(sale.BookAmount), dollars = Number(sale.Dollars) })
+            } : null),
             groupableImports = items.Select(CanGroupImportedReceipt), editable = items.Select(CanEditLedgerRow), editableBook = items.Select(CanEditLedgerBook),
             splittable = items.Select(CanSplitLedgerRow), total = items.Sum(row => row.Outstanding).ToString("N0", CultureInfo.InvariantCulture)
         });

@@ -1303,19 +1303,20 @@ function updateInvoicePreview() {
   const months = new Map();
   for (const checkbox of body.querySelectorAll('.invoice-select input[type="checkbox"]:checked')) {
     const cell = checkbox.closest('td');
-    const dollars = cell.querySelector('input[type="number"]').value;
+    const dollars = cell.parentElement.querySelector('.invoice-dollars').value;
     selectedSales.push({ index: Number(checkbox.value), dollars });
     const month = cell.dataset.month;
     const totals = months.get(month) ?? { book: 0, dollars: 0 };
     totals.book += Number(cell.dataset.book);
     totals.dollars += Number(dollars);
+    if (!dollars) totals.pending = true;
     months.set(month, totals);
   }
   const freight = Number(invoiceForm.elements.freight.value);
   const lines = [...months].sort(([a], [b]) => a.localeCompare(b));
   if (lines.length) lines[0][1].dollars += freight;
   invoicePreview.textContent = lines.map(([month, totals]) =>
-    month + '：' + totals.book.toLocaleString('ja-JP') + '円 ／ ' + totals.dollars.toFixed(2) + ' USD'
+    month + '：' + totals.book.toLocaleString('ja-JP') + '円 ／ ' + (totals.pending ? 'USD未入力' : totals.dollars.toFixed(2) + ' USD')
   ).join('　');
   setBusy(false);
 }
@@ -1370,15 +1371,25 @@ function addInvoiceSelection(row, sale, index) {
   dollars.setAttribute('aria-label', 'QN ' + sale[0] + ' の商品代金 USD');
   checkbox.addEventListener('change', updateInvoicePreview);
   dollars.addEventListener('input', updateInvoicePreview);
-  cell.append(checkbox, dollars);
+  cell.append(checkbox);
+  dollars.className = 'invoice-dollars';
+  dollars.placeholder = '後で入力可';
+  const amount = row.insertCell();
+  amount.className = 'invoice-select';
+  amount.append(dollars);
   row.prepend(cell);
 }
 
 invoiceForm.elements.freight.addEventListener('input', updateInvoicePreview);
 invoiceForm.addEventListener('submit', event => {
   event.preventDefault();
-  if (!selectedSales.length || selectedSales.some(line => line.dollars === '')) {
-    status.textContent = '選択した明細ごとにPDFの商品代金（USD）を入力してください。';
+  if (!selectedSales.length) return;
+  for (const checkbox of body.querySelectorAll('.invoice-select input:checked')) {
+    const input = checkbox.closest('tr').querySelector('.invoice-dollars');
+    if (!input.reportValidity()) return;
+  }
+  if (selectedSales.some(line => line.dollars === '') &&
+      !window.confirm('商品代金が空欄の明細があります。登録後に台帳一覧から入力しますか？')) {
     return;
   }
   const fields = Object.fromEntries(new FormData(invoiceForm));
@@ -1445,6 +1456,14 @@ function renderLedgerDetails() {
     const row = makeRow('td', values);
     formatNumberCells(row, values, ledgerAmountFormats);
     alignLedgerAmounts(row);
+    const pending = ledgerData.pendingProducts?.[index];
+    if (pending && !ledgerData.preview) {
+      if (currentTab === 'list') {
+        row.cells[6].append(closingButton('USD未入力', () => openProductEditor(index, pending)));
+      } else {
+        row.cells[6].textContent = 'USD未入力';
+      }
+    }
     if (!ledgerData.preview && ['list', 'settle'].includes(currentTab)) {
       const level = currentTab === 'list' ? ledgerData.agingLevels?.[index] : 0;
       if (level) {
@@ -2212,7 +2231,10 @@ host.addEventListener('message', ({ data }) => {
     if (data.invoice) {
       const column = document.createElement('th');
       column.className = 'invoice-select';
-      column.textContent = '登録選択／商品代金 USD';
+      column.textContent = '登録選択';
+      const amount = previewText('th', '商品代金 USD');
+      amount.className = 'invoice-select';
+      headers.append(amount);
       headers.prepend(column);
       invoiceForm.hidden = data.rows.length === 0;
       const code = data.customerCode;

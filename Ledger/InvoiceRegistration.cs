@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 
 internal sealed record InvoiceSale(string Key, string Qn, string OrderNumber, DateOnly SalesDate,
-    string Quantity, decimal BookAmount, decimal Dollars);
+    string Quantity, decimal BookAmount, decimal? Dollars);
 
 internal sealed partial class Viewer
 {
@@ -34,16 +34,15 @@ internal sealed partial class Viewer
             decimal.Truncate(freightYen) != freightYen || (convertFreight && rate <= 0))
             throw new ArgumentException("ドル運賃は小数第2位まで、円運賃は整数で入力してください。社内レートは0より大きい値を指定してください。");
 
-        var selected = new List<(SaleCandidate Sale, decimal Dollars)>();
+        var selected = new List<(SaleCandidate Sale, decimal? Dollars)>();
         var indexes = new HashSet<int>();
         foreach (var entry in request.GetProperty("lines").EnumerateArray())
         {
             var index = entry.GetProperty("index").GetInt32();
             if (index < 0 || index >= invoiceCandidates.Count || !indexes.Add(index))
                 throw new ArgumentException("選択した売上明細を確認してください。");
-            var dollars = ReadInvoiceNumber(entry, "dollars", false);
-            if (decimal.Round(dollars, 2) != dollars)
-                throw new ArgumentException("各明細のドル額は小数第2位までで入力してください。");
+            decimal? dollars = string.IsNullOrWhiteSpace(entry.GetProperty("dollars").GetString())
+                ? null : ReadProductDollars(entry);
             selected.Add((invoiceCandidates[index], dollars));
         }
         if (selected.Count == 0)
@@ -63,7 +62,7 @@ internal sealed partial class Viewer
                     line.Sale.Cells[1], line.Sale.Date, line.Sale.Cells[2], line.Sale.BookAmount, line.Dollars)).ToArray();
                 // 入力する各明細のドル額は商品代金。運賃は最初の売上月だけに加える。
                 return new LedgerRow(customerName, customer, sales[0].SalesDate, sales.Sum(sale => sale.BookAmount),
-                    number, shipment, sales.Sum(sale => sale.Dollars) + (index == 0 ? freight : 0),
+                    number, shipment, ProductTotal(sales, index == 0 ? freight : 0),
                     index == 0 ? freightYen : 0, null, false, 0, "", sales,
                     index == 0 && convertFreight ? rate : null, index == 0 ? freight : null);
             }).ToArray();
@@ -85,7 +84,46 @@ internal sealed partial class Viewer
             saved.AddRange(monthly);
             WriteLedger(saved, version);
         }
-        Send(new { done = true, invoiceSaved = true, message = $"{number} を売上月別に{monthly.Length}行登録しました。" });
+        var message = $"{number} を売上月別に{monthly.Length}行登録しました。";
+        if (monthly.Any(row => row.Dollars is null))
+            message += "台帳一覧の「USD未入力」から商品代金を入力してください。";
+        Send(new { done = true, invoiceSaved = true, message });
+    }
+
+    private static decimal ReadProductDollars(JsonElement entry)
+    {
+        var amount = ReadInvoiceNumber(entry, "dollars", false);
+        if (decimal.Round(amount, 2) != amount)
+            throw new ArgumentException("各明細のドル額は小数第2位までで入力してください。");
+        return amount;
+    }
+
+    private static decimal? ProductTotal(InvoiceSale[] sales, decimal freight) =>
+        sales.Any(sale => sale.Dollars is null) ? null : sales.Sum(sale => sale.Dollars) + freight;
+
+    private static bool NeedsProductDollars(LedgerRow row) =>
+        row.Sales?.Any(sale => sale.Dollars is null) == true;
+
+    private void CompleteProductDollars(JsonElement request)
+    {
+        using (LockLedger())
+        {
+            var (items, version) = ReadLedger();
+            var index = request.GetProperty("index").GetInt32();
+            if (version is null || version != request.GetProperty("version").GetString() ||
+                index < 0 || index >= items.Count || !NeedsProductDollars(items[index]))
+                throw new InvalidOperationException("台帳一覧を開き直してください。");
+            var row = items[index];
+            var sales = row.Sales!;
+            var lines = request.GetProperty("lines");
+            if (lines.GetArrayLength() != sales.Length)
+                throw new ArgumentException("明細数を確認してください。");
+            var updated = sales.Select((sale, i) => sale with { Dollars = ReadProductDollars(lines[i]) }).ToArray();
+            items[index] = row with { Sales = updated, Dollars = ProductTotal(updated, row.FreightDollars ?? 0) };
+            WriteLedger(items, version);
+            var (saved, savedVersion) = ReadLedger();
+            ShowLedger(saved, "商品代金を登録しました。", false, savedVersion);
+        }
     }
 
     private static decimal ReadInvoiceNumber(JsonElement request, string key, bool optional)

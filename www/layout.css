@@ -678,3 +678,7 @@ th[aria-sort] button, th button:hover { color: var(--accent); }
 /* 入金予定の展開中の明細は、印刷時の寸法計測でも件数に置き換える。 */
 :is(.measure-detail-print, .detail-print-table) .forecast-count details { display: none; }
 :is(.measure-detail-print, .detail-print-table) .forecast-count::before { content: attr(data-count); }
+
+#product-form .results { width: 100%; max-height: 52vh; }
+#product-form [role=alert] { width: 100%; color: #982920; }
+#product-lines input, .invoice-dollars { width: 9rem; text-align: right; }

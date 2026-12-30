@@ -18,9 +18,36 @@ function submitLedgerSettings(form, action, fields) {
   host.postMessage({ action, ...fields });
 }
 
+const productForm = document.querySelector('#product-form');
+function openProductEditor(index, pending) {
+  const row = ledgerData.rows[index];
+  const version = ledgerData.version;
+  document.querySelector('#product-context').textContent =
+    [row[0], row[4], row[2].slice(0, 7), '加算する運賃 ' + (pending.freight || '0') + ' USD'].join(' ／ ');
+  const body = document.querySelector('#product-lines');
+  body.replaceChildren();
+  for (const line of pending.lines) {
+    const detail = makeRow('td', [line.qn, line.order, line.date, integerFormat.format(Number(line.book))]);
+    detail.cells[3].classList.add('amount');
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'number', step: '0.01', required: true, value: line.dollars });
+    input.setAttribute('aria-label', 'QN ' + line.qn + ' の商品代金 USD');
+    detail.insertCell().append(input);
+    body.append(detail);
+  }
+  productForm.onsubmit = event => {
+    event.preventDefault();
+    const lines = [...body.querySelectorAll('input')].map(input => ({ dollars: input.value }));
+    submitLedgerSettings(productForm, 'invoice-product-save', { index, version, lines });
+  };
+  productForm.querySelector('[role=alert]').textContent = '';
+  productForm.closest('dialog').showModal();
+  [...body.querySelectorAll('input')].find(input => !input.value)?.focus();
+}
+
 for (const button of document.querySelectorAll('[data-ledger-dialog-close]'))
   button.onclick = () => { if (!busyNow) button.closest('dialog').close(); };
-for (const form of [ledgerAgingForm, ledgerRulesForm, ledgerDateForm]) {
+for (const form of [ledgerAgingForm, ledgerRulesForm, ledgerDateForm, productForm]) {
   form.closest('dialog').addEventListener('cancel', event => {
     if (ledgerSettingsPending) event.preventDefault();
   });
