@@ -79,7 +79,7 @@ let tableRequestPending = false;
 let suggestionRequestPending = '';
 const partySuggestions = {};
 let suggestionTimer;
-const suggestionInputs = [...document.querySelectorAll('[data-party-suggest]')];
+const suggestionInputs = [...document.querySelectorAll('[data-party-suggest]'), ledgerCustomer];
 const balances = document.querySelector('#balances');
 const balanceLabels = ['得意先名', '前月末売掛残', '前回請求', '前々回請求', '前々々回以前'];
 const invoiceForm = document.querySelector('#invoice-form');
@@ -354,6 +354,7 @@ function renderFilterChips() {
   }
   if (ledgerData && !ledgerData.preview) appendChip(ledgerCustomer.value.trim(), () => {
     ledgerCustomer.value = '';
+    delete ledgerCustomer.dataset.selectedCode;
     selectedLedger.clear();
     ledgerEditIndex = null;
     renderLedgerDetails();
@@ -574,6 +575,7 @@ for (const button of navigation.querySelectorAll('button')) {
     lookupTabs.hidden = currentView !== 'orderLookup';
     document.querySelector('#ledger-tabs').hidden = !ledger;
     ledgerCustomer.value = '';
+    delete ledgerCustomer.dataset.selectedCode;
     if (ledger) {
       selectLedgerTab('list');
       return;
@@ -748,13 +750,37 @@ function partyQuery(input) {
     [input.name + 'Term']: term };
 }
 
+function ledgerCustomerOptions(data) {
+  const options = new Map();
+  function add(code, name) {
+    const key = normalizeCustomerTerm(code + ': ' + name);
+    if (code || name) options.set(key, [code, name]);
+  }
+  if (currentTab === 'paid') {
+    for (const receipt of data.receipts ?? []) add(receipt.code, receipt.customer);
+  } else {
+    for (const [name, code] of data.rows) add(code, name);
+  }
+  return [...options.values()];
+}
+
+function matchesLedgerCustomer(code, name, query) {
+  if (ledgerCustomer.hasAttribute('data-selected-code')) {
+    const selected = normalizeCustomerTerm(ledgerCustomer.dataset.selectedCode);
+    if (selected && !['qa', 'qb', 'qg'].includes(selected)) return normalizeCustomerTerm(code) === selected;
+    return normalizeCustomerTerm(code + ': ' + name) === query;
+  }
+  return normalizeCustomerTerm(code).includes(query) || normalizeCustomerTerm(name).includes(query);
+}
+
 function showSuggestions(input) {
   const menu = input.parentElement.querySelector('.customer-options');
   menu.replaceChildren();
   input.removeAttribute('aria-activedescendant');
   const term = normalizeCustomerTerm(input.value);
-  const items = term && document.activeElement === input && !input.dataset.selectedCode
-    ? (partySuggestions[input.name] ?? []).filter(([code, name]) =>
+  const source = input === ledgerCustomer ? partySuggestions.ledger : partySuggestions[input.name];
+  const items = term && document.activeElement === input && !input.hasAttribute('data-selected-code')
+    ? (source ?? []).filter(([code, name]) =>
       normalizeCustomerTerm(code).startsWith(term) || normalizeCustomerTerm(name).includes(term))
       .sort(([left], [right]) => Number(normalizeCustomerTerm(right) === term) -
         Number(normalizeCustomerTerm(left) === term)).slice(0, 8)
@@ -771,13 +797,14 @@ function showSuggestions(input) {
       input.dataset.selectedCode = code;
       input.focus();
       showSuggestions(input);
+      if (input === ledgerCustomer) filterLedgerCustomer();
     };
     menu.append(option);
   }
   menu.hidden = items.length === 0;
   if (items.length > 0) {
     const label = input.parentElement.getBoundingClientRect();
-    menu.style.top = Math.ceil(input.form.getBoundingClientRect().bottom - label.top + 3) + 'px';
+    menu.style.top = Math.ceil((input.form ?? input).getBoundingClientRect().bottom - label.top + 3) + 'px';
   }
   input.setAttribute('aria-expanded', String(!menu.hidden));
 }
@@ -805,7 +832,7 @@ for (const [index, input] of suggestionInputs.entries()) {
   function scheduleSuggestions() {
     clearTimeout(suggestionTimer);
     showSuggestions(input);
-    if (offlineArchiveMode || partySuggestions[input.name] || !input.value.trim()) return;
+    if (input === ledgerCustomer || offlineArchiveMode || partySuggestions[input.name] || !input.value.trim()) return;
     suggestionTimer = setTimeout(() => {
       if (busyNow || document.activeElement !== input || !input.value.trim()) return;
       suggestionRequestPending = input.name;
@@ -1406,7 +1433,7 @@ function renderLedgerDetails() {
   const indices = ledgerData.rows.map((_, index) => index).filter(index => {
     if (ledgerData.preview) return true;
     const row = ledgerData.rows[index];
-    return [row[0], row[1]].some(value => value.normalize('NFKC').toLocaleLowerCase('ja-JP').includes(query));
+    return matchesLedgerCustomer(row[1], row[0], query);
   });
   indices.sort((a, b) => compareRows(ledgerData.rows[a], ledgerData.rows[b], ledgerData.headers));
   displayedLedgerRows = indices;
@@ -1501,7 +1528,7 @@ function visibleLedgerReceipts() {
   const query = normalizeCustomerTerm(ledgerCustomer.value.trim());
   const month = ledgerReceiptsMonth.value;
   return (ledgerData?.receipts ?? []).filter(receipt => (!month || receipt.date.startsWith(month)) &&
-    [receipt.code, receipt.customer].some(value => normalizeCustomerTerm(value).includes(query)));
+    matchesLedgerCustomer(receipt.code, receipt.customer, query));
 }
 
 function renderLedgerReceipts() {
@@ -1844,12 +1871,13 @@ ledgerEditorForm.addEventListener('submit', event => {
     index: ledgerEditIndex, version: ledgerData.version, parts });
 });
 
-ledgerCustomer.addEventListener('input', () => {
+function filterLedgerCustomer() {
   if (!ledgerData) return;
   selectedLedger.clear();
   ledgerEditIndex = null;
   renderLedgerDetails();
-});
+}
+ledgerCustomer.addEventListener('input', filterLedgerCustomer);
 ledgerReport.addEventListener('submit', event => {
   event.preventDefault();
   const month = ledgerReport.elements.month.value + '-01';
@@ -2290,6 +2318,7 @@ host.addEventListener('message', ({ data }) => {
     }
     if (data.ledger) {
       ledgerData = data;
+      partySuggestions.ledger = data.preview ? [] : ledgerCustomerOptions(data);
       selectedLedger.clear();
       ledgerTools.hidden = data.preview;
       cards.hidden = false;
